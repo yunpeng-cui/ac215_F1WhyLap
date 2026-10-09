@@ -1,0 +1,11 @@
+[project]
+name = "data-collector"
+version = "0.1.0"
+description = "Download F1 race data with FastF1"
+requires-python = ">=3.12,<3.13"
+dependencies = [
+    "fastf1>=3.6",
+    "pandas>=2.2",
+    "pyarrow>=17",
+    "gcsfs>=2024.6",
+]

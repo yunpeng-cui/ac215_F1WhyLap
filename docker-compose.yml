@@ -1,0 +1,56 @@
+# Runs the whole project with one command:  docker compose up --build
+# Order: collector -> processor -> trainer -> api -> frontend
+# Each step waits until the one before it finished without errors.
+# Settings (data folder or bucket, versions) come from the .env file.
+
+services:
+  collector:
+    build: src/data-collector
+    env_file: .env
+    environment:
+      FASTF1_CACHE: /data/fastf1_cache   # keep downloads between runs
+    volumes:
+      - data:/data
+      - ../secrets:/secrets:ro
+
+  processor:
+    build: src/data-processor
+    env_file: .env
+    volumes:
+      - data:/data
+      - ../secrets:/secrets:ro
+    depends_on:
+      collector:
+        condition: service_completed_successfully
+
+  trainer:
+    build: src/model-trainer
+    env_file: .env
+    volumes:
+      - data:/data
+      - ../secrets:/secrets:ro
+    depends_on:
+      processor:
+        condition: service_completed_successfully
+
+  api:
+    build: src/api-service
+    env_file: .env
+    volumes:
+      - data:/data
+      - ../secrets:/secrets:ro
+    ports:
+      - "8000:8000"
+    depends_on:
+      trainer:
+        condition: service_completed_successfully
+
+  frontend:
+    build: frontend
+    ports:
+      - "8080:80"
+    depends_on:
+      - api
+
+volumes:
+  data:   # local data folder shared by all containers (used when DATA_ROOT=/data)
