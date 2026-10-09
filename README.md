@@ -2,30 +2,146 @@
 
 Who's winning, and why, every lap. AC215 project (Kyle Wang, Leo Li, Sia Sheng, Yunpeng Cui).
 
-## Run it
+```
+collector  ->  processor  ->  trainer  ->  api (:8000)  ->  frontend (:8080)
+FastF1         clean table    baseline     FastAPI          React app
+```
+
+Each step is its own Docker container. One command runs them all in order: `make run`.
+
+## First time setup (each person, once)
+
+### 1. Tools
+
+```bash
+brew install uv git
+brew install --cask docker google-cloud-sdk
+echo 'setopt interactivecomments' >> ~/.zshrc && source ~/.zshrc
+```
+
+* Open Docker Desktop and leave it running (whale icon in the menu bar).
+* The `setopt` line lets you paste commands that end with `# comments` in the Mac terminal.
+
+### 2. Clone and create the Python envs
+
+```bash
+git clone https://github.com/yunpeng-cui/ac215_F1WhyLap.git
+cd ac215_F1WhyLap
+uv sync
+```
+
+* `uv sync` builds `.venv/` at the repo root (numpy, pandas, pyarrow, fastf1, gcsfs, ipykernel) for notebooks and exploration.
+* In VS Code pick `./.venv/bin/python` as the interpreter.
+
+### 3. Run it locally (no cloud needed)
 
 ```bash
 cp .env.example .env
-make run        # same as: docker compose up --build
+make run
 ```
 
-API docs: http://localhost:8000/docs   App: http://localhost:8080
-Full setup (uv, GCP, VM): [docs/SETUP.md](docs/SETUP.md)
+* First run takes 5 to 10 minutes (builds images, downloads 6 races).
+* Open http://localhost:8000/docs and http://localhost:8080.
+* `Ctrl+C`, then `make down` to stop.
+* If VS Code offers to load `.env` into the terminal, click "Don't Show Again" (that file is for the containers, not your Mac).
 
-## Containers
+### 4. Google Cloud access
 
-| Container | Folder | Does | Writes |
+Yunpeng adds your Google account to the project as Editor. Then:
+
+```bash
+gcloud auth login
+gcloud config set project ac215-f1whylap
+mkdir -p ../secrets
+gcloud iam service-accounts keys create ../secrets/whylap-pipeline.json \
+  --iam-account=whylap-pipeline@ac215-f1whylap.iam.gserviceaccount.com
+```
+
+Your folders should now look like this:
+
+```
+any_folder/
+  ac215_F1WhyLap/      the repo
+  secrets/
+    whylap-pipeline.json   your own key, NEVER inside the repo, never shared
+```
+
+* If `gcloud auth login` hangs after you sign in, use `gcloud auth login --no-launch-browser`.
+* If gcloud commands hang on Harvard Wi-Fi, try `networksetup -setv6off Wi-Fi` (undo with `-setv6automatic`).
+
+### 5. Read the shared data in the bucket
+
+```bash
+gcloud storage ls -r gs://ac215-f1whylap-data/
+GOOGLE_APPLICATION_CREDENTIALS=../secrets/whylap-pipeline.json uv run python -c \
+"import pandas as pd; print(pd.read_parquet('gs://ac215-f1whylap-data/processed/v0.1/prerace.parquet').head())"
+```
+
+Or browse it at https://console.cloud.google.com/storage/browser/ac215-f1whylap-data
+
+## Daily workflow
+
+```bash
+git checkout main && git pull
+git checkout -b <your-name>/<what-you-do>     # for example kyle/lightgbm
+```
+
+* Edit only the container you own (table below).
+* Add a package to that container: `cd src/model-trainer && uv add lightgbm`, then commit `pyproject.toml` and `uv.lock` together. Never `pip install`.
+* Test the full pipeline with `make run` before opening a Pull Request.
+* Open a Pull Request to `main`, one teammate reviews, then merge.
+
+| Container | Folder | Owner | Writes |
 |---|---|---|---|
-| collector | `src/data-collector` | downloads races from FastF1 | `raw/<DATA_VERSION>/` |
-| processor | `src/data-processor` | cleans and builds features | `processed/<DATA_VERSION>/prerace.parquet` |
-| trainer | `src/model-trainer` | grid baseline vs linear regression | `models/<MODEL_VERSION>/` |
-| api | `src/api-service` | serves predictions (FastAPI) | |
-| frontend | `frontend/` | React app, nginx forwards `/api` | |
+| collector | `src/data-collector` | data lead | `raw/<DATA_VERSION>/` |
+| processor | `src/data-processor` | data lead | `processed/<DATA_VERSION>/prerace.parquet` |
+| trainer | `src/model-trainer` | modeling lead | `models/<MODEL_VERSION>/` |
+| api | `src/api-service` | infra (Yunpeng) | REST on :8000 |
+| frontend | `frontend/` | frontend lead | UI on :8080 |
 
-## Data versions
+## Where data goes
 
-| Version | What | Used by |
-|---|---|---|
-| raw v0.1 | 2024 rounds 1 to 6 (results, quali, laps, weather) | processor |
-| processed v0.1 | one row per driver per race | trainer |
-| model baseline-v0.1 | linear regression on grid, quali, driver form | api |
+`DATA_ROOT` in your `.env` decides:
+
+| `DATA_ROOT` | Use it for |
+|---|---|
+| `/data` (default) | Experiments. Data stays in a local Docker volume on your laptop |
+| `gs://ac215-f1whylap-data` | Shared team data. Only when your change is ready |
+
+## Data versioning rules
+
+* Every path has a version: `raw/v0.1/`, `processed/v0.1/`, `models/baseline-v0.1/`. Each folder has a `_meta.json` saying what is inside.
+* **Never overwrite a shared version.** If you change the data or the code that makes it, bump the version in `.env` (`DATA_VERSION=v0.2`, `MODEL_VERSION=lgbm-v0.1`) and add a row to the table below.
+* The collector skips downloading when `raw/<DATA_VERSION>` already exists.
+* Run the collector **from a laptop**: F1's timing server blocks cloud machines (GCP VMs).
+* The bucket keeps old copies of every file (object versioning), so mistakes are recoverable.
+
+| Version | What | Made by | Used by |
+|---|---|---|---|
+| raw v0.1 | 2024 rounds 1 to 6 (results, quali, laps, weather) | Yunpeng | processor |
+| processed v0.1 | one row per driver per race | Yunpeng | trainer |
+| model baseline-v0.1 | linear regression on grid, quali, driver form | Yunpeng | api |
+
+## Cloud costs (50 USD of credits for the whole team)
+
+* The bucket costs almost nothing. VMs are what spend money.
+* Don't create a VM without telling the team. If you do: use `e2-medium`, stop it right after use, delete it when the task is done.
+* Check: `gcloud compute instances list` should show nothing running when nobody is working.
+
+## Commands
+
+| Command | Does |
+|---|---|
+| `make run` | everything: collect, process, train, then serve api + app |
+| `make pipeline` | only collect, process, train |
+| `make down` | stop containers (data kept) |
+| `make clean` | stop and delete the local data volume |
+
+## Never commit
+
+`.env`, `secrets/`, `.venv/`, `logs/`. They are in `.gitignore`; still check `git status` before `git add`.
+
+## More
+
+* GCP setup from scratch, the VM, MS2 evidence: [docs/SETUP.md](docs/SETUP.md)
+* Frontend only: [frontend/README.md](frontend/README.md)
