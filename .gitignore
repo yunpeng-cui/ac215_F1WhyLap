@@ -216,3 +216,8 @@ __marimo__/
 
 # Streamlit
 .streamlit/secrets.toml
+
+# F1 WhyLap
+secrets/
+logs/
+.DS_Store

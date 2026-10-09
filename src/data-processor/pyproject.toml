@@ -1,0 +1,10 @@
+[project]
+name = "data-processor"
+version = "0.1.0"
+description = "Clean raw F1 data into modeling tables"
+requires-python = ">=3.12,<3.13"
+dependencies = [
+    "pandas>=2.2",
+    "pyarrow>=17",
+    "gcsfs>=2024.6",
+]
