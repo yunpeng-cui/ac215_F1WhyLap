@@ -41,12 +41,18 @@ def main() -> None:
     test = df[is_test]
 
     metrics = {
-        "grid_baseline": {"mae": mean_absolute_error(test["FinishPosition"], test["GridPosition"]),
-                          "winner_acc": winner_accuracy(test, "GridPosition")},
-        "linear_regression": {"mae": mean_absolute_error(test["FinishPosition"], test["PredictedPosition"]),
-                              "winner_acc": winner_accuracy(test, "PredictedPosition")},
-        "train_rows": len(train), "test_rows": len(test),
-        "data_version": DATA_VERSION, "features": FEATURES,
+        "grid_baseline": {
+            "mae": mean_absolute_error(test["FinishPosition"], test["GridPosition"]),
+            "winner_acc": winner_accuracy(test, "GridPosition"),
+        },
+        "linear_regression": {
+            "mae": mean_absolute_error(test["FinishPosition"], test["PredictedPosition"]),
+            "winner_acc": winner_accuracy(test, "PredictedPosition"),
+        },
+        "train_rows": len(train),
+        "test_rows": len(test),
+        "data_version": DATA_VERSION,
+        "features": FEATURES,
     }
     print(json.dumps(metrics, indent=2))
 

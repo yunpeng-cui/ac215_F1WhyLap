@@ -66,8 +66,12 @@ def main() -> None:
             print(f"saved {season} round {rnd}: {race.event['EventName']}")
 
     # Small record of what this data version contains (our data versioning)
-    meta = {"version": DATA_VERSION, "races": races, "fastf1": fastf1.__version__,
-            "created_at": pd.Timestamp.now(tz="UTC").isoformat()}
+    meta = {
+        "version": DATA_VERSION,
+        "races": races,
+        "fastf1": fastf1.__version__,
+        "created_at": pd.Timestamp.now(tz="UTC").isoformat(),
+    }
     with fsspec.open(f"{out}/_meta.json", "w") as f:
         json.dump(meta, f, indent=2)
     print(f"done: {len(races)} races written to {out}")

@@ -28,9 +28,11 @@ echo 'setopt interactivecomments' >> ~/.zshrc && source ~/.zshrc
 git clone https://github.com/yunpeng-cui/ac215_F1WhyLap.git
 cd ac215_F1WhyLap
 uv sync
+uv run pre-commit install
 ```
 
-* `uv sync` builds `.venv/` at the repo root (numpy, pandas, pyarrow, fastf1, gcsfs, ipykernel) for notebooks and exploration.
+* `uv sync` builds `.venv/` at the repo root (numpy, pandas, pyarrow, fastf1, gcsfs, plus ipykernel and pre-commit for development).
+* `pre-commit install` turns on the style checks that run on every `git commit` (see Code style below).
 * In VS Code pick `./.venv/bin/python` as the interpreter.
 
 ### 3. Run it locally (no cloud needed)
@@ -98,6 +100,20 @@ git checkout -b <your-name>/<what-you-do>     # for example kyle/lightgbm
 | trainer | `src/model-trainer` | modeling lead | `models/<MODEL_VERSION>/` |
 | api | `src/api-service` | infra (Yunpeng) | REST on :8000 |
 | frontend | `frontend/` | frontend lead | UI on :8080 |
+
+## Code style (pre-commit)
+
+Every `git commit` automatically runs these checks on the files you changed:
+
+* **ruff**: lints Python and fixes what it can (import order, unused imports, common bugs), then formats the code. Settings: `[tool.ruff]` in `pyproject.toml` (line length 120).
+* **File hygiene**: trailing spaces, missing final newline, valid YAML / TOML / JSON, no merge conflict markers.
+* **Safety nets**: blocks private keys (a service account key) and files over 1 MB (data belongs in the bucket).
+
+If a hook fixes something, the commit stops. Just `git add` the fixed files and commit again.
+
+```bash
+uv run pre-commit run --all-files     # check the whole repo by hand
+```
 
 ## Where data goes
 
