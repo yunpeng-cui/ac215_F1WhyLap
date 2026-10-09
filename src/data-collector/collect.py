@@ -35,6 +35,14 @@ def main() -> None:
     os.makedirs(cache, exist_ok=True)
     fastf1.Cache.enable_cache(cache)
     out = f"{DATA_ROOT}/raw/{DATA_VERSION}"
+
+    # A data version is written once. If it already exists (for example in the bucket), reuse it.
+    # To download again, bump DATA_VERSION in .env (v0.1 -> v0.2).
+    fs, meta_path = fsspec.core.url_to_fs(f"{out}/_meta.json")
+    if fs.exists(meta_path):
+        print(f"raw {DATA_VERSION} already exists at {out}, skipping download")
+        return
+
     races = []
 
     for season in SEASONS:
