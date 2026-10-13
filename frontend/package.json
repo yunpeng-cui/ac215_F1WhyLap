@@ -5,8 +5,8 @@
   "description": "F1 WhyLap race insights: wireframe UI (mock data)",
   "type": "module",
   "scripts": {
-    "dev": "vite",
-    "build": "vite build",
+    "dev": "vite --configLoader native",
+    "build": "vite build --configLoader native",
     "preview": "vite preview"
   },
   "dependencies": {

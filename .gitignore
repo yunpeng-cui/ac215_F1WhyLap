@@ -49,6 +49,7 @@ coverage.xml
 *.py.cover
 .hypothesis/
 .pytest_cache/
+pytest-cache-files-*/
 cover/
 
 # Translations
@@ -221,3 +222,8 @@ __marimo__/
 secrets/
 logs/
 .DS_Store
+
+# Local model exports and accidental Windows npm-cache path
+data/artifacts/inrace-logreg-v0.2/predictions.parquet
+data/artifacts/**/model.joblib
+frontend/%USERPROFILE%/

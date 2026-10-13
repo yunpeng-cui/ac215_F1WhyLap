@@ -1,0 +1,51 @@
+{
+  "version": "v0.2",
+  "input": "/Users/ruokaiwang/Desktop/Harvard/Advanced Practical DS/Project/local_data/raw/v0.2",
+  "rows": 187139,
+  "races_used": 170,
+  "races_excluded": [
+    {
+      "Season": 2021,
+      "Round": 12,
+      "reason": "only 3 of 39 laps run"
+    },
+    {
+      "Season": 2025,
+      "Round": 6,
+      "reason": "35% of lap rows have no tyre data"
+    }
+  ],
+  "features": [
+    "Position",
+    "GapToLeader",
+    "GapToAhead",
+    "GapToBehind",
+    "PaceRel3",
+    "Compound",
+    "TyreLife",
+    "Stops",
+    "OwesStop",
+    "PitThisLap",
+    "OutLap",
+    "LapsRemaining",
+    "RaceProgress",
+    "is_sc",
+    "is_vsc",
+    "is_red",
+    "is_yellow",
+    "TrackTemp",
+    "Rainfall",
+    "GridPosition",
+    "PitLaneStart",
+    "QualiGapPct",
+    "TeamForm3"
+  ],
+  "categorical": [
+    "Compound"
+  ],
+  "labels": [
+    "won",
+    "podium"
+  ],
+  "created_at": "2026-10-12T22:03:03.701292+00:00"
+}
