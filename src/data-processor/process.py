@@ -48,8 +48,16 @@ def main() -> None:
         os.makedirs(out, exist_ok=True)
     df.to_parquet(f"{out}/prerace.parquet", index=False)
     with fsspec.open(f"{out}/_meta.json", "w") as f:
-        json.dump({"version": DATA_VERSION, "input": raw, "rows": len(df),
-                   "created_at": pd.Timestamp.now(tz="UTC").isoformat()}, f, indent=2)
+        json.dump(
+            {
+                "version": DATA_VERSION,
+                "input": raw,
+                "rows": len(df),
+                "created_at": pd.Timestamp.now(tz="UTC").isoformat(),
+            },
+            f,
+            indent=2,
+        )
     print(f"done: {len(df)} rows written to {out}/prerace.parquet")
 
 

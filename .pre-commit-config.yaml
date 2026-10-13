@@ -1,0 +1,26 @@
+# Runs automatically on every `git commit` once you ran `uv run pre-commit install`.
+# Run on everything by hand: uv run pre-commit run --all-files
+exclude: ^(.*uv\.lock|frontend/package-lock\.json)$
+
+repos:
+  # General file hygiene + safety nets
+  - repo: https://github.com/pre-commit/pre-commit-hooks
+    rev: v6.0.0
+    hooks:
+      - id: trailing-whitespace
+      - id: end-of-file-fixer
+      - id: check-yaml
+      - id: check-toml
+      - id: check-json
+      - id: check-merge-conflict
+      - id: detect-private-key          # blocks committing a service account key by mistake
+      - id: check-added-large-files     # keeps data files out of git (use the bucket)
+        args: ["--maxkb=1000"]
+
+  # Python: lint (with auto fix) and format, settings in [tool.ruff] of pyproject.toml
+  - repo: https://github.com/astral-sh/ruff-pre-commit
+    rev: v0.17.0
+    hooks:
+      - id: ruff-check
+        args: ["--fix"]
+      - id: ruff-format

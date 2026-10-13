@@ -1,0 +1,49 @@
+const BASE_URL = (import.meta.env.VITE_API_BASE_URL || '/api').replace(/\/$/, '')
+
+export class ApiError extends Error {
+  constructor(message, status) {
+    super(message)
+    this.name = 'ApiError'
+    this.status = status
+  }
+}
+
+async function request(path, { signal } = {}) {
+  const response = await fetch(`${BASE_URL}${path}`, { signal, headers: { Accept: 'application/json' } })
+  if (!response.ok) {
+    let message = `Request failed (${response.status})`
+    try {
+      const body = await response.json()
+      message = body.detail || message
+    } catch {
+      // Preserve the HTTP fallback when the server did not return JSON.
+    }
+    throw new ApiError(message, response.status)
+  }
+  return response.json()
+}
+
+export const api = {
+  health: (options) => request('/health', options),
+  races: (options) => request('/races', options),
+  models: (task, options) => request(`/models?task=${encodeURIComponent(task)}`, options),
+  prerace: (raceId, modelId, options) =>
+    request(`/races/${encodeURIComponent(raceId)}/prerace?model_id=${encodeURIComponent(modelId)}`, options),
+  results: (raceId, options) =>
+    request(`/races/${encodeURIComponent(raceId)}/results?context=historical-analysis`, options),
+  lapManifest: (raceId, modelId, options) =>
+    request(`/races/${encodeURIComponent(raceId)}/laps?model_id=${encodeURIComponent(modelId)}`, options),
+  lap: (raceId, lap, modelId, options) =>
+    request(`/races/${encodeURIComponent(raceId)}/laps/${lap}?model_id=${encodeURIComponent(modelId)}`, options),
+  history: (raceId, driverId, throughLap, modelId, options) =>
+    request(
+      `/races/${encodeURIComponent(raceId)}/drivers/${encodeURIComponent(driverId)}/probs` +
+        `?through_lap=${throughLap}&model_id=${encodeURIComponent(modelId)}`,
+      options,
+    ),
+  evaluation: (task, modelId, split = 'test', options) =>
+    request(
+      `/evaluation?task=${encodeURIComponent(task)}&model_id=${encodeURIComponent(modelId)}&split=${encodeURIComponent(split)}`,
+      options,
+    ),
+}

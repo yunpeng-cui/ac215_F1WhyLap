@@ -1,0 +1,25 @@
+{
+  "artifactVersion": "prerace-v0.2",
+  "source": "leo/pre-race GitHub branch ZIP downloaded 2026-10-12",
+  "predictionFile": {
+    "name": "features_and_predictions.parquet",
+    "sha256": "26B23EC497CCE55A9A4AA8710B01CE9076A3E96B1F85C3313E0324455624FA6C",
+    "bytes": 279930,
+    "rows": 3435,
+    "races": 172,
+    "coverage": "2018-2025",
+    "missingRace": "2018_14"
+  },
+  "metricsFile": {
+    "name": "metrics.json",
+    "sha256": "9A72E7B517CDDCFD68C4E4775245E84D49409CF6BAEA79402FFB3CD302D9543C",
+    "bytes": 61647
+  },
+  "splitCounts": {
+    "train": {"rows": 2038, "races": 102},
+    "validation": {"rows": 439, "races": 22},
+    "test": {"rows": 958, "races": 48}
+  },
+  "models": ["original", "expanded"],
+  "verifiedAt": "2026-10-12T23:00:00-04:00"
+}

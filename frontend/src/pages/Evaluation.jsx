@@ -1,111 +1,92 @@
-import { BRIER_BY_LAP, CALIBRATION, EVAL_METRICS, TRUST_METRICS } from '../data/mock.js'
-import { Card } from '../components/ui.jsx'
+import { useEffect, useState } from 'react'
+import { api } from '../data/api.js'
+import { Card, Loading, Notice } from '../components/ui.jsx'
 
-function Calibration() {
-  const S = 240, p = 30
-  const x = (v) => p + v * (S - 2 * p)
-  const y = (v) => S - p - v * (S - 2 * p)
-  return (
-    <svg viewBox={`0 0 ${S} ${S}`} className="chart square">
-      <line x1={x(0)} y1={y(0)} x2={x(1)} y2={y(1)} className="diag" />
-      <line x1={x(0)} y1={y(0)} x2={x(1)} y2={y(0)} className="grid" />
-      <line x1={x(0)} y1={y(0)} x2={x(0)} y2={y(1)} className="grid" />
-      <polyline points={CALIBRATION.map(([a, b]) => `${x(a)},${y(b)}`).join(' ')} fill="none" stroke="var(--accent)" strokeWidth="2" />
-      {CALIBRATION.map(([a, b]) => (
-        <circle key={a} cx={x(a)} cy={y(b)} r="3.5" fill="var(--accent)" />
-      ))}
-      <text x={S / 2} y={S - 6} className="axis" textAnchor="middle">Predicted</text>
-      <text x={10} y={S / 2} className="axis" textAnchor="middle" transform={`rotate(-90 10 ${S / 2})`}>Observed</text>
-    </svg>
-  )
+const METRICS = [
+  ['mae', 'Position MAE', true], ['rmse', 'Position RMSE', true], ['r2', 'R²', false],
+  ['winner_pick_accuracy', 'Winner pick accuracy', false], ['podium_overlap', 'Podium overlap', false],
+  ['win_brier', 'Win Brier', true], ['podium_brier', 'Podium Brier', true],
+]
+
+function format(value, percent = false) {
+  if (value == null) return 'N/A'
+  return percent ? (value * 100).toFixed(1) + '%' : Number(value).toFixed(4)
 }
 
-function BrierByLap() {
-  const W = 720, H = 250, p = { l: 44, r: 12, t: 12, b: 30 }
-  const max = 0.06
-  const x = (v) => p.l + (v / 100) * (W - p.l - p.r)
-  const y = (v) => p.t + (1 - v / max) * (H - p.t - p.b)
-  const line = (k) => BRIER_BY_LAP.map((d) => `${x(d.pct)},${y(d[k])}`).join(' ')
-  return (
-    <svg viewBox={`0 0 ${W} ${H}`} className="chart">
-      {[0, 0.02, 0.04, 0.06].map((t) => (
-        <g key={t}>
-          <line x1={p.l} x2={W - p.r} y1={y(t)} y2={y(t)} className="grid" />
-          <text x={p.l - 6} y={y(t) + 4} className="axis" textAnchor="end">{t.toFixed(2)}</text>
-        </g>
-      ))}
-      {[0, 25, 50, 75, 100].map((t) => (
-        <text key={t} x={x(t)} y={H - 10} className="axis" textAnchor="middle">{t}%</text>
-      ))}
-      <polyline points={line('grid')} fill="none" stroke="var(--ink-3)" strokeWidth="2" strokeDasharray="5 4" />
-      <polyline points={line('ours')} fill="none" stroke="var(--accent)" strokeWidth="2.5" />
-    </svg>
-  )
+function Calibration({ bins = [] }) {
+  const size = 260, pad = 32
+  const x = (value) => pad + value * (size - pad * 2)
+  const y = (value) => size - pad - value * (size - pad * 2)
+  return <svg viewBox={'0 0 ' + size + ' ' + size} className="chart square" role="img" aria-label="Calibration plot">
+    <line x1={x(0)} y1={y(0)} x2={x(1)} y2={y(1)} className="diag" />
+    {bins.map((bin) => <circle key={bin.bin} cx={x(bin.predicted)} cy={y(bin.observed)} r={Math.max(3, Math.min(7, Math.sqrt(bin.count) / 2))} fill="var(--accent)"><title>{bin.count} samples · predicted {format(bin.predicted, true)} · observed {format(bin.observed, true)}</title></circle>)}
+    <text x={size / 2} y={size - 5} textAnchor="middle" className="axis">Predicted</text>
+    <text x="10" y={size / 2} textAnchor="middle" className="axis" transform={'rotate(-90 10 ' + size / 2 + ')'}>Observed</text>
+  </svg>
+}
+
+function InRaceEvaluation({ data }) {
+  const metrics = data.metrics || {}
+  const overall = metrics.all || metrics
+  const stages = Object.entries(metrics.by_stage || {})
+  const rows = [['Overall', overall], ...stages]
+  return <Card title="In-race performance by race stage" right={<span className="pill">Lower Brier is better</span>}>
+    <table className="table"><thead><tr><th>Stage</th><th>Snapshots</th><th>Win Brier<br/><span className="muted">model / leader</span></th><th>Podium Brier<br/><span className="muted">model / top 3</span></th><th>Winner top-pick<br/><span className="muted">model / leader</span></th></tr></thead>
+      <tbody>{rows.map(([label, row]) => <tr key={label}>
+        <td><b>{label}</b></td><td>{row.rows?.toLocaleString() || 'N/A'}</td>
+        <td>{format(row.win_brier?.model)} / {format(row.win_brier?.leader_baseline)}</td>
+        <td>{format(row.podium_brier?.model)} / {format(row.podium_brier?.top3_baseline)}</td>
+        <td>{format(row.winner_top_pick?.model, true)} / {format(row.winner_top_pick?.leader_baseline, true)}</td>
+      </tr>)}</tbody>
+    </table>
+    {!stages.length && <p className="small muted">Stage breakdown is only present in the held-out test export.</p>}
+  </Card>
 }
 
 export default function Evaluation() {
-  return (
-    <div className="stack">
-      <div className="page-head">
-        <h1>Evaluation</h1>
-      </div>
+  const [task, setTask] = useState('preRace')
+  const [modelId, setModelId] = useState('original')
+  const [split, setSplit] = useState('test')
+  const [data, setData] = useState(null)
+  const [error, setError] = useState('')
 
-      <div className="grid-2">
-        <Card title="Prediction quality">
-          <table className="table">
-            <thead>
-              <tr>
-                <th>Metric</th>
-                <th>Model</th>
-                <th>Baseline</th>
-              </tr>
-            </thead>
-            <tbody>
-              {EVAL_METRICS.map((m) => {
-                const better = m.lowerBetter ? m.ours < m.grid : m.ours > m.grid
-                return (
-                  <tr key={m.metric}>
-                    <td>{m.metric}</td>
-                    <td className={better ? 'pos-t' : 'neg-t'}>
-                      <b>{m.ours}</b>
-                    </td>
-                    <td className="muted">{m.grid}</td>
-                  </tr>
-                )
-              })}
-            </tbody>
-          </table>
-        </Card>
-        <Card title="Brier score by race progress">
-          <BrierByLap />
-          <div className="legend small muted">
-            <span><i className="sw" style={{ background: 'var(--accent)' }} /> Model</span>
-            <span><i className="sw dashed" /> Baseline</span>
-          </div>
-        </Card>
-      </div>
+  useEffect(() => {
+    setData(null); setError('')
+    const controller = new AbortController()
+    api.evaluation(task, modelId, split, { signal: controller.signal })
+      .then(setData)
+      .catch((requestError) => requestError.name !== 'AbortError' && setError(requestError.message))
+    return () => controller.abort()
+  }, [task, modelId, split])
 
-      <div className="grid-3">
-        <Card title="Calibration">
-          <Calibration />
-        </Card>
-        <Card title="Explanation trust">
-          <div className="trust">
-            {TRUST_METRICS.slice(0, 3).map((t) => (
-              <div key={t.name} className="trust-row">
-                <div className="trust-val">{t.value}</div>
-                <b>{t.name}</b>
-              </div>
-            ))}
-          </div>
-        </Card>
-        <Card title="Fan understanding">
-          <div className="trust-row">
-            <div className="trust-val">{TRUST_METRICS[3].value}</div>
-            <b>Quiz score gain</b>
-          </div>
-        </Card>
-      </div>
+  const switchTask = (next) => {
+    setTask(next)
+    setModelId(next === 'preRace' ? 'original' : 'inrace-logreg-v0.2')
+    setSplit('test')
+  }
+  const baseline = data?.baselines?.historicalGrid || data?.baselines?.grid
+
+  return <div className="stack">
+    <div className="page-head"><div><div className="eyebrow">Frozen evaluation exports</div><h1>Model Evaluation</h1></div><div className="seg"><button className={task === 'preRace' ? 'on' : ''} onClick={() => switchTask('preRace')}>Pre-Race</button><button className={task === 'inRace' ? 'on' : ''} onClick={() => switchTask('inRace')}>In-Race</button></div></div>
+    <div className="control-row">
+      {task === 'preRace' && <label>Model <select value={modelId} onChange={(event) => setModelId(event.target.value)}><option value="original">Original</option><option value="expanded">Expanded</option></select></label>}
+      <label>Split <select value={split} onChange={(event) => setSplit(event.target.value)}><option value="test">Test · default</option><option value="validation" disabled={task === 'inRace'}>Validation{task === 'inRace' ? ' · N/A' : ''}</option><option value="train">Train · in-sample</option></select></label>
     </div>
-  )
+    {error && <Notice kind={task === 'inRace' ? 'warning' : 'error'}>{error}{task === 'inRace' && <> The downloaded branch did not include the exported metrics artifact. Validation is N/A by design for this model.</>}</Notice>}
+    {!data && !error && <Loading label="Loading exported evaluation metrics…" />}
+    {data && <>
+      {split === 'train' && <Notice kind="warning"><b>In-sample metrics.</b> Do not use this split to claim generalization.</Notice>}
+      <Notice><b>{data.modelVersion}</b> · {data.sampleUnit} · split: <b>{data.split}</b>{data.counts?.rows != null && <> · {data.counts.rows.toLocaleString()} rows{data.counts.races != null && <> across {data.counts.races} races</>}</>}</Notice>
+      {task === 'preRace' ? <div className="grid-2">
+        <Card title="Prediction quality" right={<span className="pill">Lower is better for error/Brier</span>}><table className="table"><thead><tr><th>Metric</th><th>{modelId}</th><th>Historical grid baseline</th></tr></thead><tbody>{METRICS.map(([key, label, lower]) => {
+          const value = data.metrics[key], comparison = baseline?.[key]
+          const percent = key.includes('accuracy') || key.includes('overlap')
+          const better = comparison != null && (lower ? value < comparison : value > comparison)
+          return <tr key={key}><td>{label}</td><td className={better ? 'pos-t' : ''}><b>{format(value, percent)}</b></td><td>{format(comparison, percent)}</td></tr>
+        })}</tbody></table></Card>
+        <Card title="Win calibration" right={<span className="small muted">Driver-level bins</span>}><Calibration bins={data.metrics.calibration?.win || []} /><p className="small muted">Point size reflects bin count. Calibration is descriptive for the selected split.</p></Card>
+      </div> : <InRaceEvaluation data={data} />}
+      <Card title="Evaluation protocol"><p className="small">{data.protocol || 'Chronological split from the in-race handoff. No standalone validation split was exported.'}</p></Card>
+    </>}
+  </div>
 }

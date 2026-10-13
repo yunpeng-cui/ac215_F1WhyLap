@@ -1,42 +1,357 @@
-"""Step 4: small API that serves the model's predictions to the frontend.
+"""Read-only API for WhyLap's exported MS2 prediction artifacts.
 
-Run locally: uv run uvicorn main:app --reload   then open http://localhost:8000/docs
+Replay DTOs use explicit allowlists. Final outcomes are exposed only by the
+separate historical-analysis endpoint and never enter replay responses.
 """
 
+from __future__ import annotations
+
+import json
 import os
+from functools import lru_cache
+from pathlib import Path
+from typing import Literal
 
 import pandas as pd
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI, HTTPException, Query
+from fastapi.middleware.cors import CORSMiddleware
 
-DATA_ROOT = os.getenv("DATA_ROOT", "/data")
-MODEL_VERSION = os.getenv("MODEL_VERSION", "baseline-v0.1")
+REPO_ROOT = Path(__file__).resolve().parents[2]
+ARTIFACT_ROOT = Path(os.getenv("WHYLAP_ARTIFACT_ROOT", REPO_ROOT / "data" / "artifacts"))
+PRERACE_DIR = ARTIFACT_ROOT / "prerace-v02"
+INRACE_DIR = ARTIFACT_ROOT / "inrace-logreg-v0.2"
+RACE_CATALOG_PATH = ARTIFACT_ROOT / "race_catalog.json"
 
-app = FastAPI(title="F1 WhyLap API")
+PRERACE_MODELS = {
+    "original": {
+        "id": "original",
+        "name": "Original",
+        "version": "prerace-v0.2",
+        "features": ["GridPosition", "QualiPosition", "DriverForm3"],
+        "default": True,
+    },
+    "expanded": {
+        "id": "expanded",
+        "name": "Expanded",
+        "version": "prerace-v0.2",
+        "features": [
+            "GridPosition",
+            "QualiPosition",
+            "DriverForm3",
+            "QualiGapPct",
+            "DriverPodiumRate3",
+            "TeamForm3",
+            "PitLaneStart",
+            "PriorRaceCount",
+            "QualiPositionMissing",
+            "Q1Missing",
+        ],
+        "default": False,
+    },
+}
+
+app = FastAPI(title="F1 WhyLap historical predictions API", version="0.2")
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=["http://localhost:5173", "http://127.0.0.1:5173", "http://localhost:8080"],
+    allow_credentials=False,
+    allow_methods=["GET"],
+    allow_headers=["*"],
+)
 
 
-def load_predictions() -> pd.DataFrame:
-    return pd.read_parquet(f"{DATA_ROOT}/models/{MODEL_VERSION}/predictions.parquet")
+def clean(value):
+    if pd.isna(value):
+        return None
+    return value.item() if hasattr(value, "item") else value
+
+
+def race_id(season, round_number) -> str:
+    return f"{int(season)}_{int(round_number):02d}"
+
+
+def parse_race_id(value: str) -> tuple[int, int]:
+    try:
+        season, round_number = value.split("_")
+        return int(season), int(round_number)
+    except (ValueError, AttributeError) as exc:
+        raise HTTPException(422, "race_id must use YYYY_RR, for example 2025_01") from exc
+
+
+@lru_cache(maxsize=1)
+def load_race_names() -> dict[str, str]:
+    if not RACE_CATALOG_PATH.exists():
+        return {}
+    return json.loads(RACE_CATALOG_PATH.read_text(encoding="utf-8"))
+
+
+def race_name(season, round_number) -> str:
+    return load_race_names().get(
+        race_id(season, round_number), f"Round {int(round_number)}"
+    )
+
+
+def require_columns(df: pd.DataFrame, required: set[str], label: str) -> pd.DataFrame:
+    missing = sorted(required - set(df.columns))
+    if missing:
+        raise HTTPException(503, f"{label} artifact is missing columns: {', '.join(missing)}")
+    return df
+
+
+@lru_cache(maxsize=1)
+def load_prerace() -> pd.DataFrame:
+    path = PRERACE_DIR / "features_and_predictions.parquet"
+    if not path.exists():
+        raise HTTPException(503, f"pre-race artifact unavailable: {path}")
+    df = require_columns(
+        pd.read_parquet(path),
+        {
+            "Season", "Round", "DriverId", "Driver", "Team", "GridPosition", "FinishPosition", "Split",
+            "original_Position", "original_WinProbability", "original_PodiumProbability",
+            "expanded_Position", "expanded_WinProbability", "expanded_PodiumProbability",
+        },
+        "pre-race",
+    )
+    if df.duplicated(["Season", "Round", "DriverId"]).any():
+        raise HTTPException(503, "pre-race artifact contains duplicate race-driver keys")
+    return df
+
+
+@lru_cache(maxsize=1)
+def load_inrace() -> pd.DataFrame:
+    path = INRACE_DIR / "predictions.parquet"
+    if not path.exists():
+        raise HTTPException(503, "in-race predictions are not installed; replay is unavailable")
+    df = require_columns(
+        pd.read_parquet(path),
+        {
+            "Season", "Round", "LapNumber", "DriverId", "Driver", "TeamName", "Position",
+            "win_prob", "podium_prob", "split",
+        },
+        "in-race",
+    )
+    if df.duplicated(["Season", "Round", "LapNumber", "DriverId"]).any():
+        raise HTTPException(503, "in-race artifact contains duplicate race-lap-driver keys")
+    return df
+
+
+def race_rows(df: pd.DataFrame, selected_race_id: str) -> pd.DataFrame:
+    season, round_number = parse_race_id(selected_race_id)
+    rows = df[(df["Season"] == season) & (df["Round"] == round_number)]
+    if rows.empty:
+        raise HTTPException(404, f"race {selected_race_id} not found")
+    return rows
+
+
+def catalog_rows(df: pd.DataFrame, capability: str) -> dict[str, dict]:
+    result = {}
+    for season, round_number in df[["Season", "Round"]].drop_duplicates().itertuples(index=False):
+        key = race_id(season, round_number)
+        result[key] = {
+            "raceId": key,
+            "season": int(season),
+            "round": int(round_number),
+            "name": race_name(season, round_number),
+            "capabilities": {"preRace": capability == "preRace", "replay": capability == "replay"},
+        }
+    return result
 
 
 @app.get("/api/health")
 def health():
-    return {"status": "ok", "model_version": MODEL_VERSION}
+    return {
+        "status": "ok",
+        "artifacts": {
+            "preRace": (PRERACE_DIR / "features_and_predictions.parquet").exists(),
+            "inRace": (INRACE_DIR / "predictions.parquet").exists(),
+        },
+    }
 
 
 @app.get("/api/races")
-def races():
-    df = load_predictions()[["Season", "Round"]].drop_duplicates()
-    return [{"race_id": f"{s}_{r:02d}", "season": int(s), "round": int(r)} for s, r in df.itertuples(index=False)]
+def races(task: Literal["preRace", "inRace"] | None = None, season: int | None = None):
+    catalog = {}
+    for loader, capability in ((load_prerace, "preRace"), (load_inrace, "replay")):
+        try:
+            branch = catalog_rows(loader(), capability)
+        except HTTPException as exc:
+            if exc.status_code == 503:
+                continue
+            raise
+        for key, value in branch.items():
+            if key in catalog:
+                catalog[key]["capabilities"][capability] = True
+            else:
+                catalog[key] = value
+    rows = list(catalog.values())
+    if season is not None:
+        rows = [row for row in rows if row["season"] == season]
+    if task:
+        capability = "preRace" if task == "preRace" else "replay"
+        rows = [row for row in rows if row["capabilities"][capability]]
+    return sorted(rows, key=lambda row: (row["season"], row["round"]), reverse=True)
 
 
-@app.get("/api/races/{race_id}/prerace")
-def prerace(race_id: str):
-    """race_id looks like 2024_03."""
-    season, rnd = race_id.split("_")
-    df = load_predictions()
-    race = df[(df["Season"] == int(season)) & (df["Round"] == int(rnd))]
-    if race.empty:
-        raise HTTPException(404, f"race {race_id} not found")
-    cols = ["Driver", "Team", "GridPosition", "PredictedPosition", "FinishPosition"]
-    drivers = race.sort_values("PredictedPosition")[cols].round(2).to_dict(orient="records")
-    return {"race_id": race_id, "model_version": MODEL_VERSION, "drivers": drivers}
+@app.get("/api/models")
+def models(task: Literal["preRace", "inRace"]):
+    if task == "preRace":
+        return list(PRERACE_MODELS.values())
+    return [{
+        "id": "inrace-logreg-v0.2",
+        "name": "In-race logistic regression",
+        "version": "inrace-logreg-v0.2",
+        "available": (INRACE_DIR / "predictions.parquet").exists(),
+    }]
+
+
+@app.get("/api/races/{selected_race_id}/prerace")
+def prerace(selected_race_id: str, model_id: str = "original"):
+    model = PRERACE_MODELS.get(model_id)
+    if not model:
+        raise HTTPException(422, f"unknown pre-race model: {model_id}")
+    rows = race_rows(load_prerace(), selected_race_id).sort_values(
+        [f"{model_id}_WinProbability", "DriverId"], ascending=[False, True]
+    )
+    drivers = [{
+        "driverId": str(row.DriverId),
+        "code": str(row.Driver),
+        "team": str(row.Team),
+        "grid": clean(row.GridPosition),
+        "predictedFinish": clean(getattr(row, f"{model_id}_Position")),
+        "winProbability": clean(getattr(row, f"{model_id}_WinProbability")),
+        "podiumProbability": clean(getattr(row, f"{model_id}_PodiumProbability")),
+    } for row in rows.itertuples(index=False)]
+    first = rows.iloc[0]
+    return {
+        "raceId": selected_race_id,
+        "season": int(first["Season"]),
+        "round": int(first["Round"]),
+        "name": race_name(first["Season"], first["Round"]),
+        "model": model,
+        "split": str(first["Split"]).lower(),
+        "driverCount": len(drivers),
+        "drivers": drivers,
+    }
+
+
+@app.get("/api/races/{selected_race_id}/results")
+def results(selected_race_id: str, context: str = Query(..., pattern="^historical-analysis$")):
+    del context
+    rows = race_rows(load_prerace(), selected_race_id).sort_values(["FinishPosition", "DriverId"])
+    return {
+        "raceId": selected_race_id,
+        "results": [{
+            "driverId": str(row.DriverId),
+            "code": str(row.Driver),
+            "finishPosition": clean(row.FinishPosition),
+        } for row in rows.itertuples(index=False)],
+    }
+
+
+@app.get("/api/races/{selected_race_id}/laps")
+def laps(selected_race_id: str, model_id: str = "inrace-logreg-v0.2"):
+    if model_id != "inrace-logreg-v0.2":
+        raise HTTPException(422, f"unknown in-race model: {model_id}")
+    rows = race_rows(load_inrace(), selected_race_id)
+    available = sorted(int(value) for value in rows["LapNumber"].dropna().unique())
+    return {
+        "raceId": selected_race_id,
+        "modelId": model_id,
+        "availableLaps": available,
+        "firstAvailableLap": available[0],
+        "lastAvailableLap": available[-1],
+        "plannedLaps": None,
+        "complete": None,
+    }
+
+
+@app.get("/api/races/{selected_race_id}/laps/{lap}")
+def lap_snapshot(selected_race_id: str, lap: int, model_id: str = "inrace-logreg-v0.2"):
+    if model_id != "inrace-logreg-v0.2":
+        raise HTTPException(422, f"unknown in-race model: {model_id}")
+    snapshot = race_rows(load_inrace(), selected_race_id)
+    snapshot = snapshot[snapshot["LapNumber"] == lap].sort_values(["Position", "DriverId"])
+    if snapshot.empty:
+        raise HTTPException(404, f"lap {lap} is unavailable for {selected_race_id}")
+    fields = (
+        ("gapToLeader", "GapToLeader"), ("compound", "Compound"), ("tyreLife", "TyreLife"),
+        ("stops", "Stops"), ("raceProgress", "RaceProgress"),
+    )
+    drivers = []
+    for row in snapshot.itertuples(index=False):
+        item = {
+            "driverId": str(row.DriverId), "code": str(row.Driver), "team": str(row.TeamName),
+            "position": clean(row.Position), "winProbability": clean(row.win_prob),
+            "podiumProbability": clean(row.podium_prob),
+        }
+        item.update({target: clean(getattr(row, source, None)) for target, source in fields})
+        drivers.append(item)
+    return {"raceId": selected_race_id, "lap": lap, "modelId": model_id, "drivers": drivers}
+
+
+@app.get("/api/races/{selected_race_id}/drivers/{driver_id}/probs")
+def driver_probabilities(
+    selected_race_id: str,
+    driver_id: str,
+    through_lap: int = Query(..., ge=0),
+    model_id: str = "inrace-logreg-v0.2",
+):
+    if model_id != "inrace-logreg-v0.2":
+        raise HTTPException(422, f"unknown in-race model: {model_id}")
+    rows = race_rows(load_inrace(), selected_race_id)
+    rows = rows[(rows["DriverId"].astype(str) == driver_id) & (rows["LapNumber"] <= through_lap)]
+    rows = rows.sort_values("LapNumber")
+    if rows.empty:
+        raise HTTPException(404, f"driver {driver_id} has no data through lap {through_lap}")
+    return {
+        "raceId": selected_race_id,
+        "driverId": driver_id,
+        "throughLap": through_lap,
+        "history": [{
+            "lap": int(row.LapNumber),
+            "winProbability": clean(row.win_prob),
+            "podiumProbability": clean(row.podium_prob),
+        } for row in rows.itertuples(index=False)],
+    }
+
+
+@app.get("/api/evaluation")
+def evaluation(task: Literal["preRace", "inRace"], model_id: str, split: str = "test"):
+    if split not in {"train", "validation", "test"}:
+        raise HTTPException(422, "split must be train, validation, or test")
+    if task == "preRace":
+        if model_id not in PRERACE_MODELS:
+            raise HTTPException(422, f"unknown pre-race model: {model_id}")
+        path = PRERACE_DIR / "metrics.json"
+        if not path.exists():
+            raise HTTPException(503, "pre-race metrics are unavailable")
+        data = json.loads(path.read_text(encoding="utf-8"))
+        if split not in data["metrics"]:
+            raise HTTPException(404, f"split {split} is unavailable")
+        return {
+            "task": task, "modelId": model_id, "modelVersion": "prerace-v0.2", "split": split,
+            "sampleUnit": "driver-race", "counts": data["split_counts"].get(split),
+            "metrics": data["metrics"][split][model_id],
+            "baselines": {
+                "grid": data["metrics"][split].get("grid"),
+                "historicalGrid": data["metrics"][split].get("historical_grid"),
+            },
+            "protocol": data["protocol"],
+        }
+    if split == "validation":
+        raise HTTPException(404, "the in-race handoff has no validation split")
+    if model_id != "inrace-logreg-v0.2":
+        raise HTTPException(422, f"unknown in-race model: {model_id}")
+    path = INRACE_DIR / "metrics.json"
+    if not path.exists():
+        raise HTTPException(503, "in-race metrics are not installed")
+    data = json.loads(path.read_text(encoding="utf-8"))
+    metrics = data[split]
+    overall = metrics.get("all", metrics)
+    return {
+        "task": task, "modelId": model_id, "modelVersion": "inrace-logreg-v0.2", "split": split,
+        "sampleUnit": "driver-lap snapshot", "counts": {"rows": overall.get("rows")},
+        "metrics": metrics,
+        "trainRaces": data.get("train_races"), "testRaces": data.get("test_races"),
+        "protocol": "Chronological race split: 124 training races and 46 held-out test races. No validation split was exported.",
+    }

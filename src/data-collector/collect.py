@@ -2,20 +2,78 @@
 
 Output: {DATA_ROOT}/raw/{DATA_VERSION}/{table}/{season}_{round}.parquet
 DATA_ROOT is a local folder (/data) or a bucket (gs://my-bucket). pandas handles both.
+
+SEASONS: one year "2024", a list "2023,2024" or a range "2018-2025"
+ROUNDS:  a range "1-6", or "all" for every race of the season that already happened
+
+A long download can be stopped and started again: races already saved are skipped.
 """
 
 import json
 import os
+import socket
+import time
 
 import fastf1
 import fsspec
 import pandas as pd
+import urllib3.util.connection
+from fastf1.exceptions import RateLimitExceededError
+
+# Some networks (e.g. Harvard Wi-Fi) advertise IPv6 but cannot reach the APIs over it:
+# every request then hangs until the timeout. Use IPv4 only.
+urllib3.util.connection.allowed_gai_family = lambda: socket.AF_INET
 
 DATA_ROOT = os.getenv("DATA_ROOT", "/data")
 DATA_VERSION = os.getenv("DATA_VERSION", "v0.1")
-SEASONS = [int(s) for s in os.getenv("SEASONS", "2024").split(",")]
-FIRST, LAST = os.getenv("ROUNDS", "1-6").split("-")
-ROUNDS = range(int(FIRST), int(LAST) + 1)
+SEASONS = os.getenv("SEASONS", "2024")
+ROUNDS = os.getenv("ROUNDS", "1-6")
+# The last table written for a race; if it exists, the race is complete
+TABLES = ["results", "quali", "laps", "weather", "track_status", "race_control", "event"]
+# FastF1 allows 500 API calls per hour and then raises an error: wait and try again
+RATE_LIMIT_WAIT = 5 * 60
+# FastF1 requests have no timeout, so a dropped connection (e.g. laptop asleep) would wait forever
+socket.setdefaulttimeout(60)
+ERROR_RETRIES = 3  # other errors (network, timeout): try a race this many times before marking it failed
+ERROR_WAIT = 30
+
+
+def parse_seasons(text: str) -> list[int]:
+    if "-" in text:
+        first, last = text.split("-")
+        return list(range(int(first), int(last) + 1))
+    return [int(s) for s in text.split(",")]
+
+
+def with_retry(fn, what: str):
+    """Run fn(). Wait out FastF1's hourly request limit; retry other errors a few times, then raise."""
+    errors = 0
+    while True:
+        try:
+            return fn()
+        except RateLimitExceededError:
+            print(f"{time.strftime('%H:%M')} request limit reached at {what}, waiting {RATE_LIMIT_WAIT // 60} min",
+                  flush=True)  # fmt: skip
+            time.sleep(RATE_LIMIT_WAIT)
+        except Exception as e:
+            errors += 1
+            if errors >= ERROR_RETRIES:
+                raise
+            print(
+                f"{time.strftime('%H:%M')} error at {what} ({e!r:.100}), retry {errors} in {ERROR_WAIT} s", flush=True
+            )
+            time.sleep(ERROR_WAIT)
+
+
+def rounds_for(season: int) -> list[int]:
+    """Race rounds to download for one season, only races that already happened."""
+    schedule = with_retry(lambda: fastf1.get_event_schedule(season, include_testing=False), f"{season} schedule")
+    done = schedule[schedule["EventDate"] < pd.Timestamp.now() - pd.Timedelta(days=1)]
+    rounds = done["RoundNumber"].astype(int).tolist()
+    if ROUNDS != "all":
+        first, last = ROUNDS.split("-")
+        rounds = [r for r in rounds if int(first) <= r <= int(last)]
+    return rounds
 
 
 def save(df: pd.DataFrame, path: str) -> None:
@@ -28,6 +86,33 @@ def save(df: pd.DataFrame, path: str) -> None:
         elif df[col].dtype == object:
             df[col] = df[col].astype("string")
     df.to_parquet(path, index=False)
+
+
+def download_race(season: int, rnd: int, out: str) -> str:
+    race = fastf1.get_session(season, rnd, "R")
+    race.load(telemetry=False)  # laps, weather, track status and race control messages
+    quali = fastf1.get_session(season, rnd, "Q")
+    quali.load(laps=False, telemetry=False, weather=False, messages=False)
+
+    # One row of race facts. TotalLaps is the scheduled distance, known before the start.
+    event = {col: race.event[col] for col in ["EventName", "Country", "Location", "EventFormat", "EventDate"]}
+    event["TotalLaps"] = race.total_laps
+
+    tables = {
+        "results": race.results,
+        "quali": quali.results,
+        "laps": race.laps,
+        "weather": race.weather_data,
+        "track_status": race.track_status,
+        "race_control": race.race_control_messages,  # Time here is a real date and time, not session time
+        "event": pd.DataFrame([event]),
+    }
+    # event is saved last, so a race interrupted halfway is downloaded again on the next run
+    for name in TABLES:
+        df = pd.DataFrame(tables[name]).reset_index(drop=True)
+        df["Season"], df["Round"] = season, rnd
+        save(df, f"{out}/{name}/{season}_{rnd:02d}.parquet")
+    return race.event["EventName"]
 
 
 def main() -> None:
@@ -43,34 +128,33 @@ def main() -> None:
         print(f"raw {DATA_VERSION} already exists at {out}, skipping download")
         return
 
-    races = []
-
-    for season in SEASONS:
-        for rnd in ROUNDS:
-            race = fastf1.get_session(season, rnd, "R")
-            race.load(telemetry=False, messages=False)
-            quali = fastf1.get_session(season, rnd, "Q")
-            quali.load(laps=False, telemetry=False, weather=False, messages=False)
-
-            tables = {
-                "results": race.results,
-                "quali": quali.results,
-                "laps": race.laps,
-                "weather": race.weather_data,
-            }
-            for name, df in tables.items():
-                df = pd.DataFrame(df).reset_index(drop=True)
-                df["Season"], df["Round"] = season, rnd
-                save(df, f"{out}/{name}/{season}_{rnd:02d}.parquet")
-            races.append(f"{season}_{rnd:02d}")
-            print(f"saved {season} round {rnd}: {race.event['EventName']}")
+    races, failed = [], []
+    for season in parse_seasons(SEASONS):
+        for rnd in rounds_for(season):
+            key = f"{season}_{rnd:02d}"
+            if fs.exists(fsspec.core.url_to_fs(f"{out}/{TABLES[-1]}/{key}.parquet")[1]):
+                races.append(key)  # saved by an earlier run
+                continue
+            try:
+                name = with_retry(lambda s=season, r=rnd: download_race(s, r, out), key)
+                races.append(key)
+                print(f"{time.strftime('%H:%M')} saved {season} round {rnd}: {name}", flush=True)
+            except Exception as e:  # missing data for one race should not stop the whole download
+                failed.append({"race": key, "error": repr(e)[:300]})
+                print(f"{time.strftime('%H:%M')} FAILED {key}: {e!r}", flush=True)
 
     # Small record of what this data version contains (our data versioning)
-    meta = {"version": DATA_VERSION, "races": races, "fastf1": fastf1.__version__,
-            "created_at": pd.Timestamp.now(tz="UTC").isoformat()}
+    meta = {
+        "version": DATA_VERSION,
+        "races": races,
+        "failed": failed,
+        "tables": TABLES,
+        "fastf1": fastf1.__version__,
+        "created_at": pd.Timestamp.now(tz="UTC").isoformat(),
+    }
     with fsspec.open(f"{out}/_meta.json", "w") as f:
         json.dump(meta, f, indent=2)
-    print(f"done: {len(races)} races written to {out}")
+    print(f"done: {len(races)} races written to {out}, {len(failed)} failed")
 
 
 if __name__ == "__main__":

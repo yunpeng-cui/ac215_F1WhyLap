@@ -1,0 +1,90 @@
+import pandas as pd
+from fastapi.testclient import TestClient
+
+import main
+
+
+client = TestClient(main.app)
+
+
+def test_catalog_uses_real_prerace_artifact():
+    response = client.get("/api/races")
+    assert response.status_code == 200
+    body = response.json()
+    assert len(body) == 172
+    assert body[0]["raceId"] == "2025_24"
+    assert body[0]["name"] == "Abu Dhabi Grand Prix"
+    assert body[0]["capabilities"] == {"preRace": True, "replay": True}
+
+
+def test_prerace_and_results_are_separate():
+    prediction = client.get("/api/races/2025_01/prerace?model_id=original")
+    assert prediction.status_code == 200
+    assert prediction.json()["split"] == "test"
+    assert prediction.json()["driverCount"] == 20
+    assert not {"actual", "finishPosition", "FinishPosition"} & set(prediction.json()["drivers"][0])
+
+    results = client.get("/api/races/2025_01/results?context=historical-analysis")
+    assert results.status_code == 200
+    assert len(results.json()["results"]) == 20
+    assert "finishPosition" in results.json()["results"][0]
+
+
+def test_prerace_model_allowlist_and_evaluation():
+    assert client.get("/api/races/2025_01/prerace?model_id=unknown").status_code == 422
+    response = client.get("/api/evaluation?task=preRace&model_id=original&split=test")
+    assert response.status_code == 200
+    assert response.json()["counts"] == {"rows": 958, "races": 48}
+
+
+def test_replay_requires_through_lap():
+    response = client.get("/api/races/2025_01/drivers/aaa/probs?model_id=inrace-logreg-v0.2")
+    assert response.status_code == 422
+
+
+def test_real_replay_artifact_and_evaluation():
+    manifest = client.get("/api/races/2025_24/laps")
+    assert manifest.status_code == 200
+    laps = manifest.json()["availableLaps"]
+    assert laps and laps == sorted(laps)
+
+    snapshot = client.get(f"/api/races/2025_24/laps/{laps[0]}")
+    assert snapshot.status_code == 200
+    assert snapshot.json()["drivers"]
+    assert not {"won", "podium", "FinishPosition"} & set(snapshot.json()["drivers"][0])
+
+    evaluation = client.get(
+        "/api/evaluation?task=inRace&model_id=inrace-logreg-v0.2&split=test"
+    )
+    assert evaluation.status_code == 200
+    body = evaluation.json()
+    assert body["counts"] == {"rows": 51106}
+    assert body["metrics"]["all"]["win_brier"]["model"] < body["metrics"]["all"]["win_brier"]["leader_baseline"]
+
+
+def test_replay_allowlist_and_history_truncation(monkeypatch):
+    fake = pd.DataFrame(
+        [
+            {
+                "Season": 2025, "Round": 1, "LapNumber": 1, "DriverId": "aaa", "Driver": "AAA",
+                "TeamName": "Team A", "Position": 1, "GapToLeader": 0.0, "Compound": "SOFT",
+                "TyreLife": 1, "Stops": 0, "RaceProgress": 0.1, "win_prob": 0.6,
+                "podium_prob": 0.9, "split": "test", "won": 0, "podium": 1, "FinishPosition": 2,
+            },
+            {
+                "Season": 2025, "Round": 1, "LapNumber": 2, "DriverId": "aaa", "Driver": "AAA",
+                "TeamName": "Team A", "Position": 2, "GapToLeader": 1.2, "Compound": "SOFT",
+                "TyreLife": 2, "Stops": 0, "RaceProgress": 0.2, "win_prob": 0.4,
+                "podium_prob": 0.8, "split": "test", "won": 0, "podium": 1, "FinishPosition": 2,
+            },
+        ]
+    )
+    monkeypatch.setattr(main, "load_inrace", lambda: fake)
+    snapshot = client.get("/api/races/2025_01/laps/1").json()
+    driver = snapshot["drivers"][0]
+    assert not {"won", "podium", "FinishPosition", "actual", "finalPosition"} & set(driver)
+
+    history = client.get("/api/races/2025_01/drivers/aaa/probs?through_lap=1").json()
+    assert history["throughLap"] == 1
+    assert [row["lap"] for row in history["history"]] == [1]
+    assert "FinishPosition" not in str(history)

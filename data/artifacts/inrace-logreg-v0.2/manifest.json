@@ -1,0 +1,32 @@
+{
+  "artifactVersion": "inrace-logreg-v0.2",
+  "dataVersion": "v0.2",
+  "source": "gs://ac215-f1whylap-data downloaded 2026-10-12",
+  "predictionFile": {
+    "name": "predictions.parquet",
+    "sha256": "673A14CDDACFAD2C081169B738D32A96A7219B59BE5411CC760725BDD67A7C50",
+    "bytes": 5333212,
+    "rows": 187139,
+    "races": 170,
+    "lapSnapshots": 10255
+  },
+  "metricsFile": {
+    "name": "metrics.json",
+    "sha256": "91C78FF69F7D4C811F7E97C9AAF28051A46BEE9E68B8F774695C9A3430657367",
+    "bytes": 3007
+  },
+  "metadataFile": {
+    "name": "_meta_inrace.json",
+    "sha256": "C8595974AD91BE2922FA6F809388F02B49DC3F7111FC5A25877FF13DF2102174"
+  },
+  "qualityFile": {
+    "name": "race_quality.parquet",
+    "sha256": "C916826B846FF49D0136EB6EF124D3BF2FF19BAE872DD34F64FD359378BDFC85"
+  },
+  "splitCounts": {
+    "train": {"rows": 136033, "races": 124},
+    "test": {"rows": 51106, "races": 46}
+  },
+  "excludedRaces": ["2021_12", "2025_06"],
+  "verifiedAt": "2026-10-12T23:30:00-04:00"
+}
