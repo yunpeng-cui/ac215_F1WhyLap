@@ -29,7 +29,7 @@ export default function App() {
   const [driverId, setDriverId] = useState('')
   const [lap, setLap] = useState(0)
   const [playbackSpeed, setPlaybackSpeed] = useState(() => Number(localStorage.getItem('whylap-playback-speed')) || 1)
-  const [navExpanded, setNavExpanded] = useState(() => localStorage.getItem('whylap-nav-expanded') !== 'false')
+  const [navExpanded, setNavExpanded] = useState(() => localStorage.getItem('whylap-nav-expanded') === 'true')
 
   useEffect(() => { localStorage.setItem('whylap-playback-speed', String(playbackSpeed)) }, [playbackSpeed])
   useEffect(() => { localStorage.setItem('whylap-nav-expanded', String(navExpanded)) }, [navExpanded])

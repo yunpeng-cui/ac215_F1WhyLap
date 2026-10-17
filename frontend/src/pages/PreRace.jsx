@@ -1,7 +1,14 @@
 import { useEffect, useMemo, useState } from 'react'
 import { useApp } from '../App.jsx'
 import { api } from '../data/api.js'
-import { Bar, Card, DriverTag, Loading, Notice, Stat, pct, position, teamColor } from '../components/ui.jsx'
+import { Bar, Card, DriverTag, Loading, MetricLabel, MetricTab, Notice, pct, position, teamColor } from '../components/ui.jsx'
+
+const METRIC_HELP = {
+  win: 'Sort drivers by predicted probability of winning the race, from highest to lowest.',
+  finish: 'Sort drivers by the model’s predicted finishing-position score. Lower values indicate a better expected finish.',
+  grid: 'Sort drivers by their official starting grid position. This is an input to the forecast, not a prediction.',
+  podium: 'Predicted probability that the driver finishes in the top three.',
+}
 
 function ErrorPlot({ rows }) {
   if (!rows.length) return null
@@ -72,30 +79,21 @@ export default function PreRace() {
   }, [forecast, results, comparison, sort])
 
   const actualRows = rows.filter((row) => Number.isFinite(row.predictedFinish) && Number.isFinite(row.actual))
-  const raceMae = actualRows.length && showActual
-    ? actualRows.reduce((sum, row) => sum + Math.abs(row.predictedFinish - row.actual), 0) / actualRows.length
-    : null
   if (race && !race.capabilities.preRace) return <Notice kind="warning">Pre-race predictions are unavailable for this race. Choose a race with the Pre-Race badge.</Notice>
 
   return (
     <div className="stack">
       <div className="page-head"><h1>Pre-Race forecast</h1></div>
       <div className="workflow-controls">
-        <section className="workflow-step"><span className="workflow-number">1</span><div><b>Select race</b><select value={raceId} onChange={(event) => changeRace(event.target.value)} disabled={!races.length}>{!races.length && <option>Loading races…</option>}{races.map((item) => <option key={item.raceId} value={item.raceId} disabled={!item.capabilities.preRace}>{item.season} R{item.round} · {item.name}{item.capabilities.preRace ? '' : ' · unavailable'}</option>)}</select></div></section>
+        <section className="workflow-step"><span className="workflow-number">1</span><div><b>Select race</b><select value={raceId} onChange={(event) => changeRace(event.target.value)} disabled={!races.length}>{!races.length && <option>Loading races…</option>}{races.map((item) => <option key={item.raceId} value={item.raceId} disabled={!item.capabilities.preRace}>{item.season} R{item.round} · {item.name}{item.capabilities.preRace ? '' : ' · unavailable'}</option>)}</select>{forecast && <span className="selected-race-meta">Race {forecast.season} R{forecast.round} · {forecast.driverCount} drivers</span>}</div></section>
         <section className="workflow-step"><span className="workflow-number">2</span><div><b>Choose options</b><div className="control-row"><label>Model <select value={preRaceModelId} onChange={(event) => setPreRaceModelId(event.target.value)}><option value="original">Original · default</option><option value="expanded">Expanded · experiment</option></select></label><label className="check"><input type="checkbox" checked={showComparison} onChange={(event) => setShowComparison(event.target.checked)} /> Compare models</label><label className="check"><input type="checkbox" checked={showActual} onChange={(event) => setShowActual(event.target.checked)} /> Show actual results</label></div></div></section>
       </div>
       {error && <Notice kind="error">{error}</Notice>}
       {!forecast && !error && <Loading label="Loading exported pre-race predictions…" />}
       {forecast && <>
-        <div className="stats">
-          <Stat label="Race" value={`${forecast.season} R${forecast.round}`} />
-          <Stat label="Drivers" value={forecast.driverCount} />
-          <Stat label="Split" value={forecast.split} note={forecast.split === 'train' ? 'In-sample' : 'Frozen estimator'} />
-          <Stat label="This-race MAE" value={raceMae == null ? 'Hidden' : raceMae.toFixed(2)} note="Shown only with actual results" />
-        </div>
         <div className={showActual ? 'grid-2-1' : 'stack'}>
-          <Card title="Driver predictions" right={<div className="seg small"><button className={sort === 'win' ? 'on' : ''} onClick={() => setSort('win')}>Win</button><button className={sort === 'finish' ? 'on' : ''} onClick={() => setSort('finish')}>Finish</button><button className={sort === 'grid' ? 'on' : ''} onClick={() => setSort('grid')}>Grid</button></div>}>
-            <div className="table-scroll"><table className="table"><thead><tr><th>Driver</th><th>Team</th><th>Grid</th><th>Predicted finish</th>{showComparison && <th>{comparison?.model.name || 'Comparison'}</th>}<th>Win</th><th>Podium</th>{showActual && <><th>Actual</th><th>|Error|</th></>}</tr></thead>
+          <Card title="Driver predictions" right={<div className="seg small"><MetricTab active={sort === 'win'} label="Win" help={METRIC_HELP.win} onClick={() => setSort('win')} /><MetricTab active={sort === 'finish'} label="Finish" help={METRIC_HELP.finish} onClick={() => setSort('finish')} /><MetricTab active={sort === 'grid'} label="Grid" help={METRIC_HELP.grid} onClick={() => setSort('grid')} /></div>}>
+            <div className="table-scroll"><table className="table"><thead><tr><th>Driver</th><th>Team</th><th><MetricLabel label="Grid" help={METRIC_HELP.grid} /></th><th><MetricLabel label="Predicted finish" help={METRIC_HELP.finish} /></th>{showComparison && <th>{comparison?.model.name || 'Comparison'}</th>}<th><MetricLabel label="Win" help={METRIC_HELP.win} /></th><th><MetricLabel label="Podium" help={METRIC_HELP.podium} /></th>{showActual && <><th>Actual</th><th>|Error|</th></>}</tr></thead>
               <tbody>{rows.map((row) => <tr key={row.driverId}><td><DriverTag code={row.code} team={row.team} /></td><td className="small">{row.team}</td><td>P{row.grid}</td><td><b>{position(row.predictedFinish)}</b></td>{showComparison && <td>{row.comparison ? position(row.comparison.predictedFinish) : '…'}</td>}<td><div className="bar-cell"><Bar value={row.winProbability} max={0.6} color={teamColor(row.team)} /><span>{pct(row.winProbability)}</span></div></td><td>{pct(row.podiumProbability)}</td>{showActual && <><td>{row.actual == null ? '—' : `P${row.actual}`}</td><td>{row.actual == null ? '—' : Math.abs(row.predictedFinish - row.actual).toFixed(1)}</td></>}</tr>)}</tbody>
             </table></div>
           </Card>

@@ -1,7 +1,12 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useApp } from '../App.jsx'
 import { api } from '../data/api.js'
-import { Card, DriverTag, Loading, Notice, pct } from '../components/ui.jsx'
+import { Card, DriverTag, Loading, MetricLabel, MetricTab, Notice, pct } from '../components/ui.jsx'
+
+const PROBABILITY_HELP = {
+  win: 'The model’s estimated probability that this driver wins, using information available through the selected lap.',
+  podium: 'The model’s estimated probability that this driver finishes in the top three, using information available through the selected lap.',
+}
 
 function HistoryChart({ history, metric }) {
   if (!history.length) return <div className="empty">Select a driver to load revealed history.</div>
@@ -119,8 +124,8 @@ export default function Replay() {
     {!manifest && !error && race?.capabilities.replay && <Loading label="Loading lap manifest…" />}
     {manifest && <>
       {snapshot && <div className={`grid-2-1 replay-snapshot ${loading ? 'updating' : ''}`}>
-        <Card title="Timing tower" right={<span className="small muted">{loading ? 'Preparing next frame…' : `Lap ${lap} snapshot`}</span>}><div className="table-scroll"><table className="table tight replay-table"><thead><tr><th>P</th><th>Driver</th><th>Gap</th><th>Tyre</th><th>Stops</th><th>Win</th><th>Podium</th></tr></thead><tbody>{snapshot.drivers.map((driver) => <tr key={driver.driverId} className={driver.driverId === driverId ? 'sel' : ''} onClick={() => setDriverId(driver.driverId)}><td>{driver.position}</td><td><DriverTag code={driver.code} team={driver.team} /></td><td>{driver.position === 1 ? 'Leader' : driver.gapToLeader == null ? '—' : `+${Number(driver.gapToLeader).toFixed(3)}s`}</td><td>{driver.compound || 'UNKNOWN'} {driver.tyreLife == null ? '' : `· ${driver.tyreLife}`}</td><td>{driver.stops ?? '—'}</td><td className="prob-value">{pct(driver.winProbability)}</td><td className="prob-value">{pct(driver.podiumProbability)}</td></tr>)}</tbody></table></div></Card>
-        <div className="stack"><Card title={`${selected?.code || 'Driver'} probability`} right={<div className="seg small"><button className={metric === 'win' ? 'on' : ''} onClick={() => setMetric('win')}>Win</button><button className={metric === 'podium' ? 'on' : ''} onClick={() => setMetric('podium')}>Podium</button></div>}><HistoryChart history={history} metric={metric} /></Card><Card title="Latest change">{delta == null ? <span className="muted small">No adjacent earlier snapshot.</span> : <><b className={delta >= 0 ? 'pos-t' : 'neg-t'}>{delta >= 0 ? '+' : ''}{(delta * 100).toFixed(1)} percentage points</b><p className="small muted">Descriptive probability delta from the previous available snapshot; not a causal explanation.</p></>}</Card></div>
+        <Card title="Timing tower" right={<span className="small muted">{loading ? 'Preparing next frame…' : `Lap ${lap} snapshot`}</span>}><div className="table-scroll"><table className="table tight replay-table"><thead><tr><th>P</th><th>Driver</th><th>Gap</th><th>Tyre</th><th>Stops</th><th><MetricLabel label="Win" help={PROBABILITY_HELP.win} /></th><th><MetricLabel label="Podium" help={PROBABILITY_HELP.podium} /></th></tr></thead><tbody>{snapshot.drivers.map((driver) => <tr key={driver.driverId} className={driver.driverId === driverId ? 'sel' : ''} onClick={() => setDriverId(driver.driverId)}><td>{driver.position}</td><td><DriverTag code={driver.code} team={driver.team} /></td><td>{driver.position === 1 ? 'Leader' : driver.gapToLeader == null ? '—' : `+${Number(driver.gapToLeader).toFixed(3)}s`}</td><td>{driver.compound || 'UNKNOWN'} {driver.tyreLife == null ? '' : `· ${driver.tyreLife}`}</td><td>{driver.stops ?? '—'}</td><td className="prob-value">{pct(driver.winProbability)}</td><td className="prob-value">{pct(driver.podiumProbability)}</td></tr>)}</tbody></table></div></Card>
+        <div className="stack"><Card title={`${selected?.code || 'Driver'} probability`} right={<div className="seg small"><MetricTab active={metric === 'win'} label="Win" help={PROBABILITY_HELP.win} onClick={() => setMetric('win')} /><MetricTab active={metric === 'podium'} label="Podium" help={PROBABILITY_HELP.podium} onClick={() => setMetric('podium')} /></div>}><HistoryChart history={history} metric={metric} /></Card><Card title="Latest change">{delta == null ? <span className="muted small">No adjacent earlier snapshot.</span> : <><b className={delta >= 0 ? 'pos-t' : 'neg-t'}>{delta >= 0 ? '+' : ''}{(delta * 100).toFixed(1)} percentage points</b><p className="small muted">Descriptive probability delta from the previous available snapshot; not a causal explanation.</p></>}</Card></div>
       </div>}
     </>}
   </div>
