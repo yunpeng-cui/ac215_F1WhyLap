@@ -42,6 +42,35 @@ export function Stat({ label, value, note }) {
   return <div className="stat"><div className="stat-label">{label}</div><div className="stat-value">{value}</div>{note && <div className="small muted">{note}</div>}</div>
 }
 
+export function MetricTab({ active, label, help, onClick }) {
+  return (
+    <button
+      className={active ? 'on' : ''}
+      type="button"
+      onClick={onClick}
+      aria-label={`${label}: ${help}`}
+    >
+      {label}
+      <span className="metric-help" aria-hidden="true">
+        ?
+        <span className="metric-tooltip" role="tooltip">{help}</span>
+      </span>
+    </button>
+  )
+}
+
+export function MetricLabel({ label, help }) {
+  return (
+    <span className="metric-label">
+      {label}
+      <span className="metric-help" tabIndex="0" aria-label={help}>
+        ?
+        <span className="metric-tooltip" role="tooltip">{help}</span>
+      </span>
+    </span>
+  )
+}
+
 export function Notice({ children, kind = '' }) {
   return <div className={`notice ${kind}`}>{children}</div>
 }
