@@ -4,6 +4,7 @@
 **/.venv
 **/node_modules
 frontend/dist
+frontend/%USERPROFILE%/
 MS2
 secrets
 logs

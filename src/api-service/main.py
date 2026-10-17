@@ -7,6 +7,7 @@ separate historical-analysis endpoint and never enter replay responses.
 from __future__ import annotations
 
 import base64
+import hashlib
 import hmac
 import json
 import os
@@ -19,7 +20,10 @@ from fastapi import FastAPI, HTTPException, Query, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, Response
 
-REPO_ROOT = Path(__file__).resolve().parents[2]
+MODULE_PATH = Path(__file__).resolve()
+# In local development this file lives under src/api-service. The production
+# image copies it to /app/main.py, where only two parent entries exist.
+REPO_ROOT = MODULE_PATH.parents[2] if len(MODULE_PATH.parents) > 2 else MODULE_PATH.parent
 ARTIFACT_ROOT = Path(os.getenv("WHYLAP_ARTIFACT_ROOT", REPO_ROOT / "data" / "artifacts"))
 PRERACE_DIR = ARTIFACT_ROOT / "prerace-v02"
 INRACE_DIR = ARTIFACT_ROOT / "inrace-logreg-v0.2"
@@ -66,7 +70,8 @@ async def optional_demo_password(request: Request, call_next):
     sent over plaintext in the recommended deployment.
     """
     expected_password = os.getenv("WHYLAP_DEMO_PASSWORD")
-    if not expected_password:
+    expected_password_hash = os.getenv("WHYLAP_DEMO_PASSWORD_SHA256")
+    if not expected_password and not expected_password_hash:
         return await call_next(request)
     expected_user = os.getenv("WHYLAP_DEMO_USER", "whylap")
     header = request.headers.get("authorization", "")
@@ -75,11 +80,12 @@ async def optional_demo_password(request: Request, call_next):
         username, password = base64.b64decode(encoded).decode("utf-8").split(":", 1)
     except (ValueError, UnicodeDecodeError):
         scheme, username, password = "", "", ""
-    allowed = (
-        scheme.lower() == "basic"
-        and hmac.compare_digest(username, expected_user)
-        and hmac.compare_digest(password, expected_password)
-    )
+    if expected_password_hash:
+        supplied_hash = hashlib.sha256(password.encode("utf-8")).hexdigest()
+        password_allowed = hmac.compare_digest(supplied_hash, expected_password_hash.lower())
+    else:
+        password_allowed = hmac.compare_digest(password, expected_password)
+    allowed = scheme.lower() == "basic" and hmac.compare_digest(username, expected_user) and password_allowed
     if not allowed:
         return Response(status_code=401, headers={"WWW-Authenticate": 'Basic realm="WhyLap demo"'})
     return await call_next(request)

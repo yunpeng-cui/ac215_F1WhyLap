@@ -16,4 +16,4 @@ RUN uv sync --frozen --no-dev
 COPY src/api-service/main.py ./main.py
 COPY data/artifacts/ ./data/artifacts/
 COPY --from=frontend-build /frontend/dist ./frontend-dist
-CMD ["sh", "-c", "uv run uvicorn main:app --host 0.0.0.0 --port ${PORT:-8080}"]
+CMD ["sh", "-c", "exec /app/.venv/bin/uvicorn main:app --host 0.0.0.0 --port ${PORT:-8080}"]
