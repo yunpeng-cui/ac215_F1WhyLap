@@ -56,4 +56,7 @@ steps:
       - --max-instances=1
       - --quiet
 
+options:
+  logging: CLOUD_LOGGING_ONLY
+
 timeout: 1200s
