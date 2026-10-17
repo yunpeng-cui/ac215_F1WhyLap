@@ -9,11 +9,12 @@ FastF1         clean table    baseline     FastAPI          React app
 
 Each step is its own Docker container. One command runs them all in order: `make run`.
 
-## MS2 historical product quickstart
+## Historical product quickstart
 
-The MS2 frontend uses the read-only API and the installed pre-race v0.2 and in-race logreg v0.2 artifacts. From a clean checkout:
+The frontend uses the read-only API and frozen pre-race v0.2 and in-race logreg v0.2 artifacts. The pre-race export is in Git; the larger replay predictions stay in GCS. From a clean checkout on Windows:
 
 ```powershell
+.\scripts\install-demo-artifacts.ps1
 $env:UV_CACHE_DIR = '..\work\uv-cache'
 $env:UV_PYTHON_INSTALL_DIR = '..\work\uv-python'
 uv sync --project src/api-service --python 3.12
@@ -33,6 +34,8 @@ npm run dev
 Open http://127.0.0.1:5173. See [the MS2 demo guide](docs/ms2-demo.md) and [frontend data contract](docs/frontend-data-contract.md).
 
 Replay is backed by 187,139 exported driver-lap predictions across 170 historical races. No mock probabilities are substituted.
+
+The product navigation contains Home, Pre-Race, Race Replay, Race Agent and Settings. Model evaluation, data lineage and limitations are separated into the Developer Center. For a stable password-protected team link, follow [the Cloud Run deployment guide](docs/deployment.md).
 
 ## First time setup (each person, once)
 
@@ -109,14 +112,14 @@ Or browse it at https://console.cloud.google.com/storage/browser/ac215-f1whylap-
 ## Daily workflow
 
 ```bash
-git checkout dev && git pull
+git checkout main && git pull
 git checkout -b <your-name>/<what-you-do>     # for example kyle/lightgbm
 ```
 
 * Edit only the container you own (table below).
 * Add a package to that container: `cd src/model-trainer && uv add lightgbm`, then commit `pyproject.toml` and `uv.lock` together. Never `pip install`.
 * Test the full pipeline with `make run` before opening a Pull Request.
-* Open a Pull Request to `dev`, ask one teammate to review it, then merge.
+* Open a Pull Request to the branch currently agreed by the team (currently `main`), ask one teammate to review it, then merge.
 
 | Container | Folder | Owner | Writes |
 |---|---|---|---|

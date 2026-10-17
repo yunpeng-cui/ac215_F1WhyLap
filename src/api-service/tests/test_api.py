@@ -1,10 +1,30 @@
+import base64
+
+import main
 import pandas as pd
 from fastapi.testclient import TestClient
 
-import main
-
-
 client = TestClient(main.app)
+
+
+def test_optional_demo_password(monkeypatch):
+    monkeypatch.setenv("WHYLAP_DEMO_PASSWORD", "test-secret")
+    assert client.get("/api/health").status_code == 401
+    token = base64.b64encode(b"whylap:test-secret").decode()
+    response = client.get("/api/health", headers={"Authorization": f"Basic {token}"})
+    assert response.status_code == 200
+
+
+def test_optional_demo_password_hash(monkeypatch):
+    monkeypatch.delenv("WHYLAP_DEMO_PASSWORD", raising=False)
+    monkeypatch.setenv(
+        "WHYLAP_DEMO_PASSWORD_SHA256",
+        "9caf06bb4436cdbfa20af9121a626bc1093c4f54b31c0fa937957856135345b6",
+    )
+    wrong = base64.b64encode(b"whylap:wrong").decode()
+    correct = base64.b64encode(b"whylap:test-secret").decode()
+    assert client.get("/api/health", headers={"Authorization": f"Basic {wrong}"}).status_code == 401
+    assert client.get("/api/health", headers={"Authorization": f"Basic {correct}"}).status_code == 200
 
 
 def test_catalog_uses_real_prerace_artifact():
@@ -53,9 +73,7 @@ def test_real_replay_artifact_and_evaluation():
     assert snapshot.json()["drivers"]
     assert not {"won", "podium", "FinishPosition"} & set(snapshot.json()["drivers"][0])
 
-    evaluation = client.get(
-        "/api/evaluation?task=inRace&model_id=inrace-logreg-v0.2&split=test"
-    )
+    evaluation = client.get("/api/evaluation?task=inRace&model_id=inrace-logreg-v0.2&split=test")
     assert evaluation.status_code == 200
     body = evaluation.json()
     assert body["counts"] == {"rows": 51106}
@@ -66,16 +84,44 @@ def test_replay_allowlist_and_history_truncation(monkeypatch):
     fake = pd.DataFrame(
         [
             {
-                "Season": 2025, "Round": 1, "LapNumber": 1, "DriverId": "aaa", "Driver": "AAA",
-                "TeamName": "Team A", "Position": 1, "GapToLeader": 0.0, "Compound": "SOFT",
-                "TyreLife": 1, "Stops": 0, "RaceProgress": 0.1, "win_prob": 0.6,
-                "podium_prob": 0.9, "split": "test", "won": 0, "podium": 1, "FinishPosition": 2,
+                "Season": 2025,
+                "Round": 1,
+                "LapNumber": 1,
+                "DriverId": "aaa",
+                "Driver": "AAA",
+                "TeamName": "Team A",
+                "Position": 1,
+                "GapToLeader": 0.0,
+                "Compound": "SOFT",
+                "TyreLife": 1,
+                "Stops": 0,
+                "RaceProgress": 0.1,
+                "win_prob": 0.6,
+                "podium_prob": 0.9,
+                "split": "test",
+                "won": 0,
+                "podium": 1,
+                "FinishPosition": 2,
             },
             {
-                "Season": 2025, "Round": 1, "LapNumber": 2, "DriverId": "aaa", "Driver": "AAA",
-                "TeamName": "Team A", "Position": 2, "GapToLeader": 1.2, "Compound": "SOFT",
-                "TyreLife": 2, "Stops": 0, "RaceProgress": 0.2, "win_prob": 0.4,
-                "podium_prob": 0.8, "split": "test", "won": 0, "podium": 1, "FinishPosition": 2,
+                "Season": 2025,
+                "Round": 1,
+                "LapNumber": 2,
+                "DriverId": "aaa",
+                "Driver": "AAA",
+                "TeamName": "Team A",
+                "Position": 2,
+                "GapToLeader": 1.2,
+                "Compound": "SOFT",
+                "TyreLife": 2,
+                "Stops": 0,
+                "RaceProgress": 0.2,
+                "win_prob": 0.4,
+                "podium_prob": 0.8,
+                "split": "test",
+                "won": 0,
+                "podium": 1,
+                "FinishPosition": 2,
             },
         ]
     )

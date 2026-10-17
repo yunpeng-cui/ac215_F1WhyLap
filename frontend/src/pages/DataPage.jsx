@@ -1,3 +1,4 @@
+import { Link } from 'react-router-dom'
 import { Card, Notice } from '../components/ui.jsx'
 
 const STEPS = [
@@ -11,7 +12,7 @@ const STEPS = [
 
 export default function DataPage() {
   return <div className="stack">
-    <div className="page-head"><div><div className="eyebrow">About</div><h1>Data, pipeline and limits</h1></div></div>
+    <div className="page-head"><div><div className="eyebrow">Developer Center</div><h1>Data, pipeline and limits</h1></div><div className="seg"><Link className="dev-tab" to="/evaluation">Evaluation</Link><Link className="dev-tab active" to="/about">Data &amp; pipeline</Link></div></div>
     <div className="grid-3">
       <Card title="Pre-Race v0.2" right={<span className="pill pill-green">Installed</span>}><b>2018–2025</b><p className="small muted">3,435 driver-race rows · 172 races · Original and Expanded exports. Missing raw race: 2018 R14.</p></Card>
       <Card title="In-Race logreg v0.2" right={<span className="pill pill-green">Installed</span>}><b>2018–2025</b><p className="small muted">187,139 driver-lap snapshots · 170 races · chronological 124/46 train/test race split.</p></Card>

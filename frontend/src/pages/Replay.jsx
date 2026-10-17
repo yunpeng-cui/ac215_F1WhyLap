@@ -10,30 +10,31 @@ function HistoryChart({ history, metric }) {
   const x = (value) => left + (value / lastLap) * (width - left - right)
   const y = (value) => top + (1 - value) * (height - top - bottom)
   const key = metric === 'win' ? 'winProbability' : 'podiumProbability'
-  const points = history.map((item) => x(item.lap) + ',' + y(item[key])).join(' ')
-  return (
-    <svg viewBox={'0 0 ' + width + ' ' + height} className="chart" role="img" aria-label={metric + ' probability through lap ' + lastLap}>
-      {[0, .25, .5, .75, 1].map((tick) => <g key={tick}><line x1={left} x2={width - right} y1={y(tick)} y2={y(tick)} className="grid" /><text x={left - 6} y={y(tick) + 4} textAnchor="end" className="axis">{tick * 100}%</text></g>)}
-      <polyline points={points} fill="none" stroke="var(--accent)" strokeWidth="3" strokeLinejoin="round" />
-      <text x={width / 2} y={height - 6} textAnchor="middle" className="axis">Only laps 0–{lastLap} returned by the API</text>
-    </svg>
-  )
+  const points = history.map((item) => `${x(item.lap)},${y(item[key])}`).join(' ')
+  return <svg viewBox={`0 0 ${width} ${height}`} className="chart replay-chart" role="img" aria-label={`${metric} probability through lap ${lastLap}`}>
+    {[0, .25, .5, .75, 1].map((tick) => <g key={tick}><line x1={left} x2={width - right} y1={y(tick)} y2={y(tick)} className="grid" /><text x={left - 6} y={y(tick) + 4} textAnchor="end" className="axis">{tick * 100}%</text></g>)}
+    <polyline points={points} fill="none" stroke="var(--accent)" strokeWidth="3" strokeLinejoin="round" />
+    {history.map((item) => <circle key={item.lap} cx={x(item.lap)} cy={y(item[key])} r="2.5" fill="var(--accent)" />)}
+    <text x={width / 2} y={height - 6} textAnchor="middle" className="axis">Revealed history through lap {lastLap}</text>
+  </svg>
 }
 
 export default function Replay() {
-  const { race, raceId, inRaceModelId, driverId, setDriverId, lap, setLap } = useApp()
+  const { race, raceId, inRaceModelId, driverId, setDriverId, lap, setLap, playbackSpeed, setPlaybackSpeed } = useApp()
   const [manifest, setManifest] = useState(null)
   const [snapshot, setSnapshot] = useState(null)
   const [history, setHistory] = useState([])
   const [metric, setMetric] = useState('win')
-  const [speed, setSpeed] = useState(1)
   const [playing, setPlaying] = useState(false)
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState('')
   const requestId = useRef(0)
+  const snapshotCache = useRef(new Map())
+  const historyCache = useRef(new Map())
 
   useEffect(() => {
     setPlaying(false); setManifest(null); setSnapshot(null); setHistory([]); setError('')
+    snapshotCache.current.clear(); historyCache.current.clear()
     if (!raceId) return
     const controller = new AbortController()
     api.lapManifest(raceId, inRaceModelId, { signal: controller.signal })
@@ -44,41 +45,59 @@ export default function Replay() {
 
   useEffect(() => {
     if (!manifest || !manifest.availableLaps.includes(lap)) return
+    const cacheKey = `${raceId}:${lap}`
+    const cached = snapshotCache.current.get(cacheKey)
+    if (cached) {
+      setSnapshot(cached); setLoading(false)
+      setDriverId((currentDriver) => cached.drivers.some((driver) => driver.driverId === currentDriver) ? currentDriver : cached.drivers[0]?.driverId || '')
+      const index = manifest.availableLaps.indexOf(lap)
+      const nextLap = manifest.availableLaps[index + 1]
+      if (nextLap != null && !snapshotCache.current.has(`${raceId}:${nextLap}`)) {
+        api.lap(raceId, nextLap, inRaceModelId).then((next) => snapshotCache.current.set(`${raceId}:${nextLap}`, next)).catch(() => {})
+      }
+      return
+    }
     const controller = new AbortController()
     const currentRequest = ++requestId.current
     setLoading(true); setError('')
     api.lap(raceId, lap, inRaceModelId, { signal: controller.signal })
       .then((value) => {
+        snapshotCache.current.set(cacheKey, value)
         if (currentRequest !== requestId.current) return
         setSnapshot(value)
         setDriverId((currentDriver) => value.drivers.some((driver) => driver.driverId === currentDriver) ? currentDriver : value.drivers[0]?.driverId || '')
+        const index = manifest.availableLaps.indexOf(lap)
+        const nextLap = manifest.availableLaps[index + 1]
+        if (nextLap != null && !snapshotCache.current.has(`${raceId}:${nextLap}`)) {
+          api.lap(raceId, nextLap, inRaceModelId).then((next) => snapshotCache.current.set(`${raceId}:${nextLap}`, next)).catch(() => {})
+        }
       })
       .catch((requestError) => {
-        if (requestError.name !== 'AbortError' && currentRequest === requestId.current) {
-          setPlaying(false); setError(requestError.message)
-        }
+        if (requestError.name !== 'AbortError' && currentRequest === requestId.current) { setPlaying(false); setError(requestError.message) }
       })
       .finally(() => currentRequest === requestId.current && setLoading(false))
     return () => controller.abort()
   }, [manifest, raceId, lap, inRaceModelId, setDriverId])
 
   useEffect(() => {
-    setHistory([])
     if (!driverId || !snapshot) return
+    const cacheKey = `${raceId}:${driverId}:${lap}`
+    const cached = historyCache.current.get(cacheKey)
+    if (cached) { setHistory(cached); return }
     const controller = new AbortController()
     api.history(raceId, driverId, lap, inRaceModelId, { signal: controller.signal })
-      .then((value) => setHistory(value.history))
+      .then((value) => { historyCache.current.set(cacheKey, value.history); setHistory(value.history) })
       .catch((requestError) => requestError.name !== 'AbortError' && setError(requestError.message))
     return () => controller.abort()
   }, [raceId, driverId, lap, inRaceModelId, snapshot])
 
   useEffect(() => {
-    if (!playing || loading || !manifest) return
+    if (!playing || !manifest) return
     const index = manifest.availableLaps.indexOf(lap)
     if (index < 0 || index >= manifest.availableLaps.length - 1) { setPlaying(false); return }
-    const timer = setTimeout(() => setLap(manifest.availableLaps[index + 1]), 1000 / speed)
+    const timer = setTimeout(() => setLap(manifest.availableLaps[index + 1]), 1000 / playbackSpeed)
     return () => clearTimeout(timer)
-  }, [playing, loading, manifest, lap, speed, setLap])
+  }, [playing, manifest, lap, playbackSpeed, setLap])
 
   const currentIndex = manifest?.availableLaps.indexOf(lap) ?? -1
   const selected = useMemo(() => snapshot?.drivers.find((driver) => driver.driverId === driverId), [snapshot, driverId])
@@ -86,36 +105,18 @@ export default function Replay() {
   const current = history.at(-1)
   const delta = previous && current ? current.winProbability - previous.winProbability : null
 
-  return (
-    <div className="stack">
-      <div className="page-head"><div><div className="eyebrow">Spoiler-safe historical playback</div><h1>Race Replay</h1></div><span className="pill">No live session connected</span></div>
-      {!race?.capabilities.replay && <Notice kind="warning"><b>Replay unavailable for this race.</b> The downloaded in-race branch contains pipeline code but not the exported <code>predictions.parquet</code>. No mock probabilities are substituted.</Notice>}
-      {error && <Notice kind="error">{error}</Notice>}
-      {!manifest && !error && race?.capabilities.replay && <Loading label="Loading lap manifest…" />}
-      {manifest && <>
-        <Card className="transport"><div className="transport-row">
-          <button className="btn" onClick={() => { setPlaying(false); setLap(manifest.firstAvailableLap) }}>Reset</button>
-          <button className="btn" disabled={currentIndex <= 0 || loading} onClick={() => setLap(manifest.availableLaps[currentIndex - 1])}>Previous</button>
-          <button className="btn primary play" disabled={loading} onClick={() => setPlaying((value) => !value)}>{playing ? 'Pause' : 'Play'}</button>
-          <button className="btn" disabled={currentIndex >= manifest.availableLaps.length - 1 || loading} onClick={() => setLap(manifest.availableLaps[currentIndex + 1])}>Next</button>
-          <b>Lap {lap}</b>
-          <input className="slider" type="range" min="0" max={manifest.availableLaps.length - 1} value={Math.max(0, currentIndex)} onChange={(event) => { setPlaying(false); setLap(manifest.availableLaps[Number(event.target.value)]) }} aria-label="Replay lap" />
-          <select value={speed} onChange={(event) => setSpeed(Number(event.target.value))} aria-label="Playback speed"><option value="1">1×</option><option value="2">2×</option><option value="4">4×</option></select>
-        </div></Card>
-        {loading && <Loading label={'Loading lap ' + lap + '…'} />}
-        {snapshot && !loading && <div className="grid-2-1">
-          <Card title="Timing tower" right={<span className="small muted">Snapshot allowlist</span>}>
-            <div className="table-scroll"><table className="table tight"><thead><tr><th>P</th><th>Driver</th><th>Gap</th><th>Tyre</th><th>Stops</th><th>Win</th><th>Podium</th></tr></thead><tbody>
-              {snapshot.drivers.map((driver) => <tr key={driver.driverId} className={driver.driverId === driverId ? 'sel' : ''} onClick={() => setDriverId(driver.driverId)}><td>{driver.position}</td><td><DriverTag code={driver.code} team={driver.team} /></td><td>{driver.position === 1 ? 'Leader' : driver.gapToLeader == null ? '—' : `+${Number(driver.gapToLeader).toFixed(3)}s`}</td><td>{driver.compound || 'UNKNOWN'} {driver.tyreLife == null ? '' : '· ' + driver.tyreLife}</td><td>{driver.stops ?? '—'}</td><td>{pct(driver.winProbability)}</td><td>{pct(driver.podiumProbability)}</td></tr>)}
-            </tbody></table></div>
-          </Card>
-          <div className="stack">
-            <Card title={(selected?.code || 'Driver') + ' probability'} right={<div className="seg small"><button className={metric === 'win' ? 'on' : ''} onClick={() => setMetric('win')}>Win</button><button className={metric === 'podium' ? 'on' : ''} onClick={() => setMetric('podium')}>Podium</button></div>}><HistoryChart history={history} metric={metric} /></Card>
-            <Card title="Latest change">{delta == null ? <span className="muted small">No adjacent earlier snapshot.</span> : <><b className={delta >= 0 ? 'pos-t' : 'neg-t'}>{delta >= 0 ? '+' : ''}{(delta * 100).toFixed(1)} percentage points</b><p className="small muted">Descriptive probability delta from the previous available snapshot; not a causal explanation.</p></>}</Card>
-          </div>
-        </div>}
-        <Notice>Only the current snapshot and selected driver's history through lap {lap} are requested. Final results and future lap rows are not part of these responses.</Notice>
-      </>}
-    </div>
-  )
+  return <div className="stack">
+    <div className="page-head"><div><div className="eyebrow">Spoiler-safe historical playback</div><h1>Race Replay</h1></div><div className="status-pills"><span className="pill">{loading ? `Buffering lap ${lap}` : 'Ready'}</span><span className="pill">No live session</span></div></div>
+    {!race?.capabilities.replay && <Notice kind="warning"><b>Replay unavailable for this race.</b> Install the exported in-race <code>predictions.parquet</code>. No mock probabilities are substituted.</Notice>}
+    {error && <Notice kind="error">{error}</Notice>}
+    {!manifest && !error && race?.capabilities.replay && <Loading label="Loading lap manifest…" />}
+    {manifest && <>
+      <Card className="transport"><div className="transport-row"><button className="btn" onClick={() => { setPlaying(false); setLap(manifest.firstAvailableLap) }}>Reset</button><button className="btn" disabled={currentIndex <= 0} onClick={() => { setPlaying(false); setLap(manifest.availableLaps[currentIndex - 1]) }}>Previous</button><button className="btn primary play" onClick={() => setPlaying((value) => !value)}>{playing ? 'Pause' : 'Play'}</button><button className="btn" disabled={currentIndex >= manifest.availableLaps.length - 1} onClick={() => { setPlaying(false); setLap(manifest.availableLaps[currentIndex + 1]) }}>Next</button><div className="lap-counter"><span>Lap</span><b>{lap}</b></div><input className="slider" type="range" min="0" max={manifest.availableLaps.length - 1} value={Math.max(0, currentIndex)} onChange={(event) => { setPlaying(false); setLap(manifest.availableLaps[Number(event.target.value)]) }} aria-label="Replay lap" /><select value={playbackSpeed} onChange={(event) => setPlaybackSpeed(Number(event.target.value))} aria-label="Playback speed"><option value="1">1×</option><option value="2">2×</option><option value="4">4×</option></select></div></Card>
+      {snapshot && <div className={`grid-2-1 replay-snapshot ${loading ? 'updating' : ''}`}>
+        <Card title="Timing tower" right={<span className="small muted">{loading ? 'Preparing next frame…' : `Lap ${lap} snapshot`}</span>}><div className="table-scroll"><table className="table tight replay-table"><thead><tr><th>P</th><th>Driver</th><th>Gap</th><th>Tyre</th><th>Stops</th><th>Win</th><th>Podium</th></tr></thead><tbody>{snapshot.drivers.map((driver) => <tr key={driver.driverId} className={driver.driverId === driverId ? 'sel' : ''} onClick={() => setDriverId(driver.driverId)}><td>{driver.position}</td><td><DriverTag code={driver.code} team={driver.team} /></td><td>{driver.position === 1 ? 'Leader' : driver.gapToLeader == null ? '—' : `+${Number(driver.gapToLeader).toFixed(3)}s`}</td><td>{driver.compound || 'UNKNOWN'} {driver.tyreLife == null ? '' : `· ${driver.tyreLife}`}</td><td>{driver.stops ?? '—'}</td><td className="prob-value">{pct(driver.winProbability)}</td><td className="prob-value">{pct(driver.podiumProbability)}</td></tr>)}</tbody></table></div></Card>
+        <div className="stack"><Card title={`${selected?.code || 'Driver'} probability`} right={<div className="seg small"><button className={metric === 'win' ? 'on' : ''} onClick={() => setMetric('win')}>Win</button><button className={metric === 'podium' ? 'on' : ''} onClick={() => setMetric('podium')}>Podium</button></div>}><HistoryChart history={history} metric={metric} /></Card><Card title="Latest change">{delta == null ? <span className="muted small">No adjacent earlier snapshot.</span> : <><b className={delta >= 0 ? 'pos-t' : 'neg-t'}>{delta >= 0 ? '+' : ''}{(delta * 100).toFixed(1)} percentage points</b><p className="small muted">Descriptive probability delta from the previous available snapshot; not a causal explanation.</p></>}</Card></div>
+      </div>}
+      <Notice>Playback keeps the previous frame visible while the next snapshot is fetched, caches visited laps and preloads the next lap. Final results and future rows remain outside replay responses.</Notice>
+    </>}
+  </div>
 }

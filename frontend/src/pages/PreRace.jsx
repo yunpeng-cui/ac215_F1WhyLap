@@ -6,11 +6,14 @@ import { Bar, Card, DriverTag, Loading, Notice, Stat, pct, position, teamColor }
 function ErrorPlot({ rows }) {
   if (!rows.length) return null
   const size = 300, pad = 34, max = Math.max(20, ...rows.flatMap((row) => [row.predictedFinish, row.actual].filter(Boolean)))
-  const scale = (value) => pad + ((Number(value) - 1) / Math.max(1, max - 1)) * (size - pad * 2)
+  const x = (value) => pad + ((Number(value) - 1) / Math.max(1, max - 1)) * (size - pad * 2)
+  const y = (value) => size - pad - ((Number(value) - 1) / Math.max(1, max - 1)) * (size - pad * 2)
+  const ticks = [1, 5, 10, 15, 20].filter((tick) => tick <= max)
   return (
     <svg viewBox={`0 0 ${size} ${size}`} className="chart square" role="img" aria-label="Predicted versus actual finishing position">
-      <line x1={scale(1)} y1={scale(1)} x2={scale(max)} y2={scale(max)} className="diag" />
-      {rows.map((row) => <circle key={row.driverId} cx={scale(row.predictedFinish)} cy={scale(row.actual)} r="4" fill={teamColor(row.team)}><title>{row.code}: predicted {position(row.predictedFinish)}, actual P{row.actual}</title></circle>)}
+      {ticks.map((tick) => <g key={tick}><line x1={x(tick)} x2={x(tick)} y1={y(1)} y2={y(max)} className="grid" /><line x1={x(1)} x2={x(max)} y1={y(tick)} y2={y(tick)} className="grid" /><text x={x(tick)} y={size - 20} textAnchor="middle" className="axis">{tick}</text><text x={pad - 8} y={y(tick) + 3} textAnchor="end" className="axis">{tick}</text></g>)}
+      <line x1={x(1)} y1={y(1)} x2={x(max)} y2={y(max)} className="diag" />
+      {rows.map((row) => <circle key={row.driverId} cx={x(row.predictedFinish)} cy={y(row.actual)} r="4" fill={teamColor(row.team)}><title>{row.code}: predicted {position(row.predictedFinish)}, actual P{row.actual}</title></circle>)}
       <text x={size / 2} y={size - 5} textAnchor="middle" className="axis">Predicted finish</text>
       <text x="10" y={size / 2} textAnchor="middle" className="axis" transform={`rotate(-90 10 ${size / 2})`}>Actual finish</text>
     </svg>
@@ -18,7 +21,7 @@ function ErrorPlot({ rows }) {
 }
 
 export default function PreRace() {
-  const { race, raceId, preRaceModelId, setPreRaceModelId } = useApp()
+  const { race, raceId, preRaceModelId, setPreRaceModelId, showModelNotes } = useApp()
   const [forecast, setForecast] = useState(null)
   const [comparison, setComparison] = useState(null)
   const [showComparison, setShowComparison] = useState(false)
@@ -93,7 +96,7 @@ export default function PreRace() {
           <Stat label="Split" value={forecast.split} note={forecast.split === 'train' ? 'In-sample' : 'Frozen estimator'} />
           <Stat label="This-race MAE" value={raceMae == null ? 'Hidden' : raceMae.toFixed(2)} note="Shown only with actual results" />
         </div>
-        <Notice><b>{forecast.model.name}</b> · {forecast.model.version}. Predicted finish is a continuous score: decimals and ties are valid. Win and podium values are driver-level marginal probabilities and are not race-normalized.</Notice>
+        {showModelNotes && <Notice><b>{forecast.model.name}</b> · {forecast.model.version}. Predicted finish is a continuous score: decimals and ties are valid. Win and podium values are driver-level marginal probabilities and are not race-normalized.</Notice>}
         <div className={showActual ? 'grid-2-1' : 'stack'}>
           <Card title="Driver predictions" right={<div className="seg small"><button className={sort === 'win' ? 'on' : ''} onClick={() => setSort('win')}>Win</button><button className={sort === 'finish' ? 'on' : ''} onClick={() => setSort('finish')}>Finish</button><button className={sort === 'grid' ? 'on' : ''} onClick={() => setSort('grid')}>Grid</button></div>}>
             <div className="table-scroll"><table className="table"><thead><tr><th>Driver</th><th>Team</th><th>Grid</th><th>Predicted finish</th>{showComparison && <th>{comparison?.model.name || 'Comparison'}</th>}<th>Win</th><th>Podium</th>{showActual && <><th>Actual</th><th>|Error|</th></>}</tr></thead>
@@ -101,7 +104,7 @@ export default function PreRace() {
             </table></div>
           </Card>
           {showActual && (results
-            ? <Card title="Predicted vs actual" right={<span className="pill">This race</span>}><ErrorPlot rows={actualRows} /><p className="small muted">The diagonal indicates a perfect continuous position prediction. Actual outcomes were requested only after you enabled the comparison.</p></Card>
+            ? <Card title="Predicted vs actual" right={<span className="pill">This race</span>}><ErrorPlot rows={actualRows} /><p className="small muted">The bottom-left to top-right y=x line is a perfect prediction. Points above it finished in a numerically better position than predicted; points below it finished worse.</p></Card>
             : <Card title="Predicted vs actual"><Loading label="Loading historical results…" /></Card>)}
         </div>
       </>}

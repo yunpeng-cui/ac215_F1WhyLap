@@ -1,0 +1,59 @@
+substitutions:
+  _REGION: us-east1
+  _AR_REPOSITORY: whylap
+  _SERVICE: whylap-demo
+  _REPLAY_URI: gs://ac215-f1whylap-data/models/inrace-logreg-v0.2/predictions.parquet
+
+steps:
+  - id: install-replay-artifact
+    name: gcr.io/google.com/cloudsdktool/cloud-sdk:slim
+    entrypoint: bash
+    args:
+      - -ceu
+      - |
+        mkdir -p data/artifacts/inrace-logreg-v0.2
+        gcloud storage cp "${_REPLAY_URI}" data/artifacts/inrace-logreg-v0.2/predictions.parquet
+
+  - id: test-api
+    name: ghcr.io/astral-sh/uv:python3.12-bookworm-slim
+    entrypoint: sh
+    args:
+      - -ceu
+      - |
+        uv sync --project src/api-service --frozen
+        uv run --project src/api-service pytest src/api-service/tests -q
+
+  - id: build-demo-image
+    name: gcr.io/cloud-builders/docker
+    args:
+      - build
+      - --tag
+      - ${_REGION}-docker.pkg.dev/${PROJECT_ID}/${_AR_REPOSITORY}/demo:${SHORT_SHA}
+      - .
+
+  - id: push-demo-image
+    name: gcr.io/cloud-builders/docker
+    args:
+      - push
+      - ${_REGION}-docker.pkg.dev/${PROJECT_ID}/${_AR_REPOSITORY}/demo:${SHORT_SHA}
+
+  - id: deploy-demo
+    name: gcr.io/google.com/cloudsdktool/cloud-sdk:slim
+    entrypoint: gcloud
+    args:
+      - run
+      - deploy
+      - ${_SERVICE}
+      - --image=${_REGION}-docker.pkg.dev/${PROJECT_ID}/${_AR_REPOSITORY}/demo:${SHORT_SHA}
+      - --project=${PROJECT_ID}
+      - --region=${_REGION}
+      - --platform=managed
+      - --port=8080
+      - --cpu=1
+      - --memory=1Gi
+      - --concurrency=20
+      - --min-instances=0
+      - --max-instances=1
+      - --quiet
+
+timeout: 1200s
