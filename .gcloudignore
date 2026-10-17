@@ -2,6 +2,11 @@
 .gitignore
 .venv
 **/.venv
+.dvc/cache
+.uv-cache*
+.uv-tools*
+.uv-python
+%USERPROFILE%/
 **/node_modules
 frontend/dist
 frontend/%USERPROFILE%/

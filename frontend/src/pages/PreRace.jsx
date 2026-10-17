@@ -21,7 +21,7 @@ function ErrorPlot({ rows }) {
 }
 
 export default function PreRace() {
-  const { race, raceId, preRaceModelId, setPreRaceModelId, showModelNotes } = useApp()
+  const { races, race, raceId, changeRace, preRaceModelId, setPreRaceModelId } = useApp()
   const [forecast, setForecast] = useState(null)
   const [comparison, setComparison] = useState(null)
   const [showComparison, setShowComparison] = useState(false)
@@ -79,13 +79,10 @@ export default function PreRace() {
 
   return (
     <div className="stack">
-      <div className="page-head">
-        <div><div className="eyebrow">Historical analysis</div><h1>Pre-Race forecast</h1></div>
-        <div className="control-row">
-          <label>Model <select value={preRaceModelId} onChange={(event) => setPreRaceModelId(event.target.value)}><option value="original">Original · default</option><option value="expanded">Expanded · experiment</option></select></label>
-          <label className="check"><input type="checkbox" checked={showComparison} onChange={(event) => setShowComparison(event.target.checked)} /> Compare models</label>
-          <label className="check"><input type="checkbox" checked={showActual} onChange={(event) => setShowActual(event.target.checked)} /> Show actual results</label>
-        </div>
+      <div className="page-head"><h1>Pre-Race forecast</h1></div>
+      <div className="workflow-controls">
+        <section className="workflow-step"><span className="workflow-number">1</span><div><b>Select race</b><select value={raceId} onChange={(event) => changeRace(event.target.value)} disabled={!races.length}>{!races.length && <option>Loading races…</option>}{races.map((item) => <option key={item.raceId} value={item.raceId} disabled={!item.capabilities.preRace}>{item.season} R{item.round} · {item.name}{item.capabilities.preRace ? '' : ' · unavailable'}</option>)}</select></div></section>
+        <section className="workflow-step"><span className="workflow-number">2</span><div><b>Choose options</b><div className="control-row"><label>Model <select value={preRaceModelId} onChange={(event) => setPreRaceModelId(event.target.value)}><option value="original">Original · default</option><option value="expanded">Expanded · experiment</option></select></label><label className="check"><input type="checkbox" checked={showComparison} onChange={(event) => setShowComparison(event.target.checked)} /> Compare models</label><label className="check"><input type="checkbox" checked={showActual} onChange={(event) => setShowActual(event.target.checked)} /> Show actual results</label></div></div></section>
       </div>
       {error && <Notice kind="error">{error}</Notice>}
       {!forecast && !error && <Loading label="Loading exported pre-race predictions…" />}
@@ -96,7 +93,6 @@ export default function PreRace() {
           <Stat label="Split" value={forecast.split} note={forecast.split === 'train' ? 'In-sample' : 'Frozen estimator'} />
           <Stat label="This-race MAE" value={raceMae == null ? 'Hidden' : raceMae.toFixed(2)} note="Shown only with actual results" />
         </div>
-        {showModelNotes && <Notice><b>{forecast.model.name}</b> · {forecast.model.version}. Predicted finish is a continuous score: decimals and ties are valid. Win and podium values are driver-level marginal probabilities and are not race-normalized.</Notice>}
         <div className={showActual ? 'grid-2-1' : 'stack'}>
           <Card title="Driver predictions" right={<div className="seg small"><button className={sort === 'win' ? 'on' : ''} onClick={() => setSort('win')}>Win</button><button className={sort === 'finish' ? 'on' : ''} onClick={() => setSort('finish')}>Finish</button><button className={sort === 'grid' ? 'on' : ''} onClick={() => setSort('grid')}>Grid</button></div>}>
             <div className="table-scroll"><table className="table"><thead><tr><th>Driver</th><th>Team</th><th>Grid</th><th>Predicted finish</th>{showComparison && <th>{comparison?.model.name || 'Comparison'}</th>}<th>Win</th><th>Podium</th>{showActual && <><th>Actual</th><th>|Error|</th></>}</tr></thead>

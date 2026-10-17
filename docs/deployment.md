@@ -14,7 +14,7 @@ This is simpler and normally cheaper for this small full-stack demo than splitti
 - `WHYLAP_DEMO_USER` defaults to `whylap`.
 - Cloud Run should use request-based billing, minimum instances `0`, and maximum instances `1` for this demo.
 
-The in-race `predictions.parquet` is intentionally not stored in Git. It must exist locally before the cloud build; run `scripts/install-demo-artifacts.ps1` after authenticating to GCP.
+The Parquet exports are intentionally not stored in Git. Their DVC pointers are committed, while the content is stored in the team GCS bucket. Run `dvc pull` after authenticating to GCP. Cloud Build runs the same pull before testing and packaging, so the deployed revision uses the exact hashes committed with that Git revision.
 
 ## One-time deployment
 
@@ -42,7 +42,7 @@ Remove-Variable secret, plain, bytes, hashBytes -ErrorAction SilentlyContinue
 Create the `whylap` Artifact Registry Docker repository once, then build and deploy:
 
 ```powershell
-.\scripts\install-demo-artifacts.ps1
+dvc pull
 gcloud artifacts repositories create whylap --repository-format=docker --location=us-east1
 gcloud builds submit --tag us-east1-docker.pkg.dev/PROJECT_ID/whylap/demo:latest
 gcloud run deploy whylap-demo `
@@ -60,14 +60,14 @@ Cloud Run prints the permanent HTTPS URL after deployment. Visitors enter userna
 
 The repository includes `cloudbuild.yaml`. A Cloud Build GitHub trigger should run it only after changes are merged or pushed to `main`. The build:
 
-1. downloads the Git-ignored replay export from GCS;
+1. restores the exact DVC-tracked pre-race and replay exports from GCS;
 2. runs the API test suite;
 3. builds and pushes an immutable image tagged with the Git short SHA; and
 4. deploys that image to the existing `whylap-demo` service.
 
 The deploy step intentionally does not replace the service's authentication environment variables or public Invoker binding. The password hash remains outside Git, and the public URL stays unchanged.
 
-Create the trigger in **Cloud Build > Triggers** using the GitHub App connection, select this repository, use `main` as the branch pattern, and choose `cloudbuild.yaml` as the configuration file. The trigger service account needs permission to read the replay object from GCS, push to the `whylap` Artifact Registry repository, and deploy the existing Cloud Run service.
+The regional trigger `whylap-main-deploy` is connected through the GitHub App. It watches `yunpeng-cui/ac215_F1WhyLap`, matches `^main$`, and uses `cloudbuild.yaml`. The selected service account is `whylap-pipeline@ac215-f1whylap.iam.gserviceaccount.com`; it needs permission to read the replay object from GCS, push to the `whylap` Artifact Registry repository, and deploy the existing Cloud Run service.
 
 ## Manual update fallback
 

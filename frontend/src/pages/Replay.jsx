@@ -11,16 +11,19 @@ function HistoryChart({ history, metric }) {
   const y = (value) => top + (1 - value) * (height - top - bottom)
   const key = metric === 'win' ? 'winProbability' : 'podiumProbability'
   const points = history.map((item) => `${x(item.lap)},${y(item[key])}`).join(' ')
+  const previousPoint = history.at(-2)
+  const latestPoint = history.at(-1)
   return <svg viewBox={`0 0 ${width} ${height}`} className="chart replay-chart" role="img" aria-label={`${metric} probability through lap ${lastLap}`}>
     {[0, .25, .5, .75, 1].map((tick) => <g key={tick}><line x1={left} x2={width - right} y1={y(tick)} y2={y(tick)} className="grid" /><text x={left - 6} y={y(tick) + 4} textAnchor="end" className="axis">{tick * 100}%</text></g>)}
     <polyline points={points} fill="none" stroke="var(--accent)" strokeWidth="3" strokeLinejoin="round" />
-    {history.map((item) => <circle key={item.lap} cx={x(item.lap)} cy={y(item[key])} r="2.5" fill="var(--accent)" />)}
+    {previousPoint && latestPoint && <line className="latest-segment" x1={x(previousPoint.lap)} y1={y(previousPoint[key])} x2={x(latestPoint.lap)} y2={y(latestPoint[key])} />}
+    {history.map((item, index) => <circle className={index === history.length - 1 ? 'latest-point' : ''} key={item.lap} cx={x(item.lap)} cy={y(item[key])} r={index === history.length - 1 ? 5 : 2.5} fill={index === history.length - 1 ? 'var(--highlight)' : 'var(--accent)'} />)}
     <text x={width / 2} y={height - 6} textAnchor="middle" className="axis">Revealed history through lap {lastLap}</text>
   </svg>
 }
 
 export default function Replay() {
-  const { race, raceId, inRaceModelId, driverId, setDriverId, lap, setLap, playbackSpeed, setPlaybackSpeed } = useApp()
+  const { races, race, raceId, changeRace, inRaceModelId, driverId, setDriverId, lap, setLap, playbackSpeed, setPlaybackSpeed } = useApp()
   const [manifest, setManifest] = useState(null)
   const [snapshot, setSnapshot] = useState(null)
   const [history, setHistory] = useState([])
@@ -106,17 +109,19 @@ export default function Replay() {
   const delta = previous && current ? current.winProbability - previous.winProbability : null
 
   return <div className="stack">
-    <div className="page-head"><div><div className="eyebrow">Spoiler-safe historical playback</div><h1>Race Replay</h1></div><div className="status-pills"><span className="pill">{loading ? `Buffering lap ${lap}` : 'Ready'}</span><span className="pill">No live session</span></div></div>
+    <div className="page-head"><h1>Race Replay</h1><div className="status-pills"><span className="pill">{loading ? `Buffering lap ${lap}` : 'Ready'}</span><span className="pill">Historical</span></div></div>
+    <div className="workflow-controls">
+      <section className="workflow-step"><span className="workflow-number">1</span><div><b>Select race</b><select value={raceId} onChange={(event) => changeRace(event.target.value)} disabled={!races.length}>{!races.length && <option>Loading races…</option>}{races.map((item) => <option key={item.raceId} value={item.raceId} disabled={!item.capabilities.replay}>{item.season} R{item.round} · {item.name}{item.capabilities.replay ? '' : ' · unavailable'}</option>)}</select></div></section>
+      <section className="workflow-step"><span className="workflow-number">2</span><div><b>Control playback</b>{manifest && <div className="transport-row"><button className="btn" onClick={() => { setPlaying(false); setLap(manifest.firstAvailableLap) }}>Reset</button><button className="btn" disabled={currentIndex <= 0} onClick={() => { setPlaying(false); setLap(manifest.availableLaps[currentIndex - 1]) }}>Previous</button><button className="btn primary play" onClick={() => setPlaying((value) => !value)}>{playing ? 'Pause' : 'Play'}</button><button className="btn" disabled={currentIndex >= manifest.availableLaps.length - 1} onClick={() => { setPlaying(false); setLap(manifest.availableLaps[currentIndex + 1]) }}>Next</button><div className="lap-counter"><span>Lap</span><b>{lap}</b></div><input className="slider" type="range" min="0" max={manifest.availableLaps.length - 1} value={Math.max(0, currentIndex)} onChange={(event) => { setPlaying(false); setLap(manifest.availableLaps[Number(event.target.value)]) }} aria-label="Replay lap" /><select value={playbackSpeed} onChange={(event) => setPlaybackSpeed(Number(event.target.value))} aria-label="Playback speed"><option value="1">1×</option><option value="2">2×</option><option value="4">4×</option></select></div>}</div></section>
+    </div>
     {!race?.capabilities.replay && <Notice kind="warning"><b>Replay unavailable for this race.</b> Install the exported in-race <code>predictions.parquet</code>. No mock probabilities are substituted.</Notice>}
     {error && <Notice kind="error">{error}</Notice>}
     {!manifest && !error && race?.capabilities.replay && <Loading label="Loading lap manifest…" />}
     {manifest && <>
-      <Card className="transport"><div className="transport-row"><button className="btn" onClick={() => { setPlaying(false); setLap(manifest.firstAvailableLap) }}>Reset</button><button className="btn" disabled={currentIndex <= 0} onClick={() => { setPlaying(false); setLap(manifest.availableLaps[currentIndex - 1]) }}>Previous</button><button className="btn primary play" onClick={() => setPlaying((value) => !value)}>{playing ? 'Pause' : 'Play'}</button><button className="btn" disabled={currentIndex >= manifest.availableLaps.length - 1} onClick={() => { setPlaying(false); setLap(manifest.availableLaps[currentIndex + 1]) }}>Next</button><div className="lap-counter"><span>Lap</span><b>{lap}</b></div><input className="slider" type="range" min="0" max={manifest.availableLaps.length - 1} value={Math.max(0, currentIndex)} onChange={(event) => { setPlaying(false); setLap(manifest.availableLaps[Number(event.target.value)]) }} aria-label="Replay lap" /><select value={playbackSpeed} onChange={(event) => setPlaybackSpeed(Number(event.target.value))} aria-label="Playback speed"><option value="1">1×</option><option value="2">2×</option><option value="4">4×</option></select></div></Card>
       {snapshot && <div className={`grid-2-1 replay-snapshot ${loading ? 'updating' : ''}`}>
         <Card title="Timing tower" right={<span className="small muted">{loading ? 'Preparing next frame…' : `Lap ${lap} snapshot`}</span>}><div className="table-scroll"><table className="table tight replay-table"><thead><tr><th>P</th><th>Driver</th><th>Gap</th><th>Tyre</th><th>Stops</th><th>Win</th><th>Podium</th></tr></thead><tbody>{snapshot.drivers.map((driver) => <tr key={driver.driverId} className={driver.driverId === driverId ? 'sel' : ''} onClick={() => setDriverId(driver.driverId)}><td>{driver.position}</td><td><DriverTag code={driver.code} team={driver.team} /></td><td>{driver.position === 1 ? 'Leader' : driver.gapToLeader == null ? '—' : `+${Number(driver.gapToLeader).toFixed(3)}s`}</td><td>{driver.compound || 'UNKNOWN'} {driver.tyreLife == null ? '' : `· ${driver.tyreLife}`}</td><td>{driver.stops ?? '—'}</td><td className="prob-value">{pct(driver.winProbability)}</td><td className="prob-value">{pct(driver.podiumProbability)}</td></tr>)}</tbody></table></div></Card>
         <div className="stack"><Card title={`${selected?.code || 'Driver'} probability`} right={<div className="seg small"><button className={metric === 'win' ? 'on' : ''} onClick={() => setMetric('win')}>Win</button><button className={metric === 'podium' ? 'on' : ''} onClick={() => setMetric('podium')}>Podium</button></div>}><HistoryChart history={history} metric={metric} /></Card><Card title="Latest change">{delta == null ? <span className="muted small">No adjacent earlier snapshot.</span> : <><b className={delta >= 0 ? 'pos-t' : 'neg-t'}>{delta >= 0 ? '+' : ''}{(delta * 100).toFixed(1)} percentage points</b><p className="small muted">Descriptive probability delta from the previous available snapshot; not a causal explanation.</p></>}</Card></div>
       </div>}
-      <Notice>Playback keeps the previous frame visible while the next snapshot is fetched, caches visited laps and preloads the next lap. Final results and future rows remain outside replay responses.</Notice>
     </>}
   </div>
 }

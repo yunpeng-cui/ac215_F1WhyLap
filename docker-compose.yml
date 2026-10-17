@@ -3,54 +3,92 @@
 # Each step waits until the one before it finished without errors.
 # Settings (data folder or bucket, versions) come from the .env file.
 
+x-runtime-env: &runtime-env
+  - path: .env.example
+  - path: .env
+    required: false
+
 services:
   collector:
     build: src/data-collector
-    env_file: .env
+    env_file: *runtime-env
     environment:
       FASTF1_CACHE: /data/fastf1_cache   # keep downloads between runs
     volumes:
       - data:/data
       - ../secrets:/secrets:ro
+    labels:
+      org.whylap.component: collector
+      org.whylap.data-version: ${DATA_VERSION:-v0.1}
 
   processor:
     build: src/data-processor
-    env_file: .env
+    env_file: *runtime-env
     volumes:
       - data:/data
       - ../secrets:/secrets:ro
     depends_on:
       collector:
         condition: service_completed_successfully
+    labels:
+      org.whylap.component: processor
+      org.whylap.data-version: ${DATA_VERSION:-v0.1}
 
   trainer:
     build: src/model-trainer
-    env_file: .env
+    env_file: *runtime-env
     volumes:
       - data:/data
       - ../secrets:/secrets:ro
     depends_on:
       processor:
         condition: service_completed_successfully
+    labels:
+      org.whylap.component: trainer
+      org.whylap.data-version: ${DATA_VERSION:-v0.1}
+      org.whylap.model-version: ${MODEL_VERSION:-baseline-v0.1}
 
   api:
     build: src/api-service
-    env_file: .env
+    env_file: *runtime-env
+    environment:
+      WHYLAP_ARTIFACT_ROOT: /app/data/artifacts
     volumes:
       - data:/data
+      - ./data/artifacts:/app/data/artifacts:ro
       - ../secrets:/secrets:ro
     ports:
       - "8000:8000"
     depends_on:
       trainer:
         condition: service_completed_successfully
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/api/health', timeout=3)"]
+      interval: 5s
+      timeout: 4s
+      retries: 12
+      start_period: 10s
+    labels:
+      org.whylap.component: api
+      org.whylap.data-version: ${DATA_VERSION:-v0.1}
+      org.whylap.model-version: ${MODEL_VERSION:-baseline-v0.1}
 
   frontend:
     build: frontend
     ports:
       - "8080:80"
     depends_on:
-      - api
+      api:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://localhost/"]
+      interval: 10s
+      timeout: 4s
+      retries: 6
+    labels:
+      org.whylap.component: frontend
+      org.whylap.data-version: ${DATA_VERSION:-v0.1}
+      org.whylap.model-version: ${MODEL_VERSION:-baseline-v0.1}
 
 volumes:
   data:   # local data folder shared by all containers (used when DATA_ROOT=/data)
