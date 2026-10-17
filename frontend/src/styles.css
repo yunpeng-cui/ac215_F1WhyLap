@@ -274,13 +274,80 @@ select, input[type='text'], .chat-input input { font: inherit; font-size: 13px; 
 .pipeline-step p { margin: 8px 0 0; color: var(--ink-2); font-size: 12px; line-height: 1.4; }
 .step-index { display: grid; place-items: center; width: 24px; height: 24px; margin-bottom: 8px; border-radius: 50%; background: var(--ink); color: #fff; font-size: 11px; font-weight: 700; }
 
+/* Product landing and onboarding */
+.home-stack { gap: 30px; }
+.hero-v2 { overflow: hidden; background: linear-gradient(135deg, #fff 0 60%, #f0f0ec 60% 100%); }
+.hero-v2 h1 { max-width: 760px; font-size: clamp(36px, 5vw, 62px); line-height: .98; }
+.hero-visual { min-height: 260px; border-radius: 14px; padding: 26px; color: #fff; background: radial-gradient(circle at 85% 15%, #ed302a 0 10%, transparent 35%), linear-gradient(145deg, #242431, #101016); display: flex; flex-direction: column; justify-content: flex-end; box-shadow: 0 18px 45px rgba(21,21,30,.18); }
+.hero-visual strong { font-size: 68px; line-height: 1; font-variant-numeric: tabular-nums; }
+.hero-visual > span:not(.hero-kicker) { color: #c7c7d2; }
+.hero-kicker { margin-bottom: auto; color: #ff7772; font-size: 11px; font-weight: 800; letter-spacing: .14em; }
+.hero-visual small { color: #9b9baa; margin-top: 14px; }
+.hero-track { display: flex; gap: 6px; margin-top: 20px; }
+.hero-track i { width: 42px; height: 6px; border-radius: 99px; background: #444452; }
+.hero-track i:nth-child(-n+3) { background: var(--accent); }
+.section-heading { display: flex; align-items: end; justify-content: space-between; gap: 16px; margin-bottom: 12px; }
+.section-heading h2 { margin: 0; font-size: 24px; }
+.feature-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; }
+.feature-card { min-height: 190px; padding: 20px; border-radius: 12px; border: 1px solid var(--line); background: var(--panel); text-decoration: none; display: flex; flex-direction: column; transition: transform .2s ease, border-color .2s ease, box-shadow .2s ease; }
+.feature-card:hover { transform: translateY(-4px); border-color: var(--accent); box-shadow: 0 14px 30px rgba(21,21,30,.08); }
+.feature-card-top { display: flex; justify-content: space-between; color: var(--accent); font-weight: 800; font-size: 12px; }
+.feature-card-top em { font-style: normal; color: var(--ink-2); background: #ecece8; border-radius: 999px; padding: 3px 7px; }
+.feature-card h3 { font-size: 20px; margin-top: 26px; }
+.feature-card p { color: var(--ink-2); font-size: 13px; line-height: 1.5; }
+.feature-card > b { margin-top: auto; font-size: 12px; }
+.race-carousel { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(260px, 31%); gap: 14px; overflow-x: auto; padding: 2px 2px 14px; scroll-snap-type: x mandatory; scrollbar-color: var(--ink-3) transparent; }
+.upcoming-card { scroll-snap-align: start; overflow: hidden; border-radius: 13px; border: 1px solid var(--line); background: #fff; }
+.upcoming-art { height: 150px; padding: 18px; position: relative; overflow: hidden; color: #fff; background: linear-gradient(135deg, #272735, #111118); }
+.upcoming-art > span { font-weight: 900; font-size: 38px; letter-spacing: -.05em; opacity: .94; }
+.track-line { position: absolute; width: 140px; height: 86px; right: -8px; bottom: -12px; border: 9px solid rgba(255,255,255,.7); border-radius: 60% 38% 55% 35%; transform: rotate(-18deg); }
+.upcoming-card.mexico .upcoming-art { background: linear-gradient(135deg, #086b56, #072f28); }
+.upcoming-card.brazil .upcoming-art { background: linear-gradient(135deg, #f1c900, #087949); }
+.upcoming-card.vegas .upcoming-art { background: linear-gradient(135deg, #67208c, #141229); }
+.upcoming-card.qatar .upcoming-art { background: linear-gradient(135deg, #7e173d, #2d0b19); }
+.upcoming-card.abudhabi .upcoming-art { background: linear-gradient(135deg, #177b92, #112f3a); }
+.upcoming-copy { padding: 15px 17px 17px; }
+.upcoming-copy h3 { margin: 8px 0 4px; }
+.upcoming-copy p { margin: 0; color: var(--ink-2); font-size: 13px; }
+
+/* Replay frame continuity */
+.replay-snapshot { transition: opacity .18s ease, transform .18s ease; }
+.replay-snapshot.updating { opacity: .76; transform: translateY(1px); }
+.replay-table tbody tr { transition: background-color .22s ease; }
+.replay-table td { transition: color .22s ease; }
+.prob-value { font-variant-numeric: tabular-nums; }
+.replay-chart polyline, .replay-chart circle { transition: all .28s ease; }
+
+/* Settings and developer surfaces */
+.settings-field { display: flex; align-items: center; justify-content: space-between; gap: 24px; padding: 14px 0; border-bottom: 1px solid var(--line); }
+.settings-field:last-child { border-bottom: 0; }
+.settings-field span { display: flex; flex-direction: column; gap: 4px; }
+.settings-field small { color: var(--ink-3); font-weight: 400; }
+.settings-field input { accent-color: var(--accent); width: 18px; height: 18px; }
+.dev-tab { padding: 7px 12px; text-decoration: none; color: var(--ink-2); font-size: 12px; }
+.dev-tab.active { background: var(--ink); color: #fff; }
+.agent-preview { min-height: 380px; display: grid; place-items: center; background: radial-gradient(circle at top right, var(--accent-soft), transparent 45%), #fff; }
+.agent-empty { max-width: 520px; text-align: center; color: var(--ink-2); }
+.agent-empty h2 { color: var(--ink); font-size: 28px; }
+.agent-empty p { line-height: 1.6; }
+.agent-mark { display: inline-grid; place-items: center; width: 54px; height: 54px; border-radius: 16px; background: var(--ink); color: #fff; font-weight: 800; }
+.footer a { color: var(--ink-2); }
+
 @media (max-width: 1000px) {
   .pipeline { grid-template-columns: repeat(3, 1fr); }
   .race-row { grid-template-columns: 1fr; }
+  .feature-grid { grid-template-columns: 1fr 1fr; }
+  .race-carousel { grid-auto-columns: minmax(260px, 48%); }
 }
 @media (max-width: 600px) {
   .grid-5, .pipeline { grid-template-columns: 1fr; }
   .topbar > select { width: 100%; max-width: none; }
   .control-row { align-items: stretch; flex-direction: column; }
   .control-row label { justify-content: space-between; }
+  .feature-grid { grid-template-columns: 1fr; }
+  .race-carousel { grid-auto-columns: 86%; }
+  .hero-v2 h1 { font-size: 38px; }
+  .nav { width: 100%; display: grid; grid-template-columns: 1fr 1fr; order: 3; }
+  .nav a { text-align: center; }
+  .settings-field { align-items: flex-start; flex-direction: column; gap: 10px; }
 }

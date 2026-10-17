@@ -6,16 +6,18 @@ import PreRace from './pages/PreRace.jsx'
 import Replay from './pages/Replay.jsx'
 import Evaluation from './pages/Evaluation.jsx'
 import DataPage from './pages/DataPage.jsx'
+import Agent from './pages/Agent.jsx'
+import Settings from './pages/Settings.jsx'
 
 const AppCtx = createContext(null)
 export const useApp = () => useContext(AppCtx)
 
 const NAV = [
-  { to: '/', label: 'Race Center', end: true },
+  { to: '/', label: 'Home', end: true },
   { to: '/pre-race', label: 'Pre-Race' },
   { to: '/replay', label: 'Race Replay' },
-  { to: '/evaluation', label: 'Evaluation' },
-  { to: '/about', label: 'About' },
+  { to: '/agent', label: 'Race Agent' },
+  { to: '/settings', label: 'Settings' },
 ]
 
 export default function App() {
@@ -26,6 +28,11 @@ export default function App() {
   const [inRaceModelId] = useState('inrace-logreg-v0.2')
   const [driverId, setDriverId] = useState('')
   const [lap, setLap] = useState(0)
+  const [playbackSpeed, setPlaybackSpeed] = useState(() => Number(localStorage.getItem('whylap-playback-speed')) || 1)
+  const [showModelNotes, setShowModelNotes] = useState(() => localStorage.getItem('whylap-model-notes') !== 'false')
+
+  useEffect(() => { localStorage.setItem('whylap-playback-speed', String(playbackSpeed)) }, [playbackSpeed])
+  useEffect(() => { localStorage.setItem('whylap-model-notes', String(showModelNotes)) }, [showModelNotes])
 
   useEffect(() => {
     const controller = new AbortController()
@@ -49,6 +56,7 @@ export default function App() {
   const ctx = {
     races, race, raceId, changeRace, preRaceModelId, setPreRaceModelId, inRaceModelId,
     driverId, setDriverId, lap, setLap, catalogError,
+    playbackSpeed, setPlaybackSpeed, showModelNotes, setShowModelNotes,
   }
 
   return (
@@ -81,11 +89,13 @@ export default function App() {
           <Route path="/" element={<Overview />} />
           <Route path="/pre-race" element={<PreRace />} />
           <Route path="/replay" element={<Replay />} />
+          <Route path="/agent" element={<Agent />} />
+          <Route path="/settings" element={<Settings />} />
           <Route path="/evaluation" element={<Evaluation />} />
           <Route path="/about" element={<DataPage />} />
         </Routes>
       </main>
-      <footer className="footer">AC215 · WhyLap MS2 · historical predictions are not betting advice</footer>
+      <footer className="footer">AC215 · WhyLap MS2 · historical predictions are not betting advice · <NavLink to="/about">Developer Center</NavLink></footer>
     </AppCtx.Provider>
   )
 }

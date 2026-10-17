@@ -6,6 +6,8 @@ separate historical-analysis endpoint and never enter replay responses.
 
 from __future__ import annotations
 
+import base64
+import hmac
 import json
 import os
 from functools import lru_cache
@@ -13,14 +15,16 @@ from pathlib import Path
 from typing import Literal
 
 import pandas as pd
-from fastapi import FastAPI, HTTPException, Query
+from fastapi import FastAPI, HTTPException, Query, Request
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import FileResponse, Response
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 ARTIFACT_ROOT = Path(os.getenv("WHYLAP_ARTIFACT_ROOT", REPO_ROOT / "data" / "artifacts"))
 PRERACE_DIR = ARTIFACT_ROOT / "prerace-v02"
 INRACE_DIR = ARTIFACT_ROOT / "inrace-logreg-v0.2"
 RACE_CATALOG_PATH = ARTIFACT_ROOT / "race_catalog.json"
+FRONTEND_DIST = Path(os.getenv("WHYLAP_FRONTEND_DIST", REPO_ROOT / "frontend" / "dist"))
 
 PRERACE_MODELS = {
     "original": {
@@ -51,6 +55,36 @@ PRERACE_MODELS = {
 }
 
 app = FastAPI(title="F1 WhyLap historical predictions API", version="0.2")
+
+
+@app.middleware("http")
+async def optional_demo_password(request: Request, call_next):
+    """Protect a deployed demo when WHYLAP_DEMO_PASSWORD is configured.
+
+    Local development remains unchanged because the password is opt-in. Cloud
+    Run terminates TLS before this application, so Basic credentials are never
+    sent over plaintext in the recommended deployment.
+    """
+    expected_password = os.getenv("WHYLAP_DEMO_PASSWORD")
+    if not expected_password:
+        return await call_next(request)
+    expected_user = os.getenv("WHYLAP_DEMO_USER", "whylap")
+    header = request.headers.get("authorization", "")
+    try:
+        scheme, encoded = header.split(" ", 1)
+        username, password = base64.b64decode(encoded).decode("utf-8").split(":", 1)
+    except (ValueError, UnicodeDecodeError):
+        scheme, username, password = "", "", ""
+    allowed = (
+        scheme.lower() == "basic"
+        and hmac.compare_digest(username, expected_user)
+        and hmac.compare_digest(password, expected_password)
+    )
+    if not allowed:
+        return Response(status_code=401, headers={"WWW-Authenticate": 'Basic realm="WhyLap demo"'})
+    return await call_next(request)
+
+
 app.add_middleware(
     CORSMiddleware,
     allow_origins=["http://localhost:5173", "http://127.0.0.1:5173", "http://localhost:8080"],
@@ -86,9 +120,7 @@ def load_race_names() -> dict[str, str]:
 
 
 def race_name(season, round_number) -> str:
-    return load_race_names().get(
-        race_id(season, round_number), f"Round {int(round_number)}"
-    )
+    return load_race_names().get(race_id(season, round_number), f"Round {int(round_number)}")
 
 
 def require_columns(df: pd.DataFrame, required: set[str], label: str) -> pd.DataFrame:
@@ -106,9 +138,20 @@ def load_prerace() -> pd.DataFrame:
     df = require_columns(
         pd.read_parquet(path),
         {
-            "Season", "Round", "DriverId", "Driver", "Team", "GridPosition", "FinishPosition", "Split",
-            "original_Position", "original_WinProbability", "original_PodiumProbability",
-            "expanded_Position", "expanded_WinProbability", "expanded_PodiumProbability",
+            "Season",
+            "Round",
+            "DriverId",
+            "Driver",
+            "Team",
+            "GridPosition",
+            "FinishPosition",
+            "Split",
+            "original_Position",
+            "original_WinProbability",
+            "original_PodiumProbability",
+            "expanded_Position",
+            "expanded_WinProbability",
+            "expanded_PodiumProbability",
         },
         "pre-race",
     )
@@ -125,8 +168,16 @@ def load_inrace() -> pd.DataFrame:
     df = require_columns(
         pd.read_parquet(path),
         {
-            "Season", "Round", "LapNumber", "DriverId", "Driver", "TeamName", "Position",
-            "win_prob", "podium_prob", "split",
+            "Season",
+            "Round",
+            "LapNumber",
+            "DriverId",
+            "Driver",
+            "TeamName",
+            "Position",
+            "win_prob",
+            "podium_prob",
+            "split",
         },
         "in-race",
     )
@@ -196,12 +247,14 @@ def races(task: Literal["preRace", "inRace"] | None = None, season: int | None =
 def models(task: Literal["preRace", "inRace"]):
     if task == "preRace":
         return list(PRERACE_MODELS.values())
-    return [{
-        "id": "inrace-logreg-v0.2",
-        "name": "In-race logistic regression",
-        "version": "inrace-logreg-v0.2",
-        "available": (INRACE_DIR / "predictions.parquet").exists(),
-    }]
+    return [
+        {
+            "id": "inrace-logreg-v0.2",
+            "name": "In-race logistic regression",
+            "version": "inrace-logreg-v0.2",
+            "available": (INRACE_DIR / "predictions.parquet").exists(),
+        }
+    ]
 
 
 @app.get("/api/races/{selected_race_id}/prerace")
@@ -212,15 +265,18 @@ def prerace(selected_race_id: str, model_id: str = "original"):
     rows = race_rows(load_prerace(), selected_race_id).sort_values(
         [f"{model_id}_WinProbability", "DriverId"], ascending=[False, True]
     )
-    drivers = [{
-        "driverId": str(row.DriverId),
-        "code": str(row.Driver),
-        "team": str(row.Team),
-        "grid": clean(row.GridPosition),
-        "predictedFinish": clean(getattr(row, f"{model_id}_Position")),
-        "winProbability": clean(getattr(row, f"{model_id}_WinProbability")),
-        "podiumProbability": clean(getattr(row, f"{model_id}_PodiumProbability")),
-    } for row in rows.itertuples(index=False)]
+    drivers = [
+        {
+            "driverId": str(row.DriverId),
+            "code": str(row.Driver),
+            "team": str(row.Team),
+            "grid": clean(row.GridPosition),
+            "predictedFinish": clean(getattr(row, f"{model_id}_Position")),
+            "winProbability": clean(getattr(row, f"{model_id}_WinProbability")),
+            "podiumProbability": clean(getattr(row, f"{model_id}_PodiumProbability")),
+        }
+        for row in rows.itertuples(index=False)
+    ]
     first = rows.iloc[0]
     return {
         "raceId": selected_race_id,
@@ -240,11 +296,14 @@ def results(selected_race_id: str, context: str = Query(..., pattern="^historica
     rows = race_rows(load_prerace(), selected_race_id).sort_values(["FinishPosition", "DriverId"])
     return {
         "raceId": selected_race_id,
-        "results": [{
-            "driverId": str(row.DriverId),
-            "code": str(row.Driver),
-            "finishPosition": clean(row.FinishPosition),
-        } for row in rows.itertuples(index=False)],
+        "results": [
+            {
+                "driverId": str(row.DriverId),
+                "code": str(row.Driver),
+                "finishPosition": clean(row.FinishPosition),
+            }
+            for row in rows.itertuples(index=False)
+        ],
     }
 
 
@@ -274,14 +333,20 @@ def lap_snapshot(selected_race_id: str, lap: int, model_id: str = "inrace-logreg
     if snapshot.empty:
         raise HTTPException(404, f"lap {lap} is unavailable for {selected_race_id}")
     fields = (
-        ("gapToLeader", "GapToLeader"), ("compound", "Compound"), ("tyreLife", "TyreLife"),
-        ("stops", "Stops"), ("raceProgress", "RaceProgress"),
+        ("gapToLeader", "GapToLeader"),
+        ("compound", "Compound"),
+        ("tyreLife", "TyreLife"),
+        ("stops", "Stops"),
+        ("raceProgress", "RaceProgress"),
     )
     drivers = []
     for row in snapshot.itertuples(index=False):
         item = {
-            "driverId": str(row.DriverId), "code": str(row.Driver), "team": str(row.TeamName),
-            "position": clean(row.Position), "winProbability": clean(row.win_prob),
+            "driverId": str(row.DriverId),
+            "code": str(row.Driver),
+            "team": str(row.TeamName),
+            "position": clean(row.Position),
+            "winProbability": clean(row.win_prob),
             "podiumProbability": clean(row.podium_prob),
         }
         item.update({target: clean(getattr(row, source, None)) for target, source in fields})
@@ -307,11 +372,14 @@ def driver_probabilities(
         "raceId": selected_race_id,
         "driverId": driver_id,
         "throughLap": through_lap,
-        "history": [{
-            "lap": int(row.LapNumber),
-            "winProbability": clean(row.win_prob),
-            "podiumProbability": clean(row.podium_prob),
-        } for row in rows.itertuples(index=False)],
+        "history": [
+            {
+                "lap": int(row.LapNumber),
+                "winProbability": clean(row.win_prob),
+                "podiumProbability": clean(row.podium_prob),
+            }
+            for row in rows.itertuples(index=False)
+        ],
     }
 
 
@@ -329,8 +397,12 @@ def evaluation(task: Literal["preRace", "inRace"], model_id: str, split: str = "
         if split not in data["metrics"]:
             raise HTTPException(404, f"split {split} is unavailable")
         return {
-            "task": task, "modelId": model_id, "modelVersion": "prerace-v0.2", "split": split,
-            "sampleUnit": "driver-race", "counts": data["split_counts"].get(split),
+            "task": task,
+            "modelId": model_id,
+            "modelVersion": "prerace-v0.2",
+            "split": split,
+            "sampleUnit": "driver-race",
+            "counts": data["split_counts"].get(split),
             "metrics": data["metrics"][split][model_id],
             "baselines": {
                 "grid": data["metrics"][split].get("grid"),
@@ -349,9 +421,30 @@ def evaluation(task: Literal["preRace", "inRace"], model_id: str, split: str = "
     metrics = data[split]
     overall = metrics.get("all", metrics)
     return {
-        "task": task, "modelId": model_id, "modelVersion": "inrace-logreg-v0.2", "split": split,
-        "sampleUnit": "driver-lap snapshot", "counts": {"rows": overall.get("rows")},
+        "task": task,
+        "modelId": model_id,
+        "modelVersion": "inrace-logreg-v0.2",
+        "split": split,
+        "sampleUnit": "driver-lap snapshot",
+        "counts": {"rows": overall.get("rows")},
         "metrics": metrics,
-        "trainRaces": data.get("train_races"), "testRaces": data.get("test_races"),
-        "protocol": "Chronological race split: 124 training races and 46 held-out test races. No validation split was exported.",
+        "trainRaces": data.get("train_races"),
+        "testRaces": data.get("test_races"),
+        "protocol": (
+            "Chronological race split: 124 training races and 46 held-out test races. No validation split was exported."
+        ),
     }
+
+
+@app.get("/{frontend_path:path}", include_in_schema=False)
+def frontend(frontend_path: str):
+    """Serve the production React bundle and fall back to the SPA entrypoint."""
+    if not FRONTEND_DIST.exists():
+        raise HTTPException(404, "frontend bundle is not installed; run the Vite dev server locally")
+    root = FRONTEND_DIST.resolve()
+    candidate = (root / frontend_path).resolve()
+    if candidate != root and root not in candidate.parents:
+        raise HTTPException(404, "frontend asset not found")
+    if candidate.is_file():
+        return FileResponse(candidate)
+    return FileResponse(root / "index.html")

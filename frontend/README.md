@@ -1,47 +1,48 @@
-# F1 WhyLap: frontend wireframe
+# WhyLap frontend
 
-Clickable wireframe for the AC215 project (pre race predictions, lap by lap updates, AI explanations, historical replay).
-**All data is mock data generated in the browser.** No model, backend or LLM is connected yet.
+React/Vite frontend for historical F1 pre-race forecasts and lap-by-lap replay. Product pages consume the read-only FastAPI endpoints under `/api`; no mock probability is substituted when an artifact is unavailable.
 
-## Run it
+## Run locally
 
-```bash
+Start the API from the repository root in terminal 1:
+
+```powershell
+uv sync --project src/api-service --python 3.12
+cd src/api-service
+uv run uvicorn main:app --reload --host 127.0.0.1 --port 8000
+```
+
+Start the frontend in terminal 2:
+
+```powershell
 cd frontend
-npm install
-npm run dev        # opens http://localhost:5173
+npm ci
+npm run dev
 ```
 
-Requires Node 20.19+ (Vite 8). `npm run build` makes a static bundle in `dist/`.
+Open <http://127.0.0.1:5173>. Vite proxies `/api` to port 8000. Node 20.19 or newer is required.
 
-## Interfaces
+If Race Replay is unavailable after a fresh clone, install the ignored GCS export from the repository root:
 
-* Interface 1: Overview page to pick a race and see the pre race favourites.
-* Interface 2: Pre race forecast of win, podium and finish odds for every driver.
-* Interface 3: Race replay that updates predictions lap by lap with timing, tyres and race events.
-* Interface 4: Chatbot interface that explains why predictions change.
-* Interface 5: Evaluation dashboard for prediction accuracy and explanation trust.
-* Interface 6: Data page showing sources and the pipeline.
-
-## How the mock works
-
-* `src/data/mock.js` simulates each race lap by lap (tyre wear, pit stops, Safety Car bunching, rain, hard to pass circuits) and runs a small Monte Carlo "model" on each lap using only the state up to that lap.
-* Per lap attributions are an exact counterfactual split of each driver's win probability change (rivals, lap time, pit loss, stops remaining, tyre wear), so the bars always add up to the real change. This mimics what SHAP output from the real model will look like.
-* `src/data/chat.js` templates chatbot answers from the same mock state. Swap it for a call to `POST /api/explain` later.
-
-## Wiring to the real backend
-
-Replace the imports from `src/data/mock.js` with fetches to the endpoints listed on the Data page (`/api/races`, `/api/races/{id}/laps/{lap}/predictions`, `/api/races/{id}/laps/{lap}/attributions`, `/api/explain`). Look for `TODO:` boxes in the UI for the spots that need real data.
-
-## Structure
-
+```powershell
+.\scripts\install-demo-artifacts.ps1
 ```
-frontend/
-  index.html
-  vite.config.js
-  src/
-    App.jsx            layout, nav, shared state (race, lap, driver, mode)
-    styles.css
-    components/        ui.jsx, ProbChart.jsx, ChatPanel.jsx
-    pages/             Overview, PreRace, Replay, AskAI, Evaluation, DataPage
-    data/              mock.js (simulator + mock metrics), chat.js (LLM placeholder)
+
+This requires Google Cloud CLI access to `gs://ac215-f1whylap-data`.
+
+## Product structure
+
+- Home: onboarding workflows, upcoming calendar snapshot, historical catalog.
+- Pre-Race: frozen Original and Expanded forecasts plus opt-in actual results.
+- Race Replay: cached and prefetched lap snapshots with spoiler-safe history.
+- Race Agent: honest preview until a grounded explanation endpoint is connected.
+- Settings: browser-local model and replay defaults.
+- Developer Center: evaluation exports, data lineage, limitations and roadmap. It is intentionally outside the public primary navigation.
+
+## Production build
+
+```powershell
+npm run build
 ```
+
+The root Dockerfile builds this bundle and lets FastAPI serve it with the API. See [`docs/deployment.md`](../docs/deployment.md) for the password-protected Cloud Run path.

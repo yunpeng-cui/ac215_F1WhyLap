@@ -1,0 +1,15 @@
+.git
+.gitignore
+.venv
+**/.venv
+**/node_modules
+frontend/dist
+MS2
+secrets
+logs
+*.zip
+__pycache__
+*.pyc
+
+# The historical replay export is intentionally bundled in the private demo.
+!data/artifacts/inrace-logreg-v0.2/predictions.parquet

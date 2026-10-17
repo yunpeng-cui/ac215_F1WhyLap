@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { Link } from 'react-router-dom'
 import { api } from '../data/api.js'
 import { Card, Loading, Notice } from '../components/ui.jsx'
 
@@ -67,7 +68,7 @@ export default function Evaluation() {
   const baseline = data?.baselines?.historicalGrid || data?.baselines?.grid
 
   return <div className="stack">
-    <div className="page-head"><div><div className="eyebrow">Frozen evaluation exports</div><h1>Model Evaluation</h1></div><div className="seg"><button className={task === 'preRace' ? 'on' : ''} onClick={() => switchTask('preRace')}>Pre-Race</button><button className={task === 'inRace' ? 'on' : ''} onClick={() => switchTask('inRace')}>In-Race</button></div></div>
+    <div className="page-head"><div><div className="eyebrow">Developer Center · frozen exports</div><h1>Model Evaluation</h1></div><div className="row gap"><div className="seg"><button className={task === 'preRace' ? 'on' : ''} onClick={() => switchTask('preRace')}>Pre-Race</button><button className={task === 'inRace' ? 'on' : ''} onClick={() => switchTask('inRace')}>In-Race</button></div><Link className="btn" to="/about">Data &amp; pipeline</Link></div></div>
     <div className="control-row">
       {task === 'preRace' && <label>Model <select value={modelId} onChange={(event) => setModelId(event.target.value)}><option value="original">Original</option><option value="expanded">Expanded</option></select></label>}
       <label>Split <select value={split} onChange={(event) => setSplit(event.target.value)}><option value="test">Test · default</option><option value="validation" disabled={task === 'inRace'}>Validation{task === 'inRace' ? ' · N/A' : ''}</option><option value="train">Train · in-sample</option></select></label>
