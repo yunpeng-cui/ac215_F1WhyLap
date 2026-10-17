@@ -11,10 +11,12 @@ Each step is its own Docker container. One command runs them all in order: `make
 
 ## Historical product quickstart
 
-The frontend uses the read-only API and frozen pre-race v0.2 and in-race logreg v0.2 artifacts. The pre-race export is in Git; the larger replay predictions stay in GCS. From a clean checkout on Windows:
+The frontend uses the read-only API and frozen pre-race v0.2 and in-race logreg v0.2 artifacts. Their DVC pointers are in Git and their exact file contents are in the team GCS bucket. From a clean checkout on Windows:
 
 ```powershell
-.\scripts\install-demo-artifacts.ps1
+pip install "dvc[gs]"
+gcloud auth application-default login
+dvc pull
 $env:UV_CACHE_DIR = '..\work\uv-cache'
 $env:UV_PYTHON_INSTALL_DIR = '..\work\uv-python'
 uv sync --project src/api-service --python 3.12
@@ -155,6 +157,7 @@ uv run pre-commit run --all-files     # check the whole repo by hand
 ## Data versioning rules
 
 * Every path has a version: `raw/v0.1/`, `processed/v0.1/`, `models/baseline-v0.1/`. Each folder has a `_meta.json` saying what is inside.
+* Frozen demo Parquet files are tracked by DVC. Run `dvc pull` after cloning and `dvc add` plus `dvc push` when publishing a new immutable artifact.
 * **Never overwrite a shared version.** If you change the data or the code that makes it, bump the version in `.env` (`DATA_VERSION=v0.2`, `MODEL_VERSION=lgbm-v0.1`) and add a row to the table below.
 * The collector skips downloading when `raw/<DATA_VERSION>` already exists.
 * Run the collector **from a laptop**: F1's timing server blocks cloud machines (GCP VMs).
@@ -178,6 +181,9 @@ uv run pre-commit run --all-files     # check the whole repo by hand
 |---|---|
 | `make run` | everything: collect, process, train, then serve api + app |
 | `make pipeline` | only collect, process, train |
+| `make verify` | validate the multi-container Compose configuration |
+| `make data-pull` | restore exact DVC-tracked artifacts from GCS |
+| `make data-push` | publish newly tracked artifact content to GCS |
 | `make down` | stop containers (data kept) |
 | `make clean` | stop and delete the local data volume |
 
@@ -189,3 +195,4 @@ uv run pre-commit run --all-files     # check the whole repo by hand
 
 * GCP setup from scratch, the VM, MS2 evidence: [docs/SETUP.md](docs/SETUP.md)
 * Frontend only: [frontend/README.md](frontend/README.md)
+* Data and model lineage: [docs/data-versioning.md](docs/data-versioning.md)

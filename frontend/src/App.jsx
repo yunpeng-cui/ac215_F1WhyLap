@@ -13,11 +13,11 @@ const AppCtx = createContext(null)
 export const useApp = () => useContext(AppCtx)
 
 const NAV = [
-  { to: '/', label: 'Home', end: true },
-  { to: '/pre-race', label: 'Pre-Race' },
-  { to: '/replay', label: 'Race Replay' },
-  { to: '/agent', label: 'Race Agent' },
-  { to: '/settings', label: 'Settings' },
+  { to: '/', label: 'Home', icon: '⌂', end: true },
+  { to: '/pre-race', label: 'Pre-Race', icon: '◉' },
+  { to: '/replay', label: 'Race Replay', icon: '↻' },
+  { to: '/agent', label: 'Race Agent', icon: '✦' },
+  { to: '/settings', label: 'Settings', icon: '⚙' },
 ]
 
 export default function App() {
@@ -29,10 +29,10 @@ export default function App() {
   const [driverId, setDriverId] = useState('')
   const [lap, setLap] = useState(0)
   const [playbackSpeed, setPlaybackSpeed] = useState(() => Number(localStorage.getItem('whylap-playback-speed')) || 1)
-  const [showModelNotes, setShowModelNotes] = useState(() => localStorage.getItem('whylap-model-notes') !== 'false')
+  const [navExpanded, setNavExpanded] = useState(() => localStorage.getItem('whylap-nav-expanded') !== 'false')
 
   useEffect(() => { localStorage.setItem('whylap-playback-speed', String(playbackSpeed)) }, [playbackSpeed])
-  useEffect(() => { localStorage.setItem('whylap-model-notes', String(showModelNotes)) }, [showModelNotes])
+  useEffect(() => { localStorage.setItem('whylap-nav-expanded', String(navExpanded)) }, [navExpanded])
 
   useEffect(() => {
     const controller = new AbortController()
@@ -56,32 +56,27 @@ export default function App() {
   const ctx = {
     races, race, raceId, changeRace, preRaceModelId, setPreRaceModelId, inRaceModelId,
     driverId, setDriverId, lap, setLap, catalogError,
-    playbackSpeed, setPlaybackSpeed, showModelNotes, setShowModelNotes,
+    playbackSpeed, setPlaybackSpeed,
   }
 
   return (
     <AppCtx.Provider value={ctx}>
       <div className="source-banner">Historical analysis · exported model artifacts · no live session connected</div>
-      <header className="topbar">
+      <header className={`topbar ${navExpanded ? '' : 'nav-collapsed'}`}>
         <div className="brand">
           <span className="logo">F1</span>
           <div><div className="brand-name">WhyLap</div><div className="brand-sub">Every prediction has a point in time.</div></div>
         </div>
         <nav className="nav" aria-label="Primary navigation">
           {NAV.map((item) => (
-            <NavLink key={item.to} to={item.to} end={item.end} className={({ isActive }) => (isActive ? 'active' : '')}>
-              {item.label}
+            <NavLink key={item.to} to={item.to} end={item.end} title={item.label} aria-label={item.label} className={({ isActive }) => (isActive ? 'active' : '')}>
+              <span className="nav-icon" aria-hidden="true">{item.icon}</span><span className="nav-label">{item.label}</span>
             </NavLink>
           ))}
         </nav>
-        <select value={raceId} onChange={(event) => changeRace(event.target.value)} aria-label="Select historical race" disabled={!races.length}>
-          {!races.length && <option>Loading race catalog…</option>}
-          {races.map((item) => (
-            <option key={item.raceId} value={item.raceId}>
-              {item.season} R{item.round} · {item.name}
-            </option>
-          ))}
-        </select>
+        <button className="nav-toggle" type="button" onClick={() => setNavExpanded((value) => !value)} aria-expanded={navExpanded} aria-label={navExpanded ? 'Collapse navigation' : 'Expand navigation'}>
+          {navExpanded ? 'Collapse' : 'Expand'}
+        </button>
       </header>
       <main className="main">
         {catalogError && <div className="notice error"><b>API unavailable.</b> {catalogError} Start the read-only API and retry.</div>}

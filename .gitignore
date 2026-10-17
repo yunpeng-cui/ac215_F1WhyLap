@@ -224,6 +224,13 @@ logs/
 .DS_Store
 
 # Local model exports and accidental Windows npm-cache path
-data/artifacts/inrace-logreg-v0.2/predictions.parquet
 data/artifacts/**/model.joblib
 frontend/%USERPROFILE%/
+%USERPROFILE%/
+
+# Local tooling caches (DVC metadata is tracked separately)
+.uv-cache*/
+.uv-tools*/
+.uv-bin*/
+.uv-python/
+.tmp/

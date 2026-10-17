@@ -2,17 +2,17 @@ substitutions:
   _REGION: us-east1
   _AR_REPOSITORY: whylap
   _SERVICE: whylap-demo
-  _REPLAY_URI: gs://ac215-f1whylap-data/models/inrace-logreg-v0.2/predictions.parquet
 
 steps:
-  - id: install-replay-artifact
-    name: gcr.io/google.com/cloudsdktool/cloud-sdk:slim
-    entrypoint: bash
+  - id: restore-versioned-artifacts
+    name: ghcr.io/astral-sh/uv:python3.12-bookworm-slim
+    entrypoint: sh
     args:
       - -ceu
       - |
-        mkdir -p data/artifacts/inrace-logreg-v0.2
-        gcloud storage cp "${_REPLAY_URI}" data/artifacts/inrace-logreg-v0.2/predictions.parquet
+        uvx --from dvc-gs dvc pull \
+          data/artifacts/prerace-v02/features_and_predictions.parquet.dvc \
+          data/artifacts/inrace-logreg-v0.2/predictions.parquet.dvc
 
   - id: test-api
     name: ghcr.io/astral-sh/uv:python3.12-bookworm-slim
