@@ -4,7 +4,7 @@ import { UPCOMING_RACES } from '../data/upcoming.js'
 const FEATURES = [
   { number: '01', icon: '◉', to: '/pre-race', title: 'Pre-Race', text: 'Forecast before lights out.', action: 'Explore' },
   { number: '02', icon: '↻', to: '/replay', title: 'Race Replay', text: 'Follow probability changes lap by lap.', action: 'Replay' },
-  { number: '03', icon: '✦', to: '/agent', title: 'Race Agent', text: 'Ask questions with race context.', action: 'Preview', badge: 'Preview' },
+  { number: '03', icon: '✦', to: '/agent', title: 'Race Agent', text: 'Ask questions with race context.', action: 'Ask' },
   { number: '04', icon: '⚙', to: '/settings', title: 'Settings', text: 'Set your model and playback defaults.', action: 'Configure' },
 ]
 

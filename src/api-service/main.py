@@ -16,9 +16,11 @@ from pathlib import Path
 from typing import Literal
 
 import pandas as pd
+from agent import AgentNotConfigured, AgentUpstreamError, RaceAgent
 from fastapi import FastAPI, HTTPException, Query, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, Response
+from pydantic import BaseModel, Field
 
 MODULE_PATH = Path(__file__).resolve()
 # In local development this file lives under src/api-service. The production
@@ -95,7 +97,7 @@ app.add_middleware(
     CORSMiddleware,
     allow_origins=["http://localhost:5173", "http://127.0.0.1:5173", "http://localhost:8080"],
     allow_credentials=False,
-    allow_methods=["GET"],
+    allow_methods=["GET", "POST"],
     allow_headers=["*"],
 )
 
@@ -440,6 +442,58 @@ def evaluation(task: Literal["preRace", "inRace"], model_id: str, split: str = "
             "Chronological race split: 124 training races and 46 held-out test races. No validation split was exported."
         ),
     }
+
+
+class AgentContext(BaseModel):
+    raceId: str | None = Field(default=None, max_length=16)
+    raceName: str | None = Field(default=None, max_length=80)
+    lap: int | None = Field(default=None, ge=0, le=200)
+    driverId: str | None = Field(default=None, max_length=64)
+    preRaceModelId: str | None = Field(default=None, max_length=32)
+
+
+class AgentTurn(BaseModel):
+    role: Literal["user", "assistant"]
+    content: str = Field(max_length=6000)
+
+
+class AgentQuery(BaseModel):
+    question: str = Field(min_length=1, max_length=1000)
+    context: AgentContext | None = None
+    history: list[AgentTurn] = Field(default_factory=list, max_length=12)
+
+
+race_agent = RaceAgent(
+    {
+        "races": races,
+        "prerace": prerace,
+        "results": results,
+        "laps": laps,
+        "lap_snapshot": lap_snapshot,
+        "driver_probabilities": driver_probabilities,
+        "evaluation": evaluation,
+    }
+)
+
+
+@app.get("/api/agent/status")
+def agent_status():
+    return race_agent.status()
+
+
+@app.post("/api/agent/query")
+def agent_query(query: AgentQuery):
+    """Gateway to the Race Agent: answers with the tools it called, so the UI can show the working flow."""
+    try:
+        return race_agent.answer(
+            query.question.strip(),
+            context=query.context.model_dump(exclude_none=True) if query.context else None,
+            history=[turn.model_dump() for turn in query.history],
+        )
+    except AgentNotConfigured as exc:
+        raise HTTPException(503, "The Race Agent is not configured on this server (missing DEEPSEEK_API_KEY).") from exc
+    except AgentUpstreamError as exc:
+        raise HTTPException(502, f"The language model service failed: {exc}") from exc
 
 
 @app.get("/{frontend_path:path}", include_in_schema=False)

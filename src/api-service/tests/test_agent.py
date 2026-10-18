@@ -1,0 +1,148 @@
+"""Race Agent gateway tests. DeepSeek is replaced by a scripted fake, so no network or API key is used."""
+
+import json
+
+import agent
+import main
+import pytest
+from fastapi.testclient import TestClient
+
+client = TestClient(main.app)
+
+
+def tool_call(name, args, call_id="call_1"):
+    return {"id": call_id, "type": "function", "function": {"name": name, "arguments": json.dumps(args)}}
+
+
+def reply(content=None, calls=None):
+    message = {"role": "assistant", "content": content}
+    if calls:
+        message["tool_calls"] = calls
+    return {"choices": [{"message": message}], "usage": {"prompt_tokens": 10, "completion_tokens": 5}}
+
+
+class ScriptedLLM:
+    """Returns the scripted replies in order and records what the agent sent."""
+
+    def __init__(self, *replies):
+        self.replies, self.requests = list(replies), []
+
+    def __call__(self, messages, tools, api_key):
+        self.requests.append({"messages": [dict(m) for m in messages], "tools": tools, "api_key": api_key})
+        return self.replies.pop(0)
+
+
+@pytest.fixture
+def fake_llm(monkeypatch):
+    monkeypatch.setenv("DEEPSEEK_API_KEY", "test-key")
+    monkeypatch.delenv("WHYLAP_DEMO_PASSWORD", raising=False)
+    monkeypatch.delenv("WHYLAP_DEMO_PASSWORD_SHA256", raising=False)
+    monkeypatch.setattr(main.race_agent, "limiter", agent.RateLimiter(1000))
+
+    def install(*replies):
+        llm = ScriptedLLM(*replies)
+        monkeypatch.setattr(main.race_agent, "chat", llm)
+        return llm
+
+    return install
+
+
+def test_status_reports_configuration(monkeypatch):
+    monkeypatch.delenv("DEEPSEEK_API_KEY", raising=False)
+    body = client.get("/api/agent/status").json()
+    assert body["configured"] is False
+    assert "get_lap_snapshot" in body["tools"]
+    monkeypatch.setenv("DEEPSEEK_API_KEY", "x")
+    assert client.get("/api/agent/status").json()["configured"] is True
+
+
+def test_missing_key_is_a_clear_503(monkeypatch):
+    monkeypatch.delenv("DEEPSEEK_API_KEY", raising=False)
+    response = client.post("/api/agent/query", json={"question": "Who led?"})
+    assert response.status_code == 503
+    assert "DEEPSEEK_API_KEY" in response.json()["detail"]
+
+
+def test_question_is_validated():
+    assert client.post("/api/agent/query", json={"question": ""}).status_code == 422
+    assert client.post("/api/agent/query", json={"question": "x" * 1001}).status_code == 422
+
+
+def test_tool_call_uses_real_endpoint_and_records_flow(fake_llm):
+    llm = fake_llm(
+        reply(calls=[tool_call("get_lap_snapshot", {"race_id": "2025_24", "lap": 29})]),
+        reply("PIA leads at lap 29."),
+    )
+    response = client.post(
+        "/api/agent/query",
+        json={"question": "Who leads?", "context": {"raceId": "2025_24", "lap": 29, "driverId": "piastri"}},
+    )
+    assert response.status_code == 200
+    body = response.json()
+    assert body["answer"] == "PIA leads at lap 29."
+    assert [step["kind"] for step in body["steps"]] == ["context", "llm", "tool", "llm", "answer"]
+    tool_step = body["steps"][2]
+    assert tool_step["status"] == "ok"
+    assert tool_step["endpoint"] == "GET /api/races/2025_24/laps/29"
+    assert tool_step["summary"].endswith("drivers")
+    assert body["usage"] == {"prompt_tokens": 20, "completion_tokens": 10}
+
+    # the app context reaches the model, and the tool result is what the replay endpoint returns
+    system = llm.requests[0]["messages"][0]["content"]
+    assert "race 2025_24" in system and "replay lap 29" in system
+    tool_message = llm.requests[1]["messages"][-1]
+    assert tool_message["role"] == "tool" and tool_message["tool_call_id"] == "call_1"
+    snapshot = json.loads(tool_message["content"])
+    assert snapshot["lap"] == 29 and snapshot["drivers"][0]["position"] == 1
+    # replay snapshots never carry outcomes, so the agent cannot leak them through this tool
+    assert not {"won", "podium", "FinishPosition", "finishPosition"} & set(snapshot["drivers"][0])
+
+
+def test_tool_errors_are_returned_to_the_model(fake_llm):
+    llm = fake_llm(
+        reply(calls=[tool_call("get_lap_snapshot", {"race_id": "1999_01", "lap": 3})]),
+        reply("That race is not available."),
+    )
+    body = client.post("/api/agent/query", json={"question": "Race 1999?"}).json()
+    assert body["steps"][2]["status"] == "error"
+    assert "not found" in json.loads(llm.requests[1]["messages"][-1]["content"])["error"]
+
+
+def test_project_docs_tool_answers_engineering_questions(fake_llm):
+    llm = fake_llm(reply(calls=[tool_call("get_project_docs", {"section": "inrace-model"})]), reply("Logistic."))
+    body = client.post("/api/agent/query", json={"question": "How was the in-race model trained?"}).json()
+    assert body["steps"][2]["endpoint"] == "agent_knowledge.md#inrace-model"
+    assert "logistic regression" in llm.requests[1]["messages"][-1]["content"]
+
+
+def test_unknown_tool_and_bad_arguments_do_not_crash(fake_llm):
+    fake_llm(
+        reply(calls=[tool_call("drop_tables", {}), tool_call("get_lap_snapshot", {"lap": 2}, "call_2")]),
+        reply("Sorry."),
+    )
+    body = client.post("/api/agent/query", json={"question": "?"}).json()
+    assert [s["status"] for s in body["steps"] if s["kind"] == "tool"] == ["error", "error"]
+
+
+def test_last_round_is_forced_to_answer(fake_llm):
+    loop = [reply(calls=[tool_call("list_races", {"season": 2025})]) for _ in range(agent.MAX_TOOL_ROUNDS - 1)]
+    llm = fake_llm(*loop, reply("Here is what I found."))
+    body = client.post("/api/agent/query", json={"question": "Loop"}).json()
+    assert body["answer"] == "Here is what I found."
+    assert llm.requests[-1]["tools"] is None
+
+
+def test_upstream_failure_is_502(fake_llm, monkeypatch):
+    def broken(messages, tools, api_key):
+        raise agent.AgentUpstreamError("DeepSeek returned 500")
+
+    monkeypatch.setattr(main.race_agent, "chat", broken)
+    response = client.post("/api/agent/query", json={"question": "Who won?"})
+    assert response.status_code == 502
+
+
+def test_every_knowledge_section_is_reachable():
+    sections = agent.knowledge_sections()
+    assert {"overview", "inrace-model", "prerace-model", "data", "deployment"} <= set(sections)
+    enum = main.race_agent.tools["get_project_docs"].parameters["properties"]["section"]["enum"]
+    assert enum == list(sections)

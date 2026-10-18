@@ -8,13 +8,18 @@ export class ApiError extends Error {
   }
 }
 
-async function request(path, { signal } = {}) {
-  const response = await fetch(`${BASE_URL}${path}`, { signal, headers: { Accept: 'application/json' } })
+async function request(path, { signal, method = 'GET', body } = {}) {
+  const headers = { Accept: 'application/json' }
+  if (body !== undefined) headers['Content-Type'] = 'application/json'
+  const response = await fetch(`${BASE_URL}${path}`, {
+    signal, method, headers, body: body === undefined ? undefined : JSON.stringify(body),
+  })
   if (!response.ok) {
     let message = `Request failed (${response.status})`
     try {
       const body = await response.json()
-      message = body.detail || message
+      // FastAPI validation errors are a list of {msg}; other errors are a string
+      message = Array.isArray(body.detail) ? body.detail.map((item) => item.msg).join('; ') : body.detail || message
     } catch {
       // Preserve the HTTP fallback when the server did not return JSON.
     }
@@ -41,6 +46,8 @@ export const api = {
         `?through_lap=${throughLap}&model_id=${encodeURIComponent(modelId)}`,
       options,
     ),
+  agentStatus: (options) => request('/agent/status', options),
+  agentQuery: (payload, options) => request('/agent/query', { ...options, method: 'POST', body: payload }),
   evaluation: (task, modelId, split = 'test', options) =>
     request(
       `/evaluation?task=${encodeURIComponent(task)}&model_id=${encodeURIComponent(modelId)}&split=${encodeURIComponent(split)}`,

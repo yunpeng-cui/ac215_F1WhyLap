@@ -21,6 +21,16 @@ The React app consumes only the read-only HTTP API. It never imports Parquet, mo
 | GET /api/races/{raceId}/laps/{lap} | One allowlisted timing/probability snapshot | No target or final-result fields |
 | GET /api/races/{raceId}/drivers/{driverId}/probs?through_lap=N | One driver's revealed probability history | through_lap is required; rows are <= N |
 | GET /api/evaluation?... | Aggregate exported metrics | No race outcomes enter replay state |
+| GET /api/agent/status | Whether the Race Agent is configured, its model and tool names | No predictions |
+| POST /api/agent/query | Race Agent answer plus the steps it took | Tools call the endpoints above; replay tools keep their allowlists |
+
+## Race Agent
+
+Request: `{question, context?: {raceId, raceName, lap, driverId, preRaceModelId}, history?: [{role, content}]}` (question up to 1000 characters, up to 12 history turns).
+
+Response: `{answer, steps, model, usage, durationMs}`. Each step has `kind` (context, llm, tool, answer), `title` and `summary`; tool steps add `endpoint`, `args`, `status`, `durationMs` and a truncated `preview` of the data returned. The frontend shows these as the working flow.
+
+The agent (DeepSeek, OpenAI-compatible tool calling) can only call the read-only endpoints in the table above plus `src/api-service/agent_knowledge.md` for engineering questions. `get_race_results` is the only tool that reveals outcomes, and the agent is told not to use it during a replay unless the user asks. Errors: 503 when `DEEPSEEK_API_KEY` is not set, 502 when DeepSeek fails, 429 above 20 questions per minute.
 
 ## Pre-race driver DTO
 
