@@ -69,6 +69,20 @@ The deploy step intentionally does not replace the service's authentication envi
 
 The regional trigger `whylap-main-deploy` is connected through the GitHub App. It watches `yunpeng-cui/ac215_F1WhyLap`, matches `^main$`, and uses `cloudbuild.yaml`. The selected service account is `whylap-pipeline@ac215-f1whylap.iam.gserviceaccount.com`; it needs permission to read the replay object from GCS, push to the `whylap` Artifact Registry repository, and deploy the existing Cloud Run service.
 
+## Race Agent API key
+
+The Race Agent needs `DEEPSEEK_API_KEY` at runtime. Without it the app still works and the Agent page says it is not configured. Store the key in Secret Manager and attach it to the service once; later deployments from `cloudbuild.yaml` keep it, like the password hash.
+
+```bash
+printf '%s' "$DEEPSEEK_API_KEY" | gcloud secrets create deepseek-api-key --data-file=-
+gcloud secrets add-iam-policy-binding deepseek-api-key \
+  --member="serviceAccount:$(gcloud run services describe whylap-demo --region us-east1 --format='value(spec.template.spec.serviceAccountName)')" \
+  --role=roles/secretmanager.secretAccessor
+gcloud run services update whylap-demo --region us-east1 --update-secrets=DEEPSEEK_API_KEY=deepseek-api-key:latest
+```
+
+If the service runs as the default compute service account, the `describe` command prints nothing; use `PROJECT_NUMBER-compute@developer.gserviceaccount.com` as the member. Locally, put `DEEPSEEK_API_KEY=...` in `.env` for Docker Compose (never committed), or export it in the shell before `uv run uvicorn main:app`. `DEEPSEEK_MODEL` (default `deepseek-flash`) selects the model.
+
 ## Manual update fallback
 
 If the trigger is unavailable, commit and merge the next version, pull it locally, install the replay artifact, and rerun the build and `gcloud run deploy` commands. The public URL stays the same. Do not upload frontend source code to GCS; GCS remains for versioned data/model artifacts.
