@@ -53,7 +53,7 @@ steps:
       - --memory=1Gi
       - --concurrency=20
       - --min-instances=0
-      - --max-instances=1
+      - --max-instances=3
       - --quiet
 
 options:
