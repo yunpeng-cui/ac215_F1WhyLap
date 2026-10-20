@@ -71,7 +71,7 @@ The regional trigger `whylap-main-deploy` is connected through the GitHub App. I
 
 ## Race Agent API key
 
-The Race Agent needs `DEEPSEEK_API_KEY` at runtime. Without it the app still works and the Agent page says it is not configured. Store the key in Secret Manager and attach it to the service once; later deployments from `cloudbuild.yaml` keep it, like the password hash.
+The Race Agent needs `DEEPSEEK_API_KEY` at runtime. Without it the app still works and the Agent page says it is not configured. The demo currently sets it as a plain Cloud Run environment variable on `whylap-demo` (`gcloud run services update whylap-demo --region us-east1 --update-env-vars DEEPSEEK_API_KEY=...`); later deployments from `cloudbuild.yaml` keep it, like the password hash. Secret Manager is the stricter option and needs a project Owner to grant access:
 
 ```bash
 printf '%s' "$DEEPSEEK_API_KEY" | gcloud secrets create deepseek-api-key --data-file=-
@@ -82,6 +82,21 @@ gcloud run services update whylap-demo --region us-east1 --update-secrets=DEEPSE
 ```
 
 If the service runs as the default compute service account, the `describe` command prints nothing; use `PROJECT_NUMBER-compute@developer.gserviceaccount.com` as the member. Locally, put `DEEPSEEK_API_KEY=...` in `.env` for Docker Compose (never committed), or export it in the shell before `uv run uvicorn main:app`. `DEEPSEEK_MODEL` (default `deepseek-flash`) selects the model.
+
+## Race Agent logs
+
+Every agent question writes one JSON line to stdout (`agent.py`, `log_question`): outcome (`ok`, `error`, `not_configured`, `rate_limited`), duration, race/lap context, each tool call with its endpoint, status and time, token usage, and the first 300 characters of the question and the answer. The API key and the full tool data are never logged. `message` holds a one-line summary such as `[agent] ok 2266ms 1 tool(s) 5027 tok 2025_24 lap 12 | Q: ...`.
+
+- Local `uv run uvicorn ...`: the lines appear in that terminal.
+- Docker Compose: `docker compose logs -f api | grep '\[agent\]'`.
+- Cloud Run: Console → Cloud Run → `whylap-demo` → Logs, filter `jsonPayload.event="agent_query"`; or from a shell:
+
+```bash
+gcloud logging read 'resource.labels.service_name="whylap-demo" AND jsonPayload.event="agent_query"' \
+  --project ac215-f1whylap --limit 20 --format='value(timestamp, jsonPayload.message)'
+```
+
+Questions typed into the demo are therefore stored in the project's Cloud Logging (default retention 30 days). Set `WHYLAP_AGENT_LOG=0` to turn this off.
 
 ## Manual update fallback
 
