@@ -1,0 +1,29 @@
+[
+  {
+    "Season":2021,
+    "Round":22,
+    "DriverNumber":"9",
+    "DriverId":"mazepin",
+    "Driver":"MAZ",
+    "Status":"Illness",
+    "ExclusionReason":"Missing finish or starting grid; no target imputation"
+  },
+  {
+    "Season":2022,
+    "Round":2,
+    "DriverNumber":"47",
+    "DriverId":"mick_schumacher",
+    "Driver":"MSC",
+    "Status":"Withdrew",
+    "ExclusionReason":"Missing finish or starting grid; no target imputation"
+  },
+  {
+    "Season":2023,
+    "Round":15,
+    "DriverNumber":"18",
+    "DriverId":"stroll",
+    "Driver":"STR",
+    "Status":"Withdrew",
+    "ExclusionReason":"Missing finish or starting grid; no target imputation"
+  }
+]
