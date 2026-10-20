@@ -8,8 +8,10 @@ the HTTP API (so the agent gets exactly what the app shows), and every step is r
 from __future__ import annotations
 
 import json
+import logging
 import os
 import re
+import sys
 import threading
 import time
 from collections import deque
@@ -31,6 +33,16 @@ REQUEST_TIMEOUT_S = 45
 RATE_LIMIT_PER_MINUTE = 20  # per container; the demo runs a single Cloud Run instance
 KNOWLEDGE_PATH = Path(__file__).with_name("agent_knowledge.md")
 INRACE_MODEL_ID = "inrace-logreg-v0.2"
+AGENT_LOG = os.getenv("WHYLAP_AGENT_LOG", "1") != "0"  # one JSON line per question on stdout
+LOG_TEXT_CHARS = 300  # question/answer excerpt kept in the log
+
+log = logging.getLogger("whylap.agent")
+if not log.handlers:  # uvicorn only configures its own loggers
+    _handler = logging.StreamHandler(sys.stdout)
+    _handler.setFormatter(logging.Formatter("%(message)s"))
+    log.addHandler(_handler)
+    log.setLevel(logging.INFO)
+    log.propagate = False
 
 SYSTEM_PROMPT = """You are the WhyLap Race Agent, an assistant inside an F1 prediction app.
 You answer two kinds of questions:
@@ -241,6 +253,49 @@ def _summary(name: str, result: Any) -> str:
     return "done"
 
 
+def _clip(text: str, limit: int = LOG_TEXT_CHARS) -> str:
+    text = " ".join(str(text).split())
+    return text if len(text) <= limit else text[: limit - 1] + "…"
+
+
+def log_question(
+    question: str,
+    context: dict | None,
+    outcome: str,
+    started: float,
+    result: dict | None = None,
+    error: str | None = None,
+) -> None:
+    """Write one structured line per question. Cloud Logging parses it; `message` is the readable summary."""
+    if not AGENT_LOG:
+        return
+    steps = (result or {}).get("steps", [])
+    tools = [{"tool": s["tool"], "endpoint": s["endpoint"], "status": s["status"], "ms": s["durationMs"]}
+             for s in steps if s["kind"] == "tool"]  # fmt: skip
+    usage = (result or {}).get("usage", {})
+    tokens = sum(usage.values())
+    ms = round((time.perf_counter() - started) * 1000)
+    where = " ".join(p for p in [(context or {}).get("raceId"),
+                                 f"lap {context['lap']}" if (context or {}).get("lap") else None] if p)  # fmt: skip
+    summary = f"[agent] {outcome} {ms}ms {len(tools)} tool(s) {tokens} tok" + (f" {where}" if where else "")
+    record = {
+        "severity": "INFO" if outcome == "ok" else "WARNING",
+        "message": f"{summary} | Q: {_clip(question, 120)}" + (f" | {error}" if error else ""),
+        "event": "agent_query",
+        "outcome": outcome,
+        "model": DEEPSEEK_MODEL,
+        "durationMs": ms,
+        "question": _clip(question),
+        "context": context or {},
+        "rounds": sum(1 for s in steps if s["kind"] == "llm"),
+        "tools": tools,
+        "usage": usage,
+        "answer": _clip(result["answer"]) if result else None,
+        "error": error,
+    }
+    log.info(json.dumps(record, ensure_ascii=False, default=str))
+
+
 def context_note(context: dict | None) -> str:
     if not context:
         return "The user has no race selected."
@@ -285,6 +340,22 @@ class RaceAgent:
             return args, {"error": f"bad arguments: {exc}"}, False
 
     def answer(self, question: str, context: dict | None = None, history: list[dict] | None = None) -> dict:
+        started = time.perf_counter()
+        try:
+            result = self._answer(question, context, history)
+        except AgentNotConfigured as exc:
+            log_question(question, context, "not_configured", started, error=str(exc))
+            raise
+        except HTTPException as exc:
+            log_question(question, context, "rate_limited", started, error=str(exc.detail))
+            raise
+        except Exception as exc:  # AgentUpstreamError and anything unexpected
+            log_question(question, context, "error", started, error=f"{type(exc).__name__}: {exc}")
+            raise
+        log_question(question, context, "ok", started, result=result)
+        return result
+
+    def _answer(self, question: str, context: dict | None, history: list[dict] | None) -> dict:
         key = self.api_key()
         if not key:
             raise AgentNotConfigured("DEEPSEEK_API_KEY is not set")

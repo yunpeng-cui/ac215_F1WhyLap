@@ -146,3 +146,42 @@ def test_every_knowledge_section_is_reachable():
     assert {"overview", "inrace-model", "prerace-model", "data", "deployment"} <= set(sections)
     enum = main.race_agent.tools["get_project_docs"].parameters["properties"]["section"]["enum"]
     assert enum == list(sections)
+
+
+@pytest.fixture
+def agent_log(monkeypatch):
+    records = []
+    monkeypatch.setattr(agent.log, "info", lambda line: records.append(json.loads(line)))
+    return records
+
+
+def test_each_question_writes_one_log_line(fake_llm, agent_log, monkeypatch):
+    fake_llm(reply(calls=[tool_call("get_lap_snapshot", {"race_id": "2025_24", "lap": 29})]), reply("PIA leads."))
+    client.post("/api/agent/query", json={"question": "Who leads?", "context": {"raceId": "2025_24", "lap": 29}})
+    [record] = agent_log
+    assert record["outcome"] == "ok" and record["question"] == "Who leads?"
+    assert record["tools"] == [{"tool": "get_lap_snapshot", "endpoint": "GET /api/races/2025_24/laps/29",
+                                "status": "ok", "ms": record["tools"][0]["ms"]}]  # fmt: skip
+    assert record["rounds"] == 2 and record["usage"] == {"prompt_tokens": 20, "completion_tokens": 10}
+    assert "2025_24 lap 29" in record["message"] and record["answer"] == "PIA leads."
+    assert "test-key" not in json.dumps(record)
+
+    monkeypatch.delenv("DEEPSEEK_API_KEY")
+    client.post("/api/agent/query", json={"question": "Again?"})
+    assert agent_log[-1]["outcome"] == "not_configured" and agent_log[-1]["severity"] == "WARNING"
+
+
+def test_failures_are_logged(fake_llm, agent_log, monkeypatch):
+    def broken(messages, tools, api_key):
+        raise agent.AgentUpstreamError("DeepSeek returned 500")
+
+    monkeypatch.setattr(main.race_agent, "chat", broken)
+    client.post("/api/agent/query", json={"question": "Who won?"})
+    assert agent_log[-1]["outcome"] == "error" and "DeepSeek returned 500" in agent_log[-1]["error"]
+
+
+def test_logging_can_be_turned_off(fake_llm, agent_log, monkeypatch):
+    monkeypatch.setattr(agent, "AGENT_LOG", False)
+    fake_llm(reply("Hi."))
+    client.post("/api/agent/query", json={"question": "Hi"})
+    assert agent_log == []
