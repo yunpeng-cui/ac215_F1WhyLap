@@ -1,0 +1,92 @@
+{
+  "status": "passed",
+  "input_files": {
+    "inrace.parquet": {
+      "path": "inrace.parquet",
+      "size_bytes": 6819063,
+      "sha256": "42c36c9940deae9f59574894ea8fda79d51c7c9bf2ad443956172e9f4f749729"
+    },
+    "_meta_inrace.json": {
+      "path": "_meta_inrace.json",
+      "size_bytes": 928,
+      "sha256": "c8595974ad91be2922fa6f809388f02b49dc3f7111fc5a25877ff13df2102174"
+    },
+    "race_quality.parquet": {
+      "path": "race_quality.parquet",
+      "size_bytes": 19277,
+      "sha256": "c916826b846ff49d0136eb6ef124d3bf2ff19bae872dd34f64fd359378bdfc85"
+    }
+  },
+  "metadata_version": "v0.2",
+  "rows": 187139,
+  "retained_races": 170,
+  "lap_snapshots": 10255,
+  "features": [
+    "Position",
+    "GapToLeader",
+    "GapToAhead",
+    "GapToBehind",
+    "PaceRel3",
+    "Compound",
+    "TyreLife",
+    "Stops",
+    "OwesStop",
+    "PitThisLap",
+    "OutLap",
+    "LapsRemaining",
+    "RaceProgress",
+    "is_sc",
+    "is_vsc",
+    "is_red",
+    "is_yellow",
+    "TrackTemp",
+    "Rainfall",
+    "GridPosition",
+    "PitLaneStart",
+    "QualiGapPct",
+    "TeamForm3"
+  ],
+  "categorical_features": [
+    "Compound"
+  ],
+  "labels": [
+    "won",
+    "podium"
+  ],
+  "label_value_counts": {
+    "won": {
+      "0": 176885,
+      "1": 10254
+    },
+    "podium": {
+      "0": 156379,
+      "1": 30760
+    }
+  },
+  "unique_race_driver_lap_keys": true,
+  "split_counts": {
+    "train": {
+      "rows": 136033,
+      "races": 124
+    },
+    "test": {
+      "rows": 51106,
+      "races": 46
+    }
+  },
+  "race_quality_records": 172,
+  "excluded_races": [
+    {
+      "Season": 2021,
+      "Round": 12,
+      "reason": "only 3 of 39 laps run"
+    },
+    {
+      "Season": 2025,
+      "Round": 6,
+      "reason": "35% of lap rows have no tyre data"
+    }
+  ],
+  "excluded_races_absent_from_training_input": true,
+  "validated_utc": "2026-10-20T06:02:41.115474+00:00"
+}

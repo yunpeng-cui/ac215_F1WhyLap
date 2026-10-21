@@ -1,0 +1,20 @@
+Checkpoint F comparison — 20261020T040920Z
+Generated UTC: 2026-10-20T15:47:39.961800+00:00
+Starting commit: bcc11c7f09881b6da695efd2b059d746e005388e
+Current HEAD: bcc11c7f09881b6da695efd2b059d746e005388e
+
+PRERACE: PASS
+  rows run/reference: 3435/3435; keys compared: 3435; races run/reference: 172/172
+  structural: PASS; columns missing/extra: 0/0; keys missing/extra: 0/0; missing-pattern differences: 0
+  Original: structural=PASS, numerical=PASS, rows/keys=3435/3435, max_abs=8.881784197001252e-15, max_rel=9.244722137162633e-14, prediction_values_outside_tol=0, metric_values_outside_tol=0
+  Expanded: structural=PASS, numerical=PASS, rows/keys=3435/3435, max_abs=1.0082934487343209e-11, max_rel=1.5273253130072626e-10, prediction_values_outside_tol=0, metric_values_outside_tol=0
+  Parquet byte-identical: False; runtime comparison: equal
+
+INRACE: PASS
+  rows run/reference: 187139/187139; keys compared: 187139; races run/reference: 170/170
+  structural: PASS; columns missing/extra: 0/0; keys missing/extra: 0/0; missing-pattern differences: 0
+  Win: structural=PASS, numerical=PASS, rows/keys=187139/187139, max_abs=4.0081505336964085e-09, max_rel=4.201037539678838e-08, prediction_values_outside_tol=0, metric_values_outside_tol=0
+  Podium: structural=PASS, numerical=PASS, rows/keys=187139/187139, max_abs=9.66735580476552e-11, max_rel=1.419182073955353e-09, prediction_values_outside_tol=0, metric_values_outside_tol=0
+  Parquet byte-identical: False; runtime comparison: not_comparable_reference_runtime_unrecorded
+
+OVERALL: PASS

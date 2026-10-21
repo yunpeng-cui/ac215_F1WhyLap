@@ -1,0 +1,11 @@
+Package preflight passed: {"dvc_python": "/usr/local/python/3.14.2/bin/python3.14", "gcs_packages": "gcsfs=2026.10.0 google-cloud-storage=3.17.0 google-auth=2.61.0", "numpy": "2.5.3", "pandas": "2.3.3", "pyarrow": "26.0.0", "validation_python": "3.14.2"}
+Traceback (most recent call last):
+  File "/workspaces/ac215_F1WhyLap/reproduction/validate_training_data.py", line 938, in <module>
+    raise SystemExit(main())
+                     ~~~~^^
+  File "/workspaces/ac215_F1WhyLap/reproduction/validate_training_data.py", line 923, in main
+    return worker_main(args.input_dir, args.provenance)
+TypeError: worker_main() missing 1 required positional argument: 'source_provenance_path'
+Frozen GCS retrieval did not complete successfully (worker exit 1); provenance is preserved at /workspaces/ac215_F1WhyLap/docs/evidence/reproduction-20261020T040920Z/attempt-03/input-provenance.json.
+
+checkpoint_B_attempt_03_exit_code=1

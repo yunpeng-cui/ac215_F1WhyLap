@@ -33,7 +33,7 @@ cd frontend
 npm run dev
 ```
 
-Open http://127.0.0.1:5173. See [the MS2 demo guide](docs/ms2-demo.md) and [frontend data contract](docs/frontend-data-contract.md).
+Open http://127.0.0.1:5173. See [the MS2 demo guide](docs/ms2-demo.md), [frontend data contract](docs/frontend-data-contract.md), and [MS2 evidence index](#ms2-evidence-index).
 
 Replay is backed by 187,139 exported driver-lap predictions across 170 historical races. No mock probabilities are substituted.
 
@@ -190,6 +190,57 @@ uv run pre-commit run --all-files     # check the whole repo by hand
 ## Never commit
 
 `.env`, `secrets/`, `.venv/`, `logs/`. They are in `.gitignore`; still check `git status` before `git add`.
+
+## MS2 evidence index
+
+This index links evidence in place; execution directories, filenames, logs, reports, datasets, models, caches, and generated outputs remain at their existing paths. Wrappers are optional execution/logging conveniences, not requirements for proof: input identities, commands, outputs, validation/comparison results, and process/container exit statuses establish the recorded results.
+
+Screenshots are pending upload. When supplied, place them under the corresponding group without moving or changing the raw evidence:
+
+```text
+docs/evidence/screenshots/
+├── 01-original-A-F/
+├── 02-BDF-prime/
+└── 03-DVC-to-API/
+```
+
+### 1. Original reproduction — A–F
+
+**Execution `20261020T040920Z`; branch `MS2`.** The successful run validates both original training inputs, builds and reuses stage images, trains the pre-race and in-race models, then compares both model stages against their preserved references. Checkpoint E's in-race workflow was not changed by the later pre-race DVC migration.
+
+Execution index: [original A–F README](docs/evidence/reproduction-20261020T040920Z/README.md). The successful B evidence is attempt 5; D trains Original and Expanded pre-race models from the original cleaned input; F compares both pre-race and in-race outputs.
+
+| Check | Successful record(s) | Demonstrates |
+|---|---|---|
+| A — baseline | [baseline](docs/evidence/reproduction-20261020T040920Z/baseline.txt); [additional checkpoint-A capture](docs/evidence/checkpoint-A-20261020T045134Z.txt) | Environment, branch, and starting revision recorded. No separate exit record. Screenshot: pending upload. |
+| B — original inputs | [attempt-05 log](docs/evidence/reproduction-20261020T040920Z/attempt-05/checkpoint-B-attempt-05-20261020T064009Z.txt); [provenance](docs/evidence/reproduction-20261020T040920Z/attempt-05/input-provenance.json); [pre-race validation](docs/evidence/reproduction-20261020T040920Z/attempt-05/pre-race-validation.json); [in-race validation](docs/evidence/reproduction-20261020T040920Z/attempt-05/in-race-validation.json); [split membership](docs/evidence/reproduction-20261020T040920Z/attempt-05/split-membership.json); [missing values](docs/evidence/reproduction-20261020T040920Z/attempt-05/missing-values.json) | Both original pre-race and in-race inputs validated; validator exit `0` is recorded in the log. No separate `.exit` file. Screenshot: pending upload. |
+| C — images | [pre-race build log](docs/evidence/reproduction-20261020T040920Z/checkpoint-C/checkpoint-C-prerace-build-20261020T144035Z.txt); [in-race build log](docs/evidence/reproduction-20261020T040920Z/checkpoint-C/checkpoint-C-inrace-build-20261020T144308Z.txt) | Both image builds recorded exit `0`; no separate `.exit` files. Existing images were reused for subsequent execution. Screenshot: pending upload. |
+| D — original pre-race training | [training log](docs/evidence/reproduction-20261020T040920Z/checkpoint-D/checkpoint-D-prerace-20261020T151551Z.txt); [exit record](docs/evidence/reproduction-20261020T040920Z/checkpoint-D/checkpoint-D-prerace-20261020T151551Z.exit) | Pre-race models trained from the original cleaned input; trainer, wrapper, and container exits `0`. Screenshot: pending upload. |
+| E — in-race training | [training log](docs/evidence/reproduction-20261020T040920Z/checkpoint-E/checkpoint-E-inrace-20261020T152601Z.txt); [exit record](docs/evidence/reproduction-20261020T040920Z/checkpoint-E/checkpoint-E-inrace-20261020T152601Z.exit) | In-race models trained and race counts verified; Docker, verification, wrapper, and container exits `0`. Screenshot: pending upload. |
+| F — original comparison | [successful comparison log](docs/evidence/reproduction-20261020T040920Z/checkpoint-F/checkpoint-F-comparison-20261020T154726Z.txt); [JSON report](docs/evidence/reproduction-20261020T040920Z/checkpoint-F/checkpoint-F-comparison-20261020T154726Z.json); [summary](docs/evidence/reproduction-20261020T040920Z/checkpoint-F/checkpoint-F-comparison-20261020T154726Z-summary.txt) | Pre-race Original/Expanded and in-race Win/Podium comparisons all `PASS`; comparison, wrapper, and tee exits `0` are in the log. No separate `.exit` file. Screenshot: pending upload. |
+
+### 2. Pre-race DVC migration redos — B′ → D′ → F′
+
+**Primary migrated-input evidence: successful execution `20261020T204008Z`, branch `MS2`.** The previously built pre-race image was reused; no new C build was needed and the E in-race workflow was unaffected. B′ restores and validates the cleaned pre-race training input through DVC, D′ trains from that exact restored input, and F′ compares only those pre-race results. The earlier execution `20261020T202038Z` is retained in its [execution README](docs/evidence/reproduction-20261020T202038Z/README.md); its B′ DVC pull succeeded but validation did not run and the wrapper exited `1`, so it is not a successful redo.
+
+Execution index: [successful B′/D′/F′ README](docs/evidence/reproduction-20261020T204008Z/README.md).
+
+| Check | Successful record(s) | Demonstrates |
+|---|---|---|
+| B′ — DVC restore and validation | [restore log](docs/evidence/reproduction-20261020T204008Z/checkpoint-B-prime/B-prime-dvc-restore.txt); [exit record](docs/evidence/reproduction-20261020T204008Z/checkpoint-B-prime/B-prime-dvc-restore.exit); [validation report](docs/evidence/reproduction-20261020T204008Z/checkpoint-B-prime/B-prime-validation.json); [environment snapshot](docs/evidence/reproduction-20261020T204008Z/checkpoint-B-prime/code-environment-snapshot.json) | DVC-restored input identity and validation passed; DVC, validation, and wrapper exits `0`. Screenshot: pending upload. |
+| D′ — training from restored input | [successful attempt log](docs/evidence/reproduction-20261020T204008Z/checkpoint-D-prime/attempt-20261020T205640Z-20531/D-prime-prerace-20261020T205640Z-20531.txt); [exit record](docs/evidence/reproduction-20261020T204008Z/checkpoint-D-prime/attempt-20261020T205640Z-20531/D-prime-prerace-20261020T205640Z-20531.exit); [generated metrics](data/reproduction-runs/20261020T204008Z/checkpoint-D-prime/attempt-20261020T205640Z-20531/prerace-output/metrics.json) | Original and Expanded models trained from the B′ restored path; output validation, training, wrapper, and container exits `0`. Screenshot: pending upload. |
+| F′ — pre-race-only comparison | [comparison log](docs/evidence/reproduction-20261020T204008Z/checkpoint-F-prime/attempt-20261020T210615Z-25154/F-prime-prerace-20261020T210615Z-25154.txt); [exit record](docs/evidence/reproduction-20261020T204008Z/checkpoint-F-prime/attempt-20261020T210615Z-25154/F-prime-prerace-20261020T210615Z-25154.exit); [JSON report](docs/evidence/reproduction-20261020T204008Z/checkpoint-F-prime/attempt-20261020T210615Z-25154/F-prime-prerace-20261020T210615Z-25154.json); [summary](docs/evidence/reproduction-20261020T204008Z/checkpoint-F-prime/attempt-20261020T210615Z-25154/F-prime-prerace-20261020T210615Z-25154-summary.txt) | Pre-race-only comparison passed for both models; comparison, wrapper, and tee exits `0`. Screenshot: pending upload. |
+
+### 3. DVC → API verification
+
+This group distinguishes serving prediction artifacts from the training inputs above, and DVC restoration from direct GCS listings. Existing DVC pointer files identify the serving prediction artifacts: [pre-race pointer](data/artifacts/prerace-v02/features_and_predictions.parquet.dvc) and [in-race pointer](data/artifacts/inrace-logreg-v0.2/predictions.parquet.dvc). The available [bucket listing](docs/evidence/bucket_listing.txt) is a direct listing of GCS paths, not a DVC restoration log or proof that the API loaded those artifacts.
+
+| Check | Available record(s) | Evidence status |
+|---|---|---|
+| Serving prediction artifact restoration | DVC pointers: [pre-race](data/artifacts/prerace-v02/features_and_predictions.parquet.dvc), [in-race](data/artifacts/inrace-logreg-v0.2/predictions.parquet.dvc) | No serving-artifact DVC restore command/log, exit record, or runtime load record is present in this checkout. Training-input restoration in B′ is a separate route and does not prove serving-artifact restoration. Screenshot: pending upload. |
+| Prediction endpoints | None found | No saved prediction endpoint response, request log, or exit record is present. Screenshot: pending upload. |
+| Evaluation endpoints | [pre-race evaluation response](docs/evidence/original-test-evaluation-20261020_001648.json); [in-race evaluation response](docs/evidence/inrace-test-evaluation-20261020_002004.json) | Saved localhost API response JSON exists. These responses are not frontend-rendering proof; no request command/log or runtime exit record accompanies them. Screenshot: pending upload. |
+| Runtime context | [direct GCS bucket listing](docs/evidence/bucket_listing.txt) | No API-serving runtime/branch context record is present. The October 19 API screenshots previously reviewed are external to this checkout and identify branch `main`; they are not MS2 evidence. Forwarded ports and API responses do not establish frontend rendering. Screenshot: pending upload. |
 
 ## More
 

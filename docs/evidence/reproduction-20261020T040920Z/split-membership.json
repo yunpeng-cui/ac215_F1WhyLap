@@ -1,0 +1,1426 @@
+{
+  "run_id": "20261020T040920Z",
+  "attempt": 2,
+  "branch": "MS2",
+  "commit": "bcc11c7f09881b6da695efd2b059d746e005388e",
+  "pre_race": {
+    "protocol": "Season <= 2022 train; 2023 validation; 2024-2025 test.",
+    "counts": {
+      "train": {
+        "rows": 2038,
+        "races": 102
+      },
+      "validation": {
+        "rows": 439,
+        "races": 22
+      },
+      "test": {
+        "rows": 958,
+        "races": 48
+      }
+    },
+    "race_membership": {
+      "train": [
+        {
+          "Season": 2018,
+          "Round": 1
+        },
+        {
+          "Season": 2018,
+          "Round": 2
+        },
+        {
+          "Season": 2018,
+          "Round": 3
+        },
+        {
+          "Season": 2018,
+          "Round": 4
+        },
+        {
+          "Season": 2018,
+          "Round": 5
+        },
+        {
+          "Season": 2018,
+          "Round": 6
+        },
+        {
+          "Season": 2018,
+          "Round": 7
+        },
+        {
+          "Season": 2018,
+          "Round": 8
+        },
+        {
+          "Season": 2018,
+          "Round": 9
+        },
+        {
+          "Season": 2018,
+          "Round": 10
+        },
+        {
+          "Season": 2018,
+          "Round": 11
+        },
+        {
+          "Season": 2018,
+          "Round": 12
+        },
+        {
+          "Season": 2018,
+          "Round": 13
+        },
+        {
+          "Season": 2018,
+          "Round": 15
+        },
+        {
+          "Season": 2018,
+          "Round": 16
+        },
+        {
+          "Season": 2018,
+          "Round": 17
+        },
+        {
+          "Season": 2018,
+          "Round": 18
+        },
+        {
+          "Season": 2018,
+          "Round": 19
+        },
+        {
+          "Season": 2018,
+          "Round": 20
+        },
+        {
+          "Season": 2018,
+          "Round": 21
+        },
+        {
+          "Season": 2019,
+          "Round": 1
+        },
+        {
+          "Season": 2019,
+          "Round": 2
+        },
+        {
+          "Season": 2019,
+          "Round": 3
+        },
+        {
+          "Season": 2019,
+          "Round": 4
+        },
+        {
+          "Season": 2019,
+          "Round": 5
+        },
+        {
+          "Season": 2019,
+          "Round": 6
+        },
+        {
+          "Season": 2019,
+          "Round": 7
+        },
+        {
+          "Season": 2019,
+          "Round": 8
+        },
+        {
+          "Season": 2019,
+          "Round": 9
+        },
+        {
+          "Season": 2019,
+          "Round": 10
+        },
+        {
+          "Season": 2019,
+          "Round": 11
+        },
+        {
+          "Season": 2019,
+          "Round": 12
+        },
+        {
+          "Season": 2019,
+          "Round": 13
+        },
+        {
+          "Season": 2019,
+          "Round": 14
+        },
+        {
+          "Season": 2019,
+          "Round": 15
+        },
+        {
+          "Season": 2019,
+          "Round": 16
+        },
+        {
+          "Season": 2019,
+          "Round": 17
+        },
+        {
+          "Season": 2019,
+          "Round": 18
+        },
+        {
+          "Season": 2019,
+          "Round": 19
+        },
+        {
+          "Season": 2019,
+          "Round": 20
+        },
+        {
+          "Season": 2019,
+          "Round": 21
+        },
+        {
+          "Season": 2020,
+          "Round": 1
+        },
+        {
+          "Season": 2020,
+          "Round": 2
+        },
+        {
+          "Season": 2020,
+          "Round": 3
+        },
+        {
+          "Season": 2020,
+          "Round": 4
+        },
+        {
+          "Season": 2020,
+          "Round": 5
+        },
+        {
+          "Season": 2020,
+          "Round": 6
+        },
+        {
+          "Season": 2020,
+          "Round": 7
+        },
+        {
+          "Season": 2020,
+          "Round": 8
+        },
+        {
+          "Season": 2020,
+          "Round": 9
+        },
+        {
+          "Season": 2020,
+          "Round": 10
+        },
+        {
+          "Season": 2020,
+          "Round": 11
+        },
+        {
+          "Season": 2020,
+          "Round": 12
+        },
+        {
+          "Season": 2020,
+          "Round": 13
+        },
+        {
+          "Season": 2020,
+          "Round": 14
+        },
+        {
+          "Season": 2020,
+          "Round": 15
+        },
+        {
+          "Season": 2020,
+          "Round": 16
+        },
+        {
+          "Season": 2020,
+          "Round": 17
+        },
+        {
+          "Season": 2021,
+          "Round": 1
+        },
+        {
+          "Season": 2021,
+          "Round": 2
+        },
+        {
+          "Season": 2021,
+          "Round": 3
+        },
+        {
+          "Season": 2021,
+          "Round": 4
+        },
+        {
+          "Season": 2021,
+          "Round": 5
+        },
+        {
+          "Season": 2021,
+          "Round": 6
+        },
+        {
+          "Season": 2021,
+          "Round": 7
+        },
+        {
+          "Season": 2021,
+          "Round": 8
+        },
+        {
+          "Season": 2021,
+          "Round": 9
+        },
+        {
+          "Season": 2021,
+          "Round": 10
+        },
+        {
+          "Season": 2021,
+          "Round": 11
+        },
+        {
+          "Season": 2021,
+          "Round": 12
+        },
+        {
+          "Season": 2021,
+          "Round": 13
+        },
+        {
+          "Season": 2021,
+          "Round": 14
+        },
+        {
+          "Season": 2021,
+          "Round": 15
+        },
+        {
+          "Season": 2021,
+          "Round": 16
+        },
+        {
+          "Season": 2021,
+          "Round": 17
+        },
+        {
+          "Season": 2021,
+          "Round": 18
+        },
+        {
+          "Season": 2021,
+          "Round": 19
+        },
+        {
+          "Season": 2021,
+          "Round": 20
+        },
+        {
+          "Season": 2021,
+          "Round": 21
+        },
+        {
+          "Season": 2021,
+          "Round": 22
+        },
+        {
+          "Season": 2022,
+          "Round": 1
+        },
+        {
+          "Season": 2022,
+          "Round": 2
+        },
+        {
+          "Season": 2022,
+          "Round": 3
+        },
+        {
+          "Season": 2022,
+          "Round": 4
+        },
+        {
+          "Season": 2022,
+          "Round": 5
+        },
+        {
+          "Season": 2022,
+          "Round": 6
+        },
+        {
+          "Season": 2022,
+          "Round": 7
+        },
+        {
+          "Season": 2022,
+          "Round": 8
+        },
+        {
+          "Season": 2022,
+          "Round": 9
+        },
+        {
+          "Season": 2022,
+          "Round": 10
+        },
+        {
+          "Season": 2022,
+          "Round": 11
+        },
+        {
+          "Season": 2022,
+          "Round": 12
+        },
+        {
+          "Season": 2022,
+          "Round": 13
+        },
+        {
+          "Season": 2022,
+          "Round": 14
+        },
+        {
+          "Season": 2022,
+          "Round": 15
+        },
+        {
+          "Season": 2022,
+          "Round": 16
+        },
+        {
+          "Season": 2022,
+          "Round": 17
+        },
+        {
+          "Season": 2022,
+          "Round": 18
+        },
+        {
+          "Season": 2022,
+          "Round": 19
+        },
+        {
+          "Season": 2022,
+          "Round": 20
+        },
+        {
+          "Season": 2022,
+          "Round": 21
+        },
+        {
+          "Season": 2022,
+          "Round": 22
+        }
+      ],
+      "validation": [
+        {
+          "Season": 2023,
+          "Round": 1
+        },
+        {
+          "Season": 2023,
+          "Round": 2
+        },
+        {
+          "Season": 2023,
+          "Round": 3
+        },
+        {
+          "Season": 2023,
+          "Round": 4
+        },
+        {
+          "Season": 2023,
+          "Round": 5
+        },
+        {
+          "Season": 2023,
+          "Round": 6
+        },
+        {
+          "Season": 2023,
+          "Round": 7
+        },
+        {
+          "Season": 2023,
+          "Round": 8
+        },
+        {
+          "Season": 2023,
+          "Round": 9
+        },
+        {
+          "Season": 2023,
+          "Round": 10
+        },
+        {
+          "Season": 2023,
+          "Round": 11
+        },
+        {
+          "Season": 2023,
+          "Round": 12
+        },
+        {
+          "Season": 2023,
+          "Round": 13
+        },
+        {
+          "Season": 2023,
+          "Round": 14
+        },
+        {
+          "Season": 2023,
+          "Round": 15
+        },
+        {
+          "Season": 2023,
+          "Round": 16
+        },
+        {
+          "Season": 2023,
+          "Round": 17
+        },
+        {
+          "Season": 2023,
+          "Round": 18
+        },
+        {
+          "Season": 2023,
+          "Round": 19
+        },
+        {
+          "Season": 2023,
+          "Round": 20
+        },
+        {
+          "Season": 2023,
+          "Round": 21
+        },
+        {
+          "Season": 2023,
+          "Round": 22
+        }
+      ],
+      "test": [
+        {
+          "Season": 2024,
+          "Round": 1
+        },
+        {
+          "Season": 2024,
+          "Round": 2
+        },
+        {
+          "Season": 2024,
+          "Round": 3
+        },
+        {
+          "Season": 2024,
+          "Round": 4
+        },
+        {
+          "Season": 2024,
+          "Round": 5
+        },
+        {
+          "Season": 2024,
+          "Round": 6
+        },
+        {
+          "Season": 2024,
+          "Round": 7
+        },
+        {
+          "Season": 2024,
+          "Round": 8
+        },
+        {
+          "Season": 2024,
+          "Round": 9
+        },
+        {
+          "Season": 2024,
+          "Round": 10
+        },
+        {
+          "Season": 2024,
+          "Round": 11
+        },
+        {
+          "Season": 2024,
+          "Round": 12
+        },
+        {
+          "Season": 2024,
+          "Round": 13
+        },
+        {
+          "Season": 2024,
+          "Round": 14
+        },
+        {
+          "Season": 2024,
+          "Round": 15
+        },
+        {
+          "Season": 2024,
+          "Round": 16
+        },
+        {
+          "Season": 2024,
+          "Round": 17
+        },
+        {
+          "Season": 2024,
+          "Round": 18
+        },
+        {
+          "Season": 2024,
+          "Round": 19
+        },
+        {
+          "Season": 2024,
+          "Round": 20
+        },
+        {
+          "Season": 2024,
+          "Round": 21
+        },
+        {
+          "Season": 2024,
+          "Round": 22
+        },
+        {
+          "Season": 2024,
+          "Round": 23
+        },
+        {
+          "Season": 2024,
+          "Round": 24
+        },
+        {
+          "Season": 2025,
+          "Round": 1
+        },
+        {
+          "Season": 2025,
+          "Round": 2
+        },
+        {
+          "Season": 2025,
+          "Round": 3
+        },
+        {
+          "Season": 2025,
+          "Round": 4
+        },
+        {
+          "Season": 2025,
+          "Round": 5
+        },
+        {
+          "Season": 2025,
+          "Round": 6
+        },
+        {
+          "Season": 2025,
+          "Round": 7
+        },
+        {
+          "Season": 2025,
+          "Round": 8
+        },
+        {
+          "Season": 2025,
+          "Round": 9
+        },
+        {
+          "Season": 2025,
+          "Round": 10
+        },
+        {
+          "Season": 2025,
+          "Round": 11
+        },
+        {
+          "Season": 2025,
+          "Round": 12
+        },
+        {
+          "Season": 2025,
+          "Round": 13
+        },
+        {
+          "Season": 2025,
+          "Round": 14
+        },
+        {
+          "Season": 2025,
+          "Round": 15
+        },
+        {
+          "Season": 2025,
+          "Round": 16
+        },
+        {
+          "Season": 2025,
+          "Round": 17
+        },
+        {
+          "Season": 2025,
+          "Round": 18
+        },
+        {
+          "Season": 2025,
+          "Round": 19
+        },
+        {
+          "Season": 2025,
+          "Round": 20
+        },
+        {
+          "Season": 2025,
+          "Round": 21
+        },
+        {
+          "Season": 2025,
+          "Round": 22
+        },
+        {
+          "Season": 2025,
+          "Round": 23
+        },
+        {
+          "Season": 2025,
+          "Round": 24
+        }
+      ]
+    }
+  },
+  "in_race": {
+    "protocol": "TEST_RACES=46; last 46 unique Season/Round races chronologically are test.",
+    "counts": {
+      "train": {
+        "rows": 136033,
+        "races": 124
+      },
+      "test": {
+        "rows": 51106,
+        "races": 46
+      }
+    },
+    "race_membership": {
+      "train": [
+        {
+          "Season": 2018,
+          "Round": 1
+        },
+        {
+          "Season": 2018,
+          "Round": 2
+        },
+        {
+          "Season": 2018,
+          "Round": 3
+        },
+        {
+          "Season": 2018,
+          "Round": 4
+        },
+        {
+          "Season": 2018,
+          "Round": 5
+        },
+        {
+          "Season": 2018,
+          "Round": 6
+        },
+        {
+          "Season": 2018,
+          "Round": 7
+        },
+        {
+          "Season": 2018,
+          "Round": 8
+        },
+        {
+          "Season": 2018,
+          "Round": 9
+        },
+        {
+          "Season": 2018,
+          "Round": 10
+        },
+        {
+          "Season": 2018,
+          "Round": 11
+        },
+        {
+          "Season": 2018,
+          "Round": 12
+        },
+        {
+          "Season": 2018,
+          "Round": 13
+        },
+        {
+          "Season": 2018,
+          "Round": 15
+        },
+        {
+          "Season": 2018,
+          "Round": 16
+        },
+        {
+          "Season": 2018,
+          "Round": 17
+        },
+        {
+          "Season": 2018,
+          "Round": 18
+        },
+        {
+          "Season": 2018,
+          "Round": 19
+        },
+        {
+          "Season": 2018,
+          "Round": 20
+        },
+        {
+          "Season": 2018,
+          "Round": 21
+        },
+        {
+          "Season": 2019,
+          "Round": 1
+        },
+        {
+          "Season": 2019,
+          "Round": 2
+        },
+        {
+          "Season": 2019,
+          "Round": 3
+        },
+        {
+          "Season": 2019,
+          "Round": 4
+        },
+        {
+          "Season": 2019,
+          "Round": 5
+        },
+        {
+          "Season": 2019,
+          "Round": 6
+        },
+        {
+          "Season": 2019,
+          "Round": 7
+        },
+        {
+          "Season": 2019,
+          "Round": 8
+        },
+        {
+          "Season": 2019,
+          "Round": 9
+        },
+        {
+          "Season": 2019,
+          "Round": 10
+        },
+        {
+          "Season": 2019,
+          "Round": 11
+        },
+        {
+          "Season": 2019,
+          "Round": 12
+        },
+        {
+          "Season": 2019,
+          "Round": 13
+        },
+        {
+          "Season": 2019,
+          "Round": 14
+        },
+        {
+          "Season": 2019,
+          "Round": 15
+        },
+        {
+          "Season": 2019,
+          "Round": 16
+        },
+        {
+          "Season": 2019,
+          "Round": 17
+        },
+        {
+          "Season": 2019,
+          "Round": 18
+        },
+        {
+          "Season": 2019,
+          "Round": 19
+        },
+        {
+          "Season": 2019,
+          "Round": 20
+        },
+        {
+          "Season": 2019,
+          "Round": 21
+        },
+        {
+          "Season": 2020,
+          "Round": 1
+        },
+        {
+          "Season": 2020,
+          "Round": 2
+        },
+        {
+          "Season": 2020,
+          "Round": 3
+        },
+        {
+          "Season": 2020,
+          "Round": 4
+        },
+        {
+          "Season": 2020,
+          "Round": 5
+        },
+        {
+          "Season": 2020,
+          "Round": 6
+        },
+        {
+          "Season": 2020,
+          "Round": 7
+        },
+        {
+          "Season": 2020,
+          "Round": 8
+        },
+        {
+          "Season": 2020,
+          "Round": 9
+        },
+        {
+          "Season": 2020,
+          "Round": 10
+        },
+        {
+          "Season": 2020,
+          "Round": 11
+        },
+        {
+          "Season": 2020,
+          "Round": 12
+        },
+        {
+          "Season": 2020,
+          "Round": 13
+        },
+        {
+          "Season": 2020,
+          "Round": 14
+        },
+        {
+          "Season": 2020,
+          "Round": 15
+        },
+        {
+          "Season": 2020,
+          "Round": 16
+        },
+        {
+          "Season": 2020,
+          "Round": 17
+        },
+        {
+          "Season": 2021,
+          "Round": 1
+        },
+        {
+          "Season": 2021,
+          "Round": 2
+        },
+        {
+          "Season": 2021,
+          "Round": 3
+        },
+        {
+          "Season": 2021,
+          "Round": 4
+        },
+        {
+          "Season": 2021,
+          "Round": 5
+        },
+        {
+          "Season": 2021,
+          "Round": 6
+        },
+        {
+          "Season": 2021,
+          "Round": 7
+        },
+        {
+          "Season": 2021,
+          "Round": 8
+        },
+        {
+          "Season": 2021,
+          "Round": 9
+        },
+        {
+          "Season": 2021,
+          "Round": 10
+        },
+        {
+          "Season": 2021,
+          "Round": 11
+        },
+        {
+          "Season": 2021,
+          "Round": 13
+        },
+        {
+          "Season": 2021,
+          "Round": 14
+        },
+        {
+          "Season": 2021,
+          "Round": 15
+        },
+        {
+          "Season": 2021,
+          "Round": 16
+        },
+        {
+          "Season": 2021,
+          "Round": 17
+        },
+        {
+          "Season": 2021,
+          "Round": 18
+        },
+        {
+          "Season": 2021,
+          "Round": 19
+        },
+        {
+          "Season": 2021,
+          "Round": 20
+        },
+        {
+          "Season": 2021,
+          "Round": 21
+        },
+        {
+          "Season": 2021,
+          "Round": 22
+        },
+        {
+          "Season": 2022,
+          "Round": 1
+        },
+        {
+          "Season": 2022,
+          "Round": 2
+        },
+        {
+          "Season": 2022,
+          "Round": 3
+        },
+        {
+          "Season": 2022,
+          "Round": 4
+        },
+        {
+          "Season": 2022,
+          "Round": 5
+        },
+        {
+          "Season": 2022,
+          "Round": 6
+        },
+        {
+          "Season": 2022,
+          "Round": 7
+        },
+        {
+          "Season": 2022,
+          "Round": 8
+        },
+        {
+          "Season": 2022,
+          "Round": 9
+        },
+        {
+          "Season": 2022,
+          "Round": 10
+        },
+        {
+          "Season": 2022,
+          "Round": 11
+        },
+        {
+          "Season": 2022,
+          "Round": 12
+        },
+        {
+          "Season": 2022,
+          "Round": 13
+        },
+        {
+          "Season": 2022,
+          "Round": 14
+        },
+        {
+          "Season": 2022,
+          "Round": 15
+        },
+        {
+          "Season": 2022,
+          "Round": 16
+        },
+        {
+          "Season": 2022,
+          "Round": 17
+        },
+        {
+          "Season": 2022,
+          "Round": 18
+        },
+        {
+          "Season": 2022,
+          "Round": 19
+        },
+        {
+          "Season": 2022,
+          "Round": 20
+        },
+        {
+          "Season": 2022,
+          "Round": 21
+        },
+        {
+          "Season": 2022,
+          "Round": 22
+        },
+        {
+          "Season": 2023,
+          "Round": 1
+        },
+        {
+          "Season": 2023,
+          "Round": 2
+        },
+        {
+          "Season": 2023,
+          "Round": 3
+        },
+        {
+          "Season": 2023,
+          "Round": 4
+        },
+        {
+          "Season": 2023,
+          "Round": 5
+        },
+        {
+          "Season": 2023,
+          "Round": 6
+        },
+        {
+          "Season": 2023,
+          "Round": 7
+        },
+        {
+          "Season": 2023,
+          "Round": 8
+        },
+        {
+          "Season": 2023,
+          "Round": 9
+        },
+        {
+          "Season": 2023,
+          "Round": 10
+        },
+        {
+          "Season": 2023,
+          "Round": 11
+        },
+        {
+          "Season": 2023,
+          "Round": 12
+        },
+        {
+          "Season": 2023,
+          "Round": 13
+        },
+        {
+          "Season": 2023,
+          "Round": 14
+        },
+        {
+          "Season": 2023,
+          "Round": 15
+        },
+        {
+          "Season": 2023,
+          "Round": 16
+        },
+        {
+          "Season": 2023,
+          "Round": 17
+        },
+        {
+          "Season": 2023,
+          "Round": 18
+        },
+        {
+          "Season": 2023,
+          "Round": 19
+        },
+        {
+          "Season": 2023,
+          "Round": 20
+        },
+        {
+          "Season": 2023,
+          "Round": 21
+        },
+        {
+          "Season": 2023,
+          "Round": 22
+        },
+        {
+          "Season": 2024,
+          "Round": 1
+        }
+      ],
+      "test": [
+        {
+          "Season": 2024,
+          "Round": 2
+        },
+        {
+          "Season": 2024,
+          "Round": 3
+        },
+        {
+          "Season": 2024,
+          "Round": 4
+        },
+        {
+          "Season": 2024,
+          "Round": 5
+        },
+        {
+          "Season": 2024,
+          "Round": 6
+        },
+        {
+          "Season": 2024,
+          "Round": 7
+        },
+        {
+          "Season": 2024,
+          "Round": 8
+        },
+        {
+          "Season": 2024,
+          "Round": 9
+        },
+        {
+          "Season": 2024,
+          "Round": 10
+        },
+        {
+          "Season": 2024,
+          "Round": 11
+        },
+        {
+          "Season": 2024,
+          "Round": 12
+        },
+        {
+          "Season": 2024,
+          "Round": 13
+        },
+        {
+          "Season": 2024,
+          "Round": 14
+        },
+        {
+          "Season": 2024,
+          "Round": 15
+        },
+        {
+          "Season": 2024,
+          "Round": 16
+        },
+        {
+          "Season": 2024,
+          "Round": 17
+        },
+        {
+          "Season": 2024,
+          "Round": 18
+        },
+        {
+          "Season": 2024,
+          "Round": 19
+        },
+        {
+          "Season": 2024,
+          "Round": 20
+        },
+        {
+          "Season": 2024,
+          "Round": 21
+        },
+        {
+          "Season": 2024,
+          "Round": 22
+        },
+        {
+          "Season": 2024,
+          "Round": 23
+        },
+        {
+          "Season": 2024,
+          "Round": 24
+        },
+        {
+          "Season": 2025,
+          "Round": 1
+        },
+        {
+          "Season": 2025,
+          "Round": 2
+        },
+        {
+          "Season": 2025,
+          "Round": 3
+        },
+        {
+          "Season": 2025,
+          "Round": 4
+        },
+        {
+          "Season": 2025,
+          "Round": 5
+        },
+        {
+          "Season": 2025,
+          "Round": 7
+        },
+        {
+          "Season": 2025,
+          "Round": 8
+        },
+        {
+          "Season": 2025,
+          "Round": 9
+        },
+        {
+          "Season": 2025,
+          "Round": 10
+        },
+        {
+          "Season": 2025,
+          "Round": 11
+        },
+        {
+          "Season": 2025,
+          "Round": 12
+        },
+        {
+          "Season": 2025,
+          "Round": 13
+        },
+        {
+          "Season": 2025,
+          "Round": 14
+        },
+        {
+          "Season": 2025,
+          "Round": 15
+        },
+        {
+          "Season": 2025,
+          "Round": 16
+        },
+        {
+          "Season": 2025,
+          "Round": 17
+        },
+        {
+          "Season": 2025,
+          "Round": 18
+        },
+        {
+          "Season": 2025,
+          "Round": 19
+        },
+        {
+          "Season": 2025,
+          "Round": 20
+        },
+        {
+          "Season": 2025,
+          "Round": 21
+        },
+        {
+          "Season": 2025,
+          "Round": 22
+        },
+        {
+          "Season": 2025,
+          "Round": 23
+        },
+        {
+          "Season": 2025,
+          "Round": 24
+        }
+      ],
+      "first_test_race": {
+        "Season": 2024,
+        "Round": 2
+      },
+      "last_train_race": {
+        "Season": 2024,
+        "Round": 1
+      }
+    }
+  }
+}

@@ -1,0 +1,50 @@
+run_id=20261020T040920Z
+image_tag=whylap-repro-inrace:20261020T040920Z
+image_id=sha256:1e5c1d077decdbeaf3e0cd4aa4a8ddf97b19e72f200acd483b09183a74b55a8d
+input_directory=/workspaces/ac215_F1WhyLap/data/reproduction-runs/20261020T040920Z/attempt-05/inputs
+inrace_input_generation=1791843299594119
+inrace_input_sha256=42c36c9940deae9f59574894ea8fda79d51c7c9bf2ad443956172e9f4f749729
+metadata_input_generation=1791843299128707
+metadata_input_sha256=c8595974ad91be2922fa6f809388f02b49dc3f7111fc5a25877ff13df2102174
+DATA_ROOT=/data
+DATA_VERSION=v0.2
+TEST_RACES=46
+INRACE_MODEL_VERSION=inrace-logreg-reproduction-20261020T152601Z
+expected_training_races=124
+expected_test_races=46
+host_output_directory=/workspaces/ac215_F1WhyLap/data/reproduction-runs/20261020T040920Z/checkpoint-E/run-20261020T152601Z
+container_model_output=/data/models/inrace-logreg-reproduction-20261020T152601Z
+log_path=/workspaces/ac215_F1WhyLap/docs/evidence/reproduction-20261020T040920Z/checkpoint-E/checkpoint-E-inrace-20261020T152601Z.txt
+exit_status_path=/workspaces/ac215_F1WhyLap/docs/evidence/reproduction-20261020T040920Z/checkpoint-E/checkpoint-E-inrace-20261020T152601Z.exit
+container_name=whylap-repro-inrace-20261020T040920Z-20261020T152601Z
+training_command: docker run --name whylap-repro-inrace-20261020T040920Z-20261020T152601Z --mount type=bind\,src=/workspaces/ac215_F1WhyLap/data/reproduction-runs/20261020T040920Z/attempt-05/inputs\,dst=/data/processed/v0.2\,readonly --mount type=bind\,src=/workspaces/ac215_F1WhyLap/data/reproduction-runs/20261020T040920Z/checkpoint-E/run-20261020T152601Z\,dst=/data/models --env DATA_ROOT=/data --env DATA_VERSION=v0.2 --env TEST_RACES=46 --env INRACE_MODEL_VERSION=inrace-logreg-reproduction-20261020T152601Z --env PYTHONUNBUFFERED=1 --entrypoint /opt/venv/bin/python sha256:1e5c1d077decdbeaf3e0cd4aa4a8ddf97b19e72f200acd483b09183a74b55a8d -u /app/train_inrace.py
+training_started_utc=2026-10-20T15:26:01Z
+{
+  "rows": 51106,
+  "win_brier": {
+    "model": 0.022508639425158843,
+    "leader_baseline": 0.02586780417172152
+  },
+  "podium_brier": {
+    "model": 0.05073086831168699,
+    "top3_baseline": 0.06508042108558681
+  },
+  "winner_top_pick": {
+    "model": 0.7801009372746935,
+    "leader_baseline": 0.761715933669791
+  }
+}
+done: model saved to /data/models/inrace-logreg-reproduction-20261020T152601Z
+verified_train_races=124
+verified_test_races=46
+training_ended_utc=2026-10-20T15:26:12Z
+docker_run_exit_code=0
+race_count_verification_exit_code=0
+container_state=status=exited exit_code=0 image_id=sha256:1e5c1d077decdbeaf3e0cd4aa4a8ddf97b19e72f200acd483b09183a74b55a8d
+new_output_paths:
+/workspaces/ac215_F1WhyLap/data/reproduction-runs/20261020T040920Z/checkpoint-E/run-20261020T152601Z/inrace-logreg-reproduction-20261020T152601Z/metrics.json
+/workspaces/ac215_F1WhyLap/data/reproduction-runs/20261020T040920Z/checkpoint-E/run-20261020T152601Z/inrace-logreg-reproduction-20261020T152601Z/model.joblib
+/workspaces/ac215_F1WhyLap/data/reproduction-runs/20261020T040920Z/checkpoint-E/run-20261020T152601Z/inrace-logreg-reproduction-20261020T152601Z/predictions.parquet
+checkpoint_E_exit_code=0
+wrapper_exit_code=0
+log_tee_exit_code=0

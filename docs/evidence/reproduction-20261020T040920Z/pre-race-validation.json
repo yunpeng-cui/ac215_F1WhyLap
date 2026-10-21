@@ -1,0 +1,67 @@
+{
+  "status": "passed",
+  "path": "prerace-v02-With dashboard/prerace_v02_clean.parquet",
+  "size_bytes": 114541,
+  "sha256": "2790318d7a71482752bf50c56d3b9bd9b78c759b9dd6c673c4603ef9b0974bba",
+  "tracked_by_git": true,
+  "matches_HEAD_blob": true,
+  "head_blob": "f0a85a5a9020c3f2d1a03fd7abb7281dbfdadaed",
+  "source_commit": "01d8d8c4e412562ad46412e7465f3510d10cfc5e",
+  "rows": 3435,
+  "races": 172,
+  "unique_race_driver_keys": true,
+  "required_source_columns": [
+    "Season",
+    "Round",
+    "DriverId",
+    "TeamId",
+    "GridPosition",
+    "FinishPosition",
+    "QualiPosition",
+    "QualiGapPct",
+    "PitLaneStart",
+    "QualiPositionMissing",
+    "Q1Missing"
+  ],
+  "target": {
+    "column": "FinishPosition",
+    "non_null_finite_positive_integer": true,
+    "mapped_classes": {
+      "0": "winner",
+      "1": "other podium finisher",
+      "2": "outside podium"
+    },
+    "classes_by_split": {
+      "train": [
+        0,
+        1,
+        2
+      ],
+      "validation": [
+        0,
+        1,
+        2
+      ],
+      "test": [
+        0,
+        1,
+        2
+      ]
+    }
+  },
+  "split_counts": {
+    "train": {
+      "rows": 2038,
+      "races": 102
+    },
+    "validation": {
+      "rows": 439,
+      "races": 22
+    },
+    "test": {
+      "rows": 958,
+      "races": 48
+    }
+  },
+  "validated_utc": "2026-10-20T06:02:39.230582+00:00"
+}

@@ -1,0 +1,32 @@
+{
+  "branch": "MS2",
+  "captured_utc": "2026-10-20T20:42:45.893798+00:00",
+  "commit": "bcc11c7f09881b6da695efd2b059d746e005388e",
+  "dvc_remote_url": "gs://ac215-f1whylap-data/dvc",
+  "dvc_version": "3.67.1",
+  "git_status_sha256": "f18eb88126f0c32d51cfdc1f3a23a1579f22dd0a92b08d56d9fc152a51bdf7c9",
+  "note": "Untracked files are listed in git status and identified by source hashes where applicable.",
+  "prerace_image_id": "sha256:39dd8edc831879aaafc3f31f188f781a270b5cc6f6e7ef0c8889c37b6b7028c9",
+  "source_sha256": {
+    "data/training-inputs/prerace-v02/prerace_v02_clean.parquet.dvc": "5bb37b85117371df0501e13cbb45055c78e83d2b40c933ba20cbc9c21c701934",
+    "prerace-v02-With dashboard/train_models.py": "73f89faf605cf38118f842805fbd5872a9230842cbb560a7641b043ac71e76a0",
+    "reproduction/compare_results.py": "f369cde58e6d1ae7c02301258e3debf763a96e0941be092e75962bfaa142e5d9",
+    "reproduction/run-prerace-dvc-restore.sh": "94eb303b36aebc4f87075028a2f9ed824f6ed9dd68c56c6e5e4dcaac380bb072",
+    "reproduction/validate_prerace_dvc.py": "bfc88ec7301883310cc6738975d8d00e24f1ed527aa350d39b1aef3ad48f9739"
+  },
+  "tracked_diff": {
+    "bytes": 0,
+    "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+  },
+  "uncommitted_changes": [
+    "?? data/reproduction-runs/",
+    "?? data/training-inputs/",
+    "?? docs/evidence/checkpoint-A-20261020T045134Z.txt",
+    "?? docs/evidence/inrace-test-evaluation-20261020_002004.json",
+    "?? docs/evidence/original-test-evaluation-20261020_001648.json",
+    "?? docs/evidence/reproduction-20261020T040920Z/",
+    "?? docs/evidence/reproduction-20261020T202038Z/",
+    "?? docs/evidence/reproduction-20261020T204008Z/",
+    "?? reproduction/"
+  ]
+}

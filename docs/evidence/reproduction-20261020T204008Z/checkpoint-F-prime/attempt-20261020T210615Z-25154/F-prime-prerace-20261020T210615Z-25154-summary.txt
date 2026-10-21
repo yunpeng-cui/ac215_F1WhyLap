@@ -1,0 +1,15 @@
+F-prime pre-race comparison — execution 20261020T204008Z
+Generated UTC: 2026-10-20T21:06:16.604822+00:00
+D-prime attempt: attempt-20261020T205640Z-20531
+Run predictions: /workspaces/ac215_F1WhyLap/data/reproduction-runs/20261020T204008Z/checkpoint-D-prime/attempt-20261020T205640Z-20531/prerace-output/features_and_predictions.parquet
+Reference predictions: /workspaces/ac215_F1WhyLap/data/artifacts/prerace-v02/features_and_predictions.parquet
+
+Overall: PASS
+Structure: PASS; rows run/reference=3435/3435; races run/reference=172/172; keys compared=3435; missing/extra columns=0/0; missing/extra keys=0/0; missingness mismatches=0; split membership mismatches=0
+Original: structural=PASS, numerical=PASS, max_prediction_abs_diff=8.881784197001252e-15, max_prediction_rel_diff=9.244722137162633e-14, prediction_values_outside_tolerance=0, max_metric_abs_diff=1.3322676295501878e-15, metric_values_outside_tolerance=0, probability_bounds=PASS
+Expanded: structural=PASS, numerical=PASS, max_prediction_abs_diff=1.0082934487343209e-11, max_prediction_rel_diff=1.5273253130072626e-10, prediction_values_outside_tolerance=0, max_metric_abs_diff=2.0941026690479703e-12, metric_values_outside_tolerance=0, probability_bounds=PASS
+
+Tolerances: predictions rtol=1e-5 atol=1e-6; metrics rtol=0 atol=1e-6.
+Counts, identifiers, and split membership: exact.
+File hashes/byte identity are reported separately and are not a substitute for numerical equivalence.
+Detailed report: /workspaces/ac215_F1WhyLap/docs/evidence/reproduction-20261020T204008Z/checkpoint-F-prime/attempt-20261020T210615Z-25154/F-prime-prerace-20261020T210615Z-25154.json

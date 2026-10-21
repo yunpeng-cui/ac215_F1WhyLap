@@ -1,0 +1,70 @@
+run_id=20261020T040920Z
+captured_utc=2026-10-20T04:09:20Z
+branch=MS2
+commit=bcc11c7f09881b6da695efd2b059d746e005388e
+
+--- git status before creating run paths ---
+## MS2...origin/MS2
+?? docs/evidence/inrace-test-evaluation-20261020_002004.json
+?? docs/evidence/original-test-evaluation-20261020_001648.json
+!! .dvc/cache/files/md5/17/3e35803cc6676038650a7bf306a3de
+!! .dvc/cache/files/md5/a6/83a4a1adc9ce7291a608be5aefbaf6
+!! .dvc/tmp/btime
+!! .dvc/tmp/lock
+!! data/artifacts/inrace-logreg-v0.2/predictions.parquet
+!! data/artifacts/prerace-v02/features_and_predictions.parquet
+!! logs/default-bridge-tcp.txt
+!! logs/dns-default-bridge.txt
+!! logs/dns-direct-upstream.txt
+!! logs/dns-project-network.txt
+!! logs/firewall-legacy-20261020_000621.txt
+!! logs/firewall-rules-20261020_000527.txt
+!! logs/fresh-network-tcp.txt
+!! logs/network-comparison.json
+!! logs/project-network-tcp.txt
+!! logs/run_20261019_025831.log
+!! logs/run_20261019_203436.log
+!! logs/step1-collector-20261019_213143.txt
+
+--- worktree diff before run ---
+
+
+--- staged diff before run ---
+
+
+--- versions ---
+Python 3.14.2
+uv 0.13.1 (x86_64-unknown-linux-gnu)
+Docker version 29.8.0-1, build 88096ef00576baf72a9cb45caa45c0544c40e0a7
+Docker Compose version v5.5.1
+
+--- disk ---
+Filesystem      Size  Used Avail Use% Mounted on
+/dev/loop4       32G   18G   13G  58% /workspaces
+/dev/sda1        44G  3.3G   39G   8% /tmp
+overlay          32G   18G   13G  58% /
+
+--- existing containers ---
+da220753c55b 794bd6684050 ac215_f1whylap-frontend-1 Exited (255) 2 hours ago
+43cf9b6717a5 58a7d2ef821b ac215_f1whylap-api-1 Exited (255) 2 hours ago
+5e78b1f023a0 4746faabd711 ac215_f1whylap-trainer-1 Created
+85885275eb7a 8935f69368f0 ac215_f1whylap-processor-1 Created
+f2e38252e926 1cb6a9035731 ac215_f1whylap-collector-1 Exited (1) 7 hours ago
+
+--- existing images ---
+ac215_f1whylap-frontend:latest 46e00d0e0b06 74.1MB
+ac215_f1whylap-collector:latest c9c6e1d6de1f 1.01GB
+ac215_f1whylap-api:latest e1a74a888432 725MB
+ac215_f1whylap-trainer:latest 5893192ac495 911MB
+ac215_f1whylap-processor:latest a7db57d4d896 710MB
+
+--- source and reference hashes ---
+2790318d7a71482752bf50c56d3b9bd9b78c759b9dd6c673c4603ef9b0974bba  prerace-v02-With dashboard/prerace_v02_clean.parquet
+26b23ec497cce55a9a4aa8710b01ce9076a3e96b1f85c3313e0324455624fa6c  prerace-v02-With dashboard/features_and_predictions.parquet
+26b23ec497cce55a9a4aa8710b01ce9076a3e96b1f85c3313e0324455624fa6c  data/artifacts/prerace-v02/features_and_predictions.parquet
+673a14cddacfad2c081169b738d32a96a7219b59be5411cc760725bdd67a7c50  data/artifacts/inrace-logreg-v0.2/predictions.parquet
+c916826b846ff49d0136eb6ef124d3bf2ff19bae872dd34f64fd359378bdfc85  data/artifacts/inrace-logreg-v0.2/race_quality.parquet
+91c78ff69f7d4c811f7e97c9aaf28051a46bee9e68b8f774695c9a3430657367  data/artifacts/inrace-logreg-v0.2/metrics.json
+b3c3b0b9a2b974608ce289517015310d424e4e3b5191c52cf73ef51e50b5c8fc  src/model-trainer/train_inrace.py
+73f89faf605cf38118f842805fbd5872a9230842cbb560a7641b043ac71e76a0  prerace-v02-With dashboard/train_models.py
+0a344c0fefe3fcccb7e93c88130142b394486ea8358df6353b2643485197fbe5  prerace-v02-With dashboard/clean_prerace_v02.py

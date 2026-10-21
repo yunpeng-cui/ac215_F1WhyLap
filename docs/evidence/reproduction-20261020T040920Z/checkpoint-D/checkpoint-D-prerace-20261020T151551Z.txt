@@ -1,0 +1,108 @@
+run_id=20261020T040920Z
+image_tag=whylap-repro-prerace:20261020T040920Z
+image_id=sha256:39dd8edc831879aaafc3f31f188f781a270b5cc6f6e7ef0c8889c37b6b7028c9
+input_path=/workspaces/ac215_F1WhyLap/prerace-v02-With dashboard/prerace_v02_clean.parquet
+input_sha256=2790318d7a71482752bf50c56d3b9bd9b78c759b9dd6c673c4603ef9b0974bba
+output_directory=/workspaces/ac215_F1WhyLap/data/reproduction-runs/20261020T040920Z/checkpoint-D/prerace-output-20261020T151551Z
+log_path=/workspaces/ac215_F1WhyLap/docs/evidence/reproduction-20261020T040920Z/checkpoint-D/checkpoint-D-prerace-20261020T151551Z.txt
+exit_status_path=/workspaces/ac215_F1WhyLap/docs/evidence/reproduction-20261020T040920Z/checkpoint-D/checkpoint-D-prerace-20261020T151551Z.exit
+container_name=whylap-repro-prerace-20261020T040920Z-20261020T151551Z
+training_command: docker run --name whylap-repro-prerace-20261020T040920Z-20261020T151551Z --mount type=bind\,src=/workspaces/ac215_F1WhyLap/prerace-v02-With\ dashboard/prerace_v02_clean.parquet\,dst=/input/prerace_v02_clean.parquet\,readonly --mount type=bind\,src=/workspaces/ac215_F1WhyLap/data/reproduction-runs/20261020T040920Z/checkpoint-D/prerace-output-20261020T151551Z\,dst=/output --env PYTHONUNBUFFERED=1 --entrypoint /opt/venv/bin/python sha256:39dd8edc831879aaafc3f31f188f781a270b5cc6f6e7ef0c8889c37b6b7028c9 -u /app/train_models.py --input /input/prerace_v02_clean.parquet --out /output
+training_started_utc=2026-10-20T15:15:52Z
+/opt/venv/lib/python3.12/site-packages/sklearn/linear_model/_logistic.py:455: OptimizeWarning: Unknown solver options: iprint
+  opt_res = optimize.minimize(
+/opt/venv/lib/python3.12/site-packages/sklearn/linear_model/_logistic.py:455: OptimizeWarning: Unknown solver options: iprint
+  opt_res = optimize.minimize(
+{
+  "splits": {
+    "train": {
+      "rows": 2038,
+      "races": 102
+    },
+    "validation": {
+      "rows": 439,
+      "races": 22
+    },
+    "test": {
+      "rows": 958,
+      "races": 48
+    }
+  },
+  "test": {
+    "original": {
+      "rows": 958,
+      "races": 48,
+      "mae": 3.121185784967214,
+      "rmse": 4.02829530037163,
+      "r2": 0.5102063124115934,
+      "winner_pick_accuracy": 0.5833333333333334,
+      "podium_overlap": 0.7013888888888888,
+      "podium_exact": 0.2708333333333333,
+      "win_brier": 0.03211979260048793,
+      "podium_brier": 0.06368730349069826,
+      "win_auc": 0.9567193223443224,
+      "podium_auc": 0.9342751842751844
+    },
+    "expanded": {
+      "rows": 958,
+      "races": 48,
+      "mae": 3.147504440369067,
+      "rmse": 4.060246438677605,
+      "r2": 0.5024057278276137,
+      "winner_pick_accuracy": 0.5416666666666666,
+      "podium_overlap": 0.7152777777777777,
+      "podium_exact": 0.3125,
+      "win_brier": 0.03209670609083892,
+      "podium_brier": 0.07165030464437676,
+      "win_auc": 0.9544299450549449,
+      "podium_auc": 0.922783579033579
+    },
+    "grid": {
+      "rows": 958,
+      "races": 48,
+      "mae": 3.1189979123173277,
+      "rmse": 4.521117234029807,
+      "r2": 0.38303273555815154,
+      "winner_pick_accuracy": 0.5625,
+      "podium_overlap": 0.7083333333333334,
+      "podium_exact": 0.2708333333333333,
+      "win_brier": 0.04384133611691023,
+      "podium_brier": 0.08768267223382047,
+      "win_auc": 0.7697115384615385,
+      "podium_auc": 0.8283681408681409
+    },
+    "historical_grid": {
+      "rows": 958,
+      "races": 48,
+      "mae": 3.240515318470839,
+      "rmse": 4.126783049891966,
+      "r2": 0.48596361526788756,
+      "winner_pick_accuracy": 0.5625,
+      "podium_overlap": 0.7083333333333334,
+      "podium_exact": 0.2708333333333333,
+      "win_brier": 0.031528079752436974,
+      "podium_brier": 0.06413031225130271,
+      "win_auc": 0.9384615384615385,
+      "podium_auc": 0.925982800982801
+    }
+  },
+  "checks": {
+    "past_only_history": true,
+    "season_resets": true,
+    "unique_keys": true,
+    "probability_bounds_and_order": true,
+    "training_only_imputation": true
+  }
+}
+training_ended_utc=2026-10-20T15:16:08Z
+training_exit_code=0
+container_state=status=exited exit_code=0 image_id=sha256:39dd8edc831879aaafc3f31f188f781a270b5cc6f6e7ef0c8889c37b6b7028c9
+new_output_paths:
+/workspaces/ac215_F1WhyLap/data/reproduction-runs/20261020T040920Z/checkpoint-D/prerace-output-20261020T151551Z/dashboard-data.js
+/workspaces/ac215_F1WhyLap/data/reproduction-runs/20261020T040920Z/checkpoint-D/prerace-output-20261020T151551Z/features_and_predictions.csv
+/workspaces/ac215_F1WhyLap/data/reproduction-runs/20261020T040920Z/checkpoint-D/prerace-output-20261020T151551Z/features_and_predictions.parquet
+/workspaces/ac215_F1WhyLap/data/reproduction-runs/20261020T040920Z/checkpoint-D/prerace-output-20261020T151551Z/historical_grid_rates.csv
+/workspaces/ac215_F1WhyLap/data/reproduction-runs/20261020T040920Z/checkpoint-D/prerace-output-20261020T151551Z/metrics.json
+/workspaces/ac215_F1WhyLap/data/reproduction-runs/20261020T040920Z/checkpoint-D/prerace-output-20261020T151551Z/models.joblib
+wrapper_exit_code=0
+log_tee_exit_code=0

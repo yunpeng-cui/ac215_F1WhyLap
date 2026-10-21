@@ -1,0 +1,239 @@
+{
+  "request": "http://localhost:8000/api/evaluation?task=preRace&model_id=original&split=test",
+  "response": {
+    "task": "preRace",
+    "modelId": "original",
+    "modelVersion": "prerace-v0.2",
+    "split": "test",
+    "sampleUnit": "driver-race",
+    "counts": {
+      "rows": 958,
+      "races": 48
+    },
+    "metrics": {
+      "rows": 958,
+      "races": 48,
+      "mae": 3.121185784967213,
+      "rmse": 4.028295300371629,
+      "r2": 0.5102063124115934,
+      "winner_pick_accuracy": 0.5833333333333334,
+      "podium_overlap": 0.7013888888888888,
+      "podium_exact": 0.2708333333333333,
+      "win_brier": 0.03211979260048796,
+      "podium_brier": 0.06368730349069829,
+      "win_auc": 0.9567193223443224,
+      "podium_auc": 0.9342751842751844,
+      "calibration": {
+        "win": [
+          {
+            "bin": 0,
+            "count": 789,
+            "predicted": 0.008141917587930135,
+            "observed": 0.0025348542458808617
+          },
+          {
+            "bin": 1,
+            "count": 59,
+            "predicted": 0.1424552855193322,
+            "observed": 0.0847457627118644
+          },
+          {
+            "bin": 2,
+            "count": 49,
+            "predicted": 0.2529323021226295,
+            "observed": 0.2653061224489796
+          },
+          {
+            "bin": 3,
+            "count": 36,
+            "predicted": 0.34183094259255514,
+            "observed": 0.3888888888888889
+          },
+          {
+            "bin": 4,
+            "count": 25,
+            "predicted": 0.44518395230806385,
+            "observed": 0.56
+          }
+        ],
+        "podium": [
+          {
+            "bin": 0,
+            "count": 650,
+            "predicted": 0.015866846503166703,
+            "observed": 0.012307692307692308
+          },
+          {
+            "bin": 1,
+            "count": 64,
+            "predicted": 0.14372360841907775,
+            "observed": 0.109375
+          },
+          {
+            "bin": 2,
+            "count": 36,
+            "predicted": 0.24520356557709533,
+            "observed": 0.027777777777777776
+          },
+          {
+            "bin": 3,
+            "count": 46,
+            "predicted": 0.3505099100755955,
+            "observed": 0.41304347826086957
+          },
+          {
+            "bin": 4,
+            "count": 30,
+            "predicted": 0.4525549912606268,
+            "observed": 0.36666666666666664
+          },
+          {
+            "bin": 5,
+            "count": 30,
+            "predicted": 0.5441315674041911,
+            "observed": 0.6
+          },
+          {
+            "bin": 6,
+            "count": 39,
+            "predicted": 0.6535546179244578,
+            "observed": 0.7948717948717948
+          },
+          {
+            "bin": 7,
+            "count": 38,
+            "predicted": 0.7429841029724639,
+            "observed": 0.8157894736842105
+          },
+          {
+            "bin": 8,
+            "count": 25,
+            "predicted": 0.8347859567478096,
+            "observed": 0.72
+          }
+        ]
+      }
+    },
+    "baselines": {
+      "grid": {
+        "rows": 958,
+        "races": 48,
+        "mae": 3.1189979123173277,
+        "rmse": 4.521117234029807,
+        "r2": 0.38303273555815154,
+        "winner_pick_accuracy": 0.5625,
+        "podium_overlap": 0.7083333333333334,
+        "podium_exact": 0.2708333333333333,
+        "win_brier": 0.04384133611691023,
+        "podium_brier": 0.08768267223382047,
+        "win_auc": 0.7697115384615385,
+        "podium_auc": 0.8283681408681409,
+        "calibration": {
+          "win": [
+            {
+              "bin": 0,
+              "count": 910,
+              "predicted": 0.0,
+              "observed": 0.023076923076923078
+            },
+            {
+              "bin": 9,
+              "count": 48,
+              "predicted": 1.0,
+              "observed": 0.5625
+            }
+          ],
+          "podium": [
+            {
+              "bin": 0,
+              "count": 814,
+              "predicted": 0.0,
+              "observed": 0.051597051597051594
+            },
+            {
+              "bin": 9,
+              "count": 144,
+              "predicted": 1.0,
+              "observed": 0.7083333333333334
+            }
+          ]
+        }
+      },
+      "historicalGrid": {
+        "rows": 958,
+        "races": 48,
+        "mae": 3.240515318470839,
+        "rmse": 4.126783049891966,
+        "r2": 0.48596361526788756,
+        "winner_pick_accuracy": 0.5625,
+        "podium_overlap": 0.7083333333333334,
+        "podium_exact": 0.2708333333333333,
+        "win_brier": 0.031528079752436974,
+        "podium_brier": 0.06413031225130271,
+        "win_auc": 0.9384615384615385,
+        "podium_auc": 0.925982800982801,
+        "calibration": {
+          "win": [
+            {
+              "bin": 0,
+              "count": 814,
+              "predicted": 0.01818032681287137,
+              "observed": 0.006142506142506142
+            },
+            {
+              "bin": 1,
+              "count": 48,
+              "predicted": 0.125,
+              "observed": 0.10416666666666667
+            },
+            {
+              "bin": 2,
+              "count": 48,
+              "predicted": 0.25961538461538464,
+              "observed": 0.22916666666666666
+            },
+            {
+              "bin": 4,
+              "count": 48,
+              "predicted": 0.4807692307692308,
+              "observed": 0.5625
+            }
+          ],
+          "podium": [
+            {
+              "bin": 0,
+              "count": 670,
+              "predicted": 0.03020409176701967,
+              "observed": 0.014925373134328358
+            },
+            {
+              "bin": 1,
+              "count": 96,
+              "predicted": 0.15384615384615383,
+              "observed": 0.13541666666666666
+            },
+            {
+              "bin": 3,
+              "count": 48,
+              "predicted": 0.3269230769230769,
+              "observed": 0.3958333333333333
+            },
+            {
+              "bin": 6,
+              "count": 48,
+              "predicted": 0.6057692307692307,
+              "observed": 0.5416666666666666
+            },
+            {
+              "bin": 7,
+              "count": 96,
+              "predicted": 0.735576923076923,
+              "observed": 0.7916666666666666
+            }
+          ]
+        }
+      }
+    },
+    "protocol": "Fit only 2018\u20132022. Validate on 2023. Frozen estimators tested on 2024\u20132025. Histories update from earlier completed races and reset each season. No test-based model selection."
+  }
+}

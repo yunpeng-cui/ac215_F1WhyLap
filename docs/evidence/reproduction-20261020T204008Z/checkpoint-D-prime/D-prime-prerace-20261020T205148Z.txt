@@ -1,0 +1,28 @@
+execution_id=20261020T204008Z
+original_run_id=20261020T040920Z
+stage=D-prime
+branch=MS2
+commit=bcc11c7f09881b6da695efd2b059d746e005388e
+preparation_status_snapshot:
+## MS2...origin/MS2
+?? data/reproduction-runs/
+?? data/training-inputs/
+?? docs/evidence/checkpoint-A-20261020T045134Z.txt
+?? docs/evidence/inrace-test-evaluation-20261020_002004.json
+?? docs/evidence/original-test-evaluation-20261020_001648.json
+?? docs/evidence/reproduction-20261020T040920Z/
+?? docs/evidence/reproduction-20261020T202038Z/
+?? docs/evidence/reproduction-20261020T204008Z/
+?? reproduction/
+tracked_diff_sha256=e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855
+source_hashes:
+73f89faf605cf38118f842805fbd5872a9230842cbb560a7641b043ac71e76a0  /workspaces/ac215_F1WhyLap/prerace-v02-With dashboard/train_models.py
+47746c4caa90328c9d321ee4cc7689acdc8fa9b1ab408df284dc22a038bedd77  /workspaces/ac215_F1WhyLap/reproduction/run-prerace-dprime.sh
+bfc88ec7301883310cc6738975d8d00e24f1ed527aa350d39b1aef3ad48f9739  /workspaces/ac215_F1WhyLap/reproduction/validate_prerace_dvc.py
+f369cde58e6d1ae7c02301258e3debf763a96e0941be092e75962bfaa142e5d9  /workspaces/ac215_F1WhyLap/reproduction/compare_results.py
+B-prime_exit_record=/workspaces/ac215_F1WhyLap/docs/evidence/reproduction-20261020T204008Z/checkpoint-B-prime/B-prime-dvc-restore.exit
+B-prime_validation_report=/workspaces/ac215_F1WhyLap/docs/evidence/reproduction-20261020T204008Z/checkpoint-B-prime/B-prime-validation.json
+B-prime report, exit statuses, restored path, and split validation: PASSED
+Refusing to overwrite D-prime log, status, exit, or output path.
+wrapper_exit_code=1
+log_tee_exit_code=0

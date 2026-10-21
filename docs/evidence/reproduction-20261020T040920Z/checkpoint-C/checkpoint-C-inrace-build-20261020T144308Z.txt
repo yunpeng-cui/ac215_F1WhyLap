@@ -1,0 +1,99 @@
+#0 building with "default" instance using docker driver
+
+#1 [internal] load build definition from Dockerfile.inrace
+#1 transferring dockerfile: 541B done
+#1 DONE 0.0s
+
+#2 [auth] astral-sh/uv:pull token for ghcr.io
+#2 DONE 0.0s
+
+#3 [context locked] load .dockerignore
+#3 transferring locked: 2B done
+#3 DONE 0.0s
+
+#4 [context source] load .dockerignore
+#4 transferring source: 58B done
+#4 DONE 0.0s
+
+#5 [internal] load metadata for docker.io/library/python:3.12.0-slim-bookworm
+#5 DONE 0.1s
+
+#6 [internal] load metadata for ghcr.io/astral-sh/uv:0.13.1
+#6 DONE 0.3s
+
+#7 [internal] load .dockerignore
+#7 transferring context: 2B done
+#7 DONE 0.0s
+
+#8 [context source] load from client
+#8 transferring source: 5.71kB done
+#8 DONE 0.1s
+
+#9 FROM ghcr.io/astral-sh/uv:0.13.1@sha256:4a1f3666816dafadd20ceb71eac9a7d56d7ef30279f7d64048519ab901ada336
+#9 resolve ghcr.io/astral-sh/uv:0.13.1@sha256:4a1f3666816dafadd20ceb71eac9a7d56d7ef30279f7d64048519ab901ada336 0.1s done
+#9 DONE 0.1s
+
+#10 [stage-0 1/6] FROM docker.io/library/python:3.12.0-slim-bookworm@sha256:19a6235339a74eca01227b03629f63b6f5020abc21142436eced6ec3a9839a76
+#10 resolve docker.io/library/python:3.12.0-slim-bookworm@sha256:19a6235339a74eca01227b03629f63b6f5020abc21142436eced6ec3a9839a76 0.1s done
+#10 DONE 0.1s
+
+#11 [context locked] load from client
+#11 transferring locked: 22.87kB done
+#11 DONE 0.0s
+
+#12 [stage-0 2/6] COPY --from=ghcr.io/astral-sh/uv:0.13.1 /uv /uvx /bin/
+#12 CACHED
+
+#13 [stage-0 3/6] WORKDIR /app
+#13 CACHED
+
+#14 [stage-0 4/6] COPY --from=locked /pyproject.toml /uv.lock ./
+#14 DONE 0.0s
+
+#15 [stage-0 5/6] RUN uv sync --frozen --no-dev
+#15 0.671 Using CPython 3.12.0 interpreter at: /usr/local/bin/python3
+#15 0.671 Creating virtual environment at: /opt/venv
+#15 0.732 Downloading scikit-learn (8.7MiB)
+#15 0.755 Downloading scipy (33.7MiB)
+#15 0.755 Downloading pandas (10.3MiB)
+#15 0.755 Downloading pyarrow (51.4MiB)
+#15 0.755 Downloading numpy (15.9MiB)
+#15 1.927  Downloaded scikit-learn
+#15 2.233  Downloaded numpy
+#15 2.357  Downloaded pandas
+#15 2.741  Downloaded scipy
+#15 3.025  Downloaded pyarrow
+#15 3.026 Prepared 12 packages in 2.35s
+#15 14.30 Installed 12 packages in 11.27s
+#15 33.86 Bytecode compiled 3907 files in 19.55s
+#15 33.86  + cloudpickle==3.1.2
+#15 33.86  + fsspec==2026.9.0
+#15 33.86  + joblib==1.6.0
+#15 33.86  + narwhals==2.27.1
+#15 33.86  + numpy==2.5.3
+#15 33.86  + pandas==3.0.6
+#15 33.86  + pyarrow==26.0.0
+#15 33.86  + python-dateutil==2.9.0.post0
+#15 33.86  + scikit-learn==1.9.1
+#15 33.86  + scipy==1.18.1
+#15 33.86  + six==1.17.0
+#15 33.86  + threadpoolctl==3.7.0
+#15 DONE 35.6s
+
+#16 [stage-0 6/6] COPY --from=source /train_inrace.py ./train_inrace.py
+#16 DONE 0.3s
+
+#17 exporting to image
+#17 exporting layers
+#17 exporting layers 22.6s done
+#17 exporting manifest sha256:14d5b258e2f897756ac0e47d9d2844a8e823912933b33407e551f6d70d77deb1
+#17 exporting manifest sha256:14d5b258e2f897756ac0e47d9d2844a8e823912933b33407e551f6d70d77deb1 0.0s done
+#17 exporting config sha256:0f36b4aef5d22005d543747015d2e756c2711a324fb81e10ec2434ce9a65b5f1 0.0s done
+#17 exporting attestation manifest sha256:b1a1051850b8e88b19271584a8897c9fbc21ece56db0d5cfc5b098a0c79a6a7d 0.0s done
+#17 exporting manifest list sha256:1e5c1d077decdbeaf3e0cd4aa4a8ddf97b19e72f200acd483b09183a74b55a8d 0.0s done
+#17 naming to docker.io/library/whylap-repro-inrace:20261020T040920Z done
+#17 unpacking to docker.io/library/whylap-repro-inrace:20261020T040920Z
+#17 unpacking to docker.io/library/whylap-repro-inrace:20261020T040920Z 26.0s done
+#17 DONE 48.8s
+
+checkpoint_C_inrace_build_exit_code=0

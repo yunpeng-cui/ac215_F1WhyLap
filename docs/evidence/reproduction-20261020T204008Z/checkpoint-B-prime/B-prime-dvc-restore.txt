@@ -1,0 +1,64 @@
+execution_id=20261020T204008Z
+original_run_id=20261020T040920Z
+stage=B-prime
+branch=MS2
+commit=bcc11c7f09881b6da695efd2b059d746e005388e
+dvc_version=3.67.1
+isolated_workspace=/tmp/whylap-dvc-restore-20261020T204008Z
+isolated_cache=/tmp/whylap-dvc-restore-20261020T204008Z/.dvc/cache
+active_repository_dvc_config=read-only
+active_repository_remote_url=gs://ac215-f1whylap-data/dvc
+pointer_path=/workspaces/ac215_F1WhyLap/data/training-inputs/prerace-v02/prerace_v02_clean.parquet.dvc
+pointer_content_begin
+outs:
+- md5: 616f422b37f11ef7a538b9e02e979b60
+  size: 114541
+  hash: md5
+  path: prerace_v02_clean.parquet
+pointer_content_end
+pointer_sha256=5bb37b85117371df0501e13cbb45055c78e83d2b40c933ba20cbc9c21c701934
+restored_input_path=/tmp/whylap-dvc-restore-20261020T204008Z/data/training-inputs/prerace-v02/prerace_v02_clean.parquet
+preserved_for_D-prime=true
+D-prime_output_directory=/workspaces/ac215_F1WhyLap/data/reproduction-runs/20261020T204008Z/checkpoint-D-prime
+image_tag=whylap-repro-prerace:20261020T040920Z
+image_id=sha256:39dd8edc831879aaafc3f31f188f781a270b5cc6f6e7ef0c8889c37b6b7028c9
+Initialized DVC repository.
+
++---------------------------------------------------------------------+
+|                                                                     |
+|        DVC has enabled anonymous aggregate usage analytics.         |
+|     Read the analytics documentation (and how to opt-out) here:     |
+|             <https://dvc.org/doc/user-guide/analytics>              |
+|                                                                     |
++---------------------------------------------------------------------+
+
+What's next?
+------------
+- Check out the documentation: <https://dvc.org/doc>
+- Get help and share ideas: <https://dvc.org/chat>
+- Star us on GitHub: <https://github.com/treeverse/dvc>
+dvc_init_exit_code=0
+Setting 'gcs' as a default remote.
+isolated_remote_name=gcs
+isolated_remote_url=gs://ac215-f1whylap-data/dvc
+cache_file_count_before_pull=0
+dvc_pull_command: cd -- /tmp/whylap-dvc-restore-20261020T204008Z && /home/codespace/.python/current/bin/dvc pull --remote gcs data/training-inputs/prerace-v02/prerace_v02_clean.parquet.dvc
+/home/codespace/.local/lib/python3.14/site-packages/google/auth/_default.py:113: UserWarning: Your application has authenticated using end user credentials from Google Cloud SDK without a quota project. You might receive a "quota exceeded" or "API not enabled" error. See the following page for troubleshooting: https://cloud.google.com/docs/authentication/adc-troubleshooting/user-creds. 
+  warnings.warn(_CLOUD_SDK_CREDENTIALS_WARNING)
+A       data/training-inputs/prerace-v02/prerace_v02_clean.parquet
+1 file fetched and 1 file added
+I1020 20:42:33.061742   13910 fork_posix.cc:71] Other threads are currently calling into gRPC, skipping fork() handlers
+I1020 20:42:33.070669   13910 fork_posix.cc:71] Other threads are currently calling into gRPC, skipping fork() handlers
+dvc_pull_exit_code=0
+fresh_cache_object=/tmp/whylap-dvc-restore-20261020T204008Z/.dvc/cache/files/md5/61/6f422b37f11ef7a538b9e02e979b60
+restored_size_bytes=114541
+restored_sha256=2790318d7a71482752bf50c56d3b9bd9b78c759b9dd6c673c4603ef9b0974bba
+validation=PASSED rows=3435 races=172 splits={"test": {"races": 48, "rows": 958}, "train": {"races": 102, "rows": 2038}, "validation": {"races": 22, "rows": 439}}
+input_path=/tmp/whylap-dvc-restore-20261020T204008Z/data/training-inputs/prerace-v02/prerace_v02_clean.parquet
+input_size_bytes=114541
+input_sha256=2790318d7a71482752bf50c56d3b9bd9b78c759b9dd6c673c4603ef9b0974bba
+validation_report=/workspaces/ac215_F1WhyLap/docs/evidence/reproduction-20261020T204008Z/checkpoint-B-prime/B-prime-validation.json
+code_environment_snapshot=/workspaces/ac215_F1WhyLap/docs/evidence/reproduction-20261020T204008Z/checkpoint-B-prime/code-environment-snapshot.json
+validation_exit_code=0
+wrapper_exit_code=0
+log_tee_exit_code=0

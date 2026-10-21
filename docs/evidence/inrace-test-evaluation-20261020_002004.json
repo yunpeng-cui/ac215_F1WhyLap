@@ -1,0 +1,95 @@
+{
+  "request": "http://localhost:8000/api/evaluation?task=inRace&model_id=inrace-logreg-v0.2&split=test",
+  "response": {
+    "task": "inRace",
+    "modelId": "inrace-logreg-v0.2",
+    "modelVersion": "inrace-logreg-v0.2",
+    "split": "test",
+    "sampleUnit": "driver-lap snapshot",
+    "counts": {
+      "rows": 51106
+    },
+    "metrics": {
+      "all": {
+        "rows": 51106,
+        "win_brier": {
+          "model": 0.022508639428874645,
+          "leader_baseline": 0.02586780417172152
+        },
+        "podium_brier": {
+          "model": 0.05073086831144141,
+          "top3_baseline": 0.06508042108558681
+        },
+        "winner_top_pick": {
+          "model": 0.7801009372746935,
+          "leader_baseline": 0.761715933669791
+        }
+      },
+      "by_stage": {
+        "0-25%": {
+          "rows": 12923,
+          "win_brier": {
+            "model": 0.026441596288577313,
+            "leader_baseline": 0.03234543062756326
+          },
+          "podium_brier": {
+            "model": 0.05822894507293783,
+            "top3_baseline": 0.07800046428847791
+          },
+          "winner_top_pick": {
+            "model": 0.6997041420118343,
+            "leader_baseline": 0.6908284023668639
+          }
+        },
+        "25-50%": {
+          "rows": 13165,
+          "win_brier": {
+            "model": 0.025513046302859187,
+            "leader_baseline": 0.0337257880744398
+          },
+          "podium_brier": {
+            "model": 0.057581075484844015,
+            "top3_baseline": 0.0934295480440562
+          },
+          "winner_top_pick": {
+            "model": 0.7051282051282052,
+            "leader_baseline": 0.6837606837606838
+          }
+        },
+        "50-75%": {
+          "rows": 12527,
+          "win_brier": {
+            "model": 0.021134439235337452,
+            "leader_baseline": 0.025385168037039992
+          },
+          "podium_brier": {
+            "model": 0.04806823128902723,
+            "top3_baseline": 0.059870679332641494
+          },
+          "winner_top_pick": {
+            "model": 0.7953216374269005,
+            "leader_baseline": 0.7675438596491229
+          }
+        },
+        "75-100%": {
+          "rows": 12491,
+          "win_brier": {
+            "model": 0.016651301171769235,
+            "leader_baseline": 0.011368185093267152
+          },
+          "podium_brier": {
+            "model": 0.038423945771462166,
+            "top3_baseline": 0.027059482827635897
+          },
+          "winner_top_pick": {
+            "model": 0.9157303370786517,
+            "leader_baseline": 0.9002808988764045
+          }
+        }
+      }
+    },
+    "trainRaces": 124,
+    "testRaces": 46,
+    "protocol": "Chronological race split: 124 training races and 46 held-out test races. No validation split was exported."
+  }
+}

@@ -1,0 +1,4 @@
+training_exit_code=not_started
+output_validation_exit_code=not_run
+wrapper_exit_code=1
+log_tee_exit_code=0

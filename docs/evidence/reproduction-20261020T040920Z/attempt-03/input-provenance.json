@@ -1,0 +1,21 @@
+{
+  "run_id": "20261020T040920Z",
+  "attempt": 3,
+  "status": "starting",
+  "started_utc": "2026-10-20T06:22:29.454477+00:00",
+  "project_root": "/workspaces/ac215_F1WhyLap",
+  "branch": "MS2",
+  "commit": "bcc11c7f09881b6da695efd2b059d746e005388e",
+  "dvc_python": "/usr/local/python/3.14.2/bin/python3.14",
+  "source_provenance_path": "/workspaces/ac215_F1WhyLap/docs/evidence/reproduction-20261020T040920Z/attempt-02/input-provenance.json",
+  "package_versions": {
+    "validation_python": "3.14.2",
+    "numpy": "2.5.3",
+    "pandas": "2.3.3",
+    "pyarrow": "26.0.0",
+    "dvc_python": "/usr/local/python/3.14.2/bin/python3.14",
+    "gcs_packages": "gcsfs=2026.10.0 google-cloud-storage=3.17.0 google-auth=2.61.0"
+  },
+  "objects": {},
+  "note": "GCS object paths are locations; object generations identify the retrieved content generation."
+}

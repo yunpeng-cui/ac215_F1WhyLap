@@ -1,0 +1,38 @@
+{
+  "run_id": "20261020T040920Z",
+  "attempt": 5,
+  "branch": "MS2",
+  "commit": "bcc11c7f09881b6da695efd2b059d746e005388e",
+  "pre_race": {
+    "source_feature_null_counts": {
+      "QualiGapPct": 87
+    },
+    "source_feature_null_counts_by_split": {
+      "train": {
+        "QualiGapPct": 50
+      },
+      "validation": {
+        "QualiGapPct": 4
+      },
+      "test": {
+        "QualiGapPct": 33
+      }
+    },
+    "training_handling": "train_models.py applies SimpleImputer(strategy='median') before StandardScaler to model features; DriverForm3, DriverPodiumRate3, TeamForm3, and PriorRaceCount are engineered in train_models.py and are not required in this cleaned input."
+  },
+  "in_race": {
+    "feature_null_counts": {
+      "GapToAhead": 10255,
+      "GapToBehind": 10255,
+      "PaceRel3": 7895,
+      "TrackTemp": 42,
+      "Rainfall": 42,
+      "QualiGapPct": 3494,
+      "TeamForm3": 8277
+    },
+    "training_handling": {
+      "numeric_features": "SimpleImputer(strategy='median') followed by StandardScaler, fit as part of the training pipeline.",
+      "categorical_features": "Converted with astype(str) before fitting, then OneHotEncoder(handle_unknown='ignore'); missing categorical values therefore become their string representation."
+    }
+  }
+}
