@@ -3,6 +3,8 @@ import { DRIVERS } from '../data/mock.js'
 import ChatPanel from '../components/ChatPanel.jsx'
 import { Card, Tyre, pct } from '../components/ui.jsx'
 
+// LEGACY (first wireframe): no longer routed (replaced by pages/Agent.jsx). It expects the old mock
+// context (sim, driver) and imports Tyre, which ui.jsx no longer exports, so it would not run as is.
 export default function AskAI() {
   const { sim, lap, setLap, driver, setDriver } = useApp()
   const s = sim.laps[lap]

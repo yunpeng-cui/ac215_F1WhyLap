@@ -1,6 +1,7 @@
 import { Link } from 'react-router-dom'
 import { UPCOMING_RACES } from '../data/upcoming.js'
 
+// Home page cards, one per workflow
 const FEATURES = [
   { number: '01', icon: '◉', to: '/pre-race', title: 'Pre-Race', text: 'Forecast before lights out.', action: 'Explore' },
   { number: '02', icon: '↻', to: '/replay', title: 'Race Replay', text: 'Follow probability changes lap by lap.', action: 'Replay' },
@@ -8,6 +9,7 @@ const FEATURES = [
   { number: '04', icon: '⚙', to: '/settings', title: 'Settings', text: 'Set your model and playback defaults.', action: 'Configure' },
 ]
 
+// Home page: workflow cards + a 'Live' placeholder (no live data connected yet)
 export default function Overview() {
   return <div className="stack home-stack">
     <section className="home-intro"><h1>Choose a workflow</h1><p>Forecast before a race, replay every lap, or explore with the race agent.</p></section>

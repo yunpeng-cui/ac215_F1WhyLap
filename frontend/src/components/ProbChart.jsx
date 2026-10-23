@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { DRIVER_MAP } from '../data/mock.js'
 
+// LEGACY (first wireframe): no current page imports this. Kept for reference.
 // Win probability over laps for a set of drivers.
 // Shades safety car and rain laps so viewers can link jumps to events.
 export default function ProbChart({ laps, codes, currentLap, metric = 'win', onPickLap, height = 260, highlight }) {
@@ -9,10 +10,12 @@ export default function ProbChart({ laps, codes, currentLap, metric = 'win', onP
   const H = height
   const pad = { l: 40, r: 56, t: 12, b: 26 }
   const N = laps.length - 1
+  // Scales: lap -> x pixel, probability 0..1 -> y pixel (SVG y grows downward)
   const x = (l) => pad.l + (l / N) * (W - pad.l - pad.r)
   const y = (v) => pad.t + (1 - v) * (H - pad.t - pad.b)
   const shown = laps.slice(0, currentLap + 1)
 
+  // Safety Car and rain laps become shaded background bands
   const bands = []
   laps.forEach((s) => {
     if (s.lap === 0) return
@@ -20,6 +23,7 @@ export default function ProbChart({ laps, codes, currentLap, metric = 'win', onP
     else if (s.rain) bands.push({ lap: s.lap, kind: 'rain' })
   })
 
+  // Mouse x position -> nearest lap, for the hover tooltip
   const handleMove = (e) => {
     const r = e.currentTarget.getBoundingClientRect()
     const px = ((e.clientX - r.left) / r.width) * W
@@ -27,6 +31,7 @@ export default function ProbChart({ laps, codes, currentLap, metric = 'win', onP
     setHover(Math.max(0, Math.min(N, l)))
   }
 
+  // Layers: event bands, grid, lap labels, one line per driver, current lap cursor, hover line + tooltip
   return (
     <div className="chart-wrap">
       <svg

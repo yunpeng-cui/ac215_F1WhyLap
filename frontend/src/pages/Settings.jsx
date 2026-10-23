@@ -3,8 +3,10 @@ import { useApp } from '../App.jsx'
 import { Card } from '../components/ui.jsx'
 import { useAgentPrefs } from '../data/agentPrefs.js'
 
+// Settings page: default pre-race model, playback speed and agent preferences
 export default function Settings() {
   const { preRaceModelId, setPreRaceModelId, playbackSpeed, setPlaybackSpeed } = useApp()
+  // App settings come from context (useApp); agent settings from this browser's storage (useAgentPrefs)
   const [agentPrefs, setAgentPrefs] = useAgentPrefs()
   return <div className="stack settings-page">
     <div className="page-head"><h1>Settings</h1></div>

@@ -1,10 +1,11 @@
 // MOCK DATA ONLY.
-// History: this was the data source of the first wireframe (simulateRace below). The app now reads
-// real predictions from the API; DRIVER_MAP (names, team colors) is still imported by ProbChart.
+// LEGACY: data source of the first wireframe. Current pages read real predictions from the API;
+// only the legacy files (ProbChart, ChatPanel, chat.js, AskAI) still import this.
 // Everything here is synthetic and exists so the wireframe has something to render.
 // In the real system these values come from the FastF1 / OpenF1 pipeline and the
 // trained models, served by the backend API (see README: "Planned API contracts").
 
+// 2024 grid with a hidden 'strength' that drives simulated pace
 export const DRIVERS = [
   { code: 'VER', name: 'Max Verstappen', team: 'Red Bull Racing', color: '#3671C6', strength: 0.97 },
   { code: 'PER', name: 'Sergio Perez', team: 'Red Bull Racing', color: '#3671C6', strength: 0.85 },
@@ -30,6 +31,7 @@ export const DRIVERS = [
 
 export const DRIVER_MAP = Object.fromEntries(DRIVERS.map((d) => [d.code, d]))
 
+// 4 sample races: laps, Safety Car windows [from, to], rain window, overtaking ease (Monaco 0.08)
 export const RACES = [
   { id: '2024-bahrain', name: 'Bahrain Grand Prix', season: 2024, round: 1, circuit: 'Sakhir', laps: 57, seed: 11, sc: [[18, 21]], rain: null, overtaking: 0.75, airTemp: 19, trackTemp: 27 },
   { id: '2024-monaco', name: 'Monaco Grand Prix', season: 2024, round: 8, circuit: 'Monte Carlo', laps: 78, seed: 23, sc: [[1, 3]], rain: null, overtaking: 0.08, airTemp: 21, trackTemp: 42 },
@@ -49,6 +51,7 @@ export const PRE_RACE_FEATURES = [
 ]
 
 // ---------- deterministic RNG helpers ----------
+// Seeded random generator: the same race always replays identically
 function mulberry32(a) {
   return function () {
     a |= 0
@@ -58,12 +61,14 @@ function mulberry32(a) {
     return ((t ^ (t >>> 14)) >>> 0) / 4294967296
   }
 }
+// Standard normal noise (Box Muller transform)
 function gauss(rng) {
   const u = Math.max(rng(), 1e-9)
   const v = rng()
   return Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * Math.PI * v)
 }
 
+// Tyre time loss per lap of tyre age, by compound
 const DEG = { SOFT: 0.085, MEDIUM: 0.055, HARD: 0.035, INTER: 0.05, WET: 0.04 }
 const inRanges = (lap, ranges) => ranges.some(([a, b]) => lap >= a && lap <= b)
 
@@ -103,6 +108,7 @@ export function simulateRace(race) {
     }
   })
 
+  // Per lap: events, pit stops, lap times, new order, then a snapshot with the model's probabilities
   const laps = []
   let prevOrder = grid.map((g) => g.code)
   let prevLeader = prevOrder[0]
@@ -232,10 +238,12 @@ export function simulateRace(race) {
   return { race, grid, laps }
 }
 
+// S: Monte Carlo samples; STOP_COST: seconds lost per planned stop; TWO_STOP_GAIN: pace bonus per lap
 const S = 400
 const STOP_COST = 20
 const TWO_STOP_GAIN = 0.36
 
+// Race state after lap l: standings, gaps, tyres, weather, plus the model's probabilities for that lap
 function snapshot(l, order, st, track, rain, events, race, belief, Z, N, gridPos, pitted = new Set()) {
   const alive = order.filter((c) => !st[c].dnf)
   const leadCum = alive.length ? st[alive[0]].cum : 0
@@ -287,6 +295,7 @@ function snapshot(l, order, st, track, rain, events, race, belief, Z, N, gridPos
 const IDX = Object.fromEntries(DRIVERS.map((d, i) => [d.code, i]))
 
 // Monte Carlo "model": stand in for the real lap by lap predictor
+// Each sample adds noise to every projected time; win/podium = share of samples finishing 1st / top 3
 function predict(snap) {
   const codes = Object.keys(snap.base)
   const win = {}, pod = {}, exp = {}

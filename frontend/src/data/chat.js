@@ -1,3 +1,4 @@
+// LEGACY (first wireframe): only used by ChatPanel / AskAI, which are no longer routed.
 // PLACEHOLDER for the LLM explainer.
 // The real version will send { question, race facts at lap L, model attributions at lap L }
 // to the backend (/api/explain), which prompts an LLM (for example Gemini) grounded only in
@@ -8,6 +9,7 @@ const p = (v) => `${Math.round(v * 100)}%`
 
 export const SUGGESTIONS = ['Why the change?', 'Tyre impact', 'Safety Car effect', 'Podium odds', 'Pit strategy', 'Weather effect']
 
+// Pick a template by keywords (tyre, safety car, pit, weather, podium); default explains why it changed
 export function answer(question, { sim, lap, driver, mode }) {
   const q = question.toLowerCase()
   const s = sim.laps[lap]

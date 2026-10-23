@@ -3,6 +3,7 @@ import { useApp } from '../App.jsx'
 import { api } from '../data/api.js'
 import { Card, DriverTag, Loading, Notice, pct } from '../components/ui.jsx'
 
+// One driver's win or podium probability up to the current lap (SVG line chart, no chart library)
 function HistoryChart({ history, metric }) {
   if (!history.length) return <div className="empty">Select a driver to load revealed history.</div>
   const width = 720, height = 240, left = 42, right = 16, top = 16, bottom = 30
@@ -22,6 +23,7 @@ function HistoryChart({ history, metric }) {
   </svg>
 }
 
+// Race Replay: step through laps, show the timing tower and how probabilities move. Never shows future laps
 export default function Replay() {
   const { races, race, raceId, changeRace, inRaceModelId, driverId, setDriverId, lap, setLap, playbackSpeed, setPlaybackSpeed } = useApp()
   const [manifest, setManifest] = useState(null)
@@ -31,10 +33,12 @@ export default function Replay() {
   const [playing, setPlaying] = useState(false)
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState('')
+  // requestId ignores out-of-order responses; the caches avoid refetching laps already seen
   const requestId = useRef(0)
   const snapshotCache = useRef(new Map())
   const historyCache = useRef(new Map())
 
+  // New race: reset everything, then load the list of available laps
   useEffect(() => {
     setPlaying(false); setManifest(null); setSnapshot(null); setHistory([]); setError('')
     snapshotCache.current.clear(); historyCache.current.clear()
@@ -46,6 +50,7 @@ export default function Replay() {
     return () => controller.abort()
   }, [raceId, inRaceModelId, setLap])
 
+  // Load the current lap's snapshot (cache first), then prefetch the next lap so playback stays smooth
   useEffect(() => {
     if (!manifest || !manifest.availableLaps.includes(lap)) return
     const cacheKey = `${raceId}:${lap}`
@@ -82,6 +87,7 @@ export default function Replay() {
     return () => controller.abort()
   }, [manifest, raceId, lap, inRaceModelId, setDriverId])
 
+  // Load the selected driver's probability history up to this lap
   useEffect(() => {
     if (!driverId || !snapshot) return
     const cacheKey = `${raceId}:${driverId}:${lap}`
@@ -94,6 +100,7 @@ export default function Replay() {
     return () => controller.abort()
   }, [raceId, driverId, lap, inRaceModelId, snapshot])
 
+  // Playback: move one lap forward every 1 s / speed; stop at the last lap
   useEffect(() => {
     if (!playing || !manifest) return
     const index = manifest.availableLaps.indexOf(lap)
@@ -102,6 +109,7 @@ export default function Replay() {
     return () => clearTimeout(timer)
   }, [playing, manifest, lap, playbackSpeed, setLap])
 
+  // Values for the view: selected driver row and the change in win probability since the previous lap
   const currentIndex = manifest?.availableLaps.indexOf(lap) ?? -1
   const selected = useMemo(() => snapshot?.drivers.find((driver) => driver.driverId === driverId), [snapshot, driverId])
   const previous = history.length > 1 ? history[history.length - 2] : null
@@ -117,6 +125,7 @@ export default function Replay() {
     {!race?.capabilities.replay && <Notice kind="warning"><b>Replay unavailable for this race.</b> Install the exported in-race <code>predictions.parquet</code>. No mock probabilities are substituted.</Notice>}
     {error && <Notice kind="error">{error}</Notice>}
     {!manifest && !error && race?.capabilities.replay && <Loading label="Loading lap manifest…" />}
+    {/* Left: timing tower for this lap. Right: selected driver's probability chart */}
     {manifest && <>
       {snapshot && <div className={`grid-2-1 replay-snapshot ${loading ? 'updating' : ''}`}>
         <Card title="Timing tower" right={<span className="small muted">{loading ? 'Preparing next frame…' : `Lap ${lap} snapshot`}</span>}><div className="table-scroll"><table className="table tight replay-table"><thead><tr><th>P</th><th>Driver</th><th>Gap</th><th>Tyre</th><th>Stops</th><th>Win probability</th><th>Podium probability</th></tr></thead><tbody>{snapshot.drivers.map((driver) => <tr key={driver.driverId} className={driver.driverId === driverId ? 'sel' : ''} onClick={() => setDriverId(driver.driverId)}><td>{driver.position}</td><td><DriverTag code={driver.code} team={driver.team} /></td><td>{driver.position === 1 ? 'Leader' : driver.gapToLeader == null ? '—' : `+${Number(driver.gapToLeader).toFixed(3)}s`}</td><td>{driver.compound || 'UNKNOWN'} {driver.tyreLife == null ? '' : `· ${driver.tyreLife}`}</td><td>{driver.stops ?? '—'}</td><td className="prob-value">{pct(driver.winProbability)}</td><td className="prob-value">{pct(driver.podiumProbability)}</td></tr>)}</tbody></table></div></Card>

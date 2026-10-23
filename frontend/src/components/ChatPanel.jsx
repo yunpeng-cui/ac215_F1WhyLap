@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { useApp } from '../App.jsx'
 import { SUGGESTIONS, answer } from '../data/chat.js'
 
+// LEGACY (first wireframe): chat box used by AskAI. Answers come from templates in data/chat.js, no LLM
 export default function ChatPanel({ compact = false }) {
   const app = useApp()
   const [msgs, setMsgs] = useState([
@@ -15,6 +16,7 @@ export default function ChatPanel({ compact = false }) {
     endRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' })
   }, [msgs, typing])
 
+  // Show the question, then a short fake 'typing' delay before the templated answer
   const send = (text) => {
     const t = text.trim()
     if (!t) return

@@ -1,6 +1,7 @@
 // Minimal Markdown for agent answers: paragraphs, headings, lists, tables, **bold** and `code`.
 // Builds React elements only (no innerHTML), so model output can never inject markup.
 
+// **bold** and `code` inside one line of text
 function inline(text, keyPrefix) {
   const parts = text.split(/(\*\*[^*]+\*\*|`[^`]+`)/g).filter(Boolean)
   return parts.map((part, index) => {
@@ -11,9 +12,11 @@ function inline(text, keyPrefix) {
   })
 }
 
+// Split a table row into cells; detect the |---| line under a table header
 const cells = (line) => line.trim().replace(/^\||\|$/g, '').split('|').map((cell) => cell.trim())
 const isTableRule = (line) => /^\s*\|?\s*:?-{2,}/.test(line)
 
+// Walk the lines and build blocks: table, heading, list, otherwise paragraph
 export default function Markdown({ text }) {
   const lines = (text || '').split('\n')
   const blocks = []
