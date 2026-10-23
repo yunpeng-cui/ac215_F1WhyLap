@@ -39,6 +39,7 @@ ERROR_WAIT = 30
 
 
 def parse_seasons(text: str) -> list[int]:
+    """SEASONS text to years: 2018-2025 -> 2018..2025, 2023,2024 -> [2023, 2024]."""
     if "-" in text:
         first, last = text.split("-")
         return list(range(int(first), int(last) + 1))
@@ -47,7 +48,8 @@ def parse_seasons(text: str) -> list[int]:
 
 def with_retry(fn, what: str):
     """Run fn(). Wait out FastF1's hourly request limit; retry other errors a few times, then raise."""
-    errors = 0
+    # fn takes no arguments (callers pass a lambda), so any call can be wrapped
+    errors = 0  # failures other than the rate limit
     while True:
         try:
             return fn()
@@ -68,8 +70,10 @@ def with_retry(fn, what: str):
 def rounds_for(season: int) -> list[int]:
     """Race rounds to download for one season, only races that already happened."""
     schedule = with_retry(lambda: fastf1.get_event_schedule(season, include_testing=False), f"{season} schedule")
+    # EventDate is race day: keep races at least 1 day old, so results are published
     done = schedule[schedule["EventDate"] < pd.Timestamp.now() - pd.Timedelta(days=1)]
     rounds = done["RoundNumber"].astype(int).tolist()
+    # Optional filter, e.g. ROUNDS=1-6 keeps rounds 1 to 6
     if ROUNDS != "all":
         first, last = ROUNDS.split("-")
         rounds = [r for r in rounds if int(first) <= r <= int(last)]
@@ -77,6 +81,7 @@ def rounds_for(season: int) -> list[int]:
 
 
 def save(df: pd.DataFrame, path: str) -> None:
+    # GCS has no real folders, so only local paths need makedirs
     if not path.startswith("gs://"):
         os.makedirs(os.path.dirname(path), exist_ok=True)
     # FastF1 uses Timedelta and mixed type columns: convert them so parquet is happy
@@ -85,13 +90,17 @@ def save(df: pd.DataFrame, path: str) -> None:
             df[col] = df[col].dt.total_seconds()
         elif df[col].dtype == object:
             df[col] = df[col].astype("string")
+    # Same call writes a local path or gs:// (pandas uses gcsfs for gs://)
     df.to_parquet(path, index=False)
 
 
 def download_race(season: int, rnd: int, out: str) -> str:
+    """Download one race weekend, save 7 tables as parquet, return the event name for the log."""
+    # "R" = race session, "Q" = qualifying
     race = fastf1.get_session(season, rnd, "R")
     race.load(telemetry=False)  # laps, weather, track status and race control messages
     quali = fastf1.get_session(season, rnd, "Q")
+    # Qualifying: only the results table is needed (qualifying positions)
     quali.load(laps=False, telemetry=False, weather=False, messages=False)
 
     # One row of race facts. TotalLaps is the scheduled distance, known before the start.
@@ -110,12 +119,14 @@ def download_race(season: int, rnd: int, out: str) -> str:
     # event is saved last, so a race interrupted halfway is downloaded again on the next run
     for name in TABLES:
         df = pd.DataFrame(tables[name]).reset_index(drop=True)
+        # Tag every row, so tables from different races can be stacked and joined later
         df["Season"], df["Round"] = season, rnd
         save(df, f"{out}/{name}/{season}_{rnd:02d}.parquet")
     return race.event["EventName"]
 
 
 def main() -> None:
+    # FastF1 cache: a rerun reuses saved API responses (compose keeps it in the /data volume)
     cache = os.getenv("FASTF1_CACHE", "/tmp/fastf1_cache")
     os.makedirs(cache, exist_ok=True)
     fastf1.Cache.enable_cache(cache)
@@ -123,11 +134,13 @@ def main() -> None:
 
     # A data version is written once. If it already exists (for example in the bucket), reuse it.
     # To download again, bump DATA_VERSION in .env (v0.1 -> v0.2).
+    # fsspec picks the filesystem from the path: local disk, or GCS for gs://
     fs, meta_path = fsspec.core.url_to_fs(f"{out}/_meta.json")
     if fs.exists(meta_path):
         print(f"raw {DATA_VERSION} already exists at {out}, skipping download")
         return
 
+    # Loop over every finished race; each race is resumable and a failure is isolated
     races, failed = [], []
     for season in parse_seasons(SEASONS):
         for rnd in rounds_for(season):
@@ -136,6 +149,7 @@ def main() -> None:
                 races.append(key)  # saved by an earlier run
                 continue
             try:
+                # Default args bind this loop's season and round into the lambda
                 name = with_retry(lambda s=season, r=rnd: download_race(s, r, out), key)
                 races.append(key)
                 print(f"{time.strftime('%H:%M')} saved {season} round {rnd}: {name}", flush=True)
@@ -152,6 +166,7 @@ def main() -> None:
         "fastf1": fastf1.__version__,
         "created_at": pd.Timestamp.now(tz="UTC").isoformat(),
     }
+    # Written last: its presence marks the version as complete (see the skip check above)
     with fsspec.open(f"{out}/_meta.json", "w") as f:
         json.dump(meta, f, indent=2)
     print(f"done: {len(races)} races written to {out}, {len(failed)} failed")

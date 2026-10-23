@@ -3,30 +3,38 @@
 # Each step waits until the one before it finished without errors.
 # Settings (data folder or bucket, versions) come from the .env file.
 
+# Shared env file list (YAML anchor &runtime-env, reused below as *runtime-env):
+# defaults from .env.example first, then your .env overrides them if it exists
 x-runtime-env: &runtime-env
   - path: .env.example
   - path: .env
     required: false
 
 services:
+  # Step 1: download raw races from FastF1 (skips if the raw version already exists)
   collector:
+    # Build the image from this folder's Dockerfile
     build: src/data-collector
+    # Variables like DATA_ROOT, DATA_VERSION, SEASONS become environment variables in the container
     env_file: *runtime-env
     environment:
       FASTF1_CACHE: /data/fastf1_cache   # keep downloads between runs
     volumes:
-      - data:/data
-      - ../secrets:/secrets:ro
+      - data:/data                  # shared named volume = local data folder for all steps
+      - ../secrets:/secrets:ro      # service account key (outside the repo), read only
+    # Labels: metadata only (find containers by step or version with docker ps --filter)
     labels:
       org.whylap.component: collector
       org.whylap.data-version: ${DATA_VERSION:-v0.1}
 
+  # Step 2: raw parquet files -> clean modeling table
   processor:
     build: src/data-processor
     env_file: *runtime-env
     volumes:
       - data:/data
       - ../secrets:/secrets:ro
+    # Start only after the collector EXITS with code 0; a failed step stops the chain
     depends_on:
       collector:
         condition: service_completed_successfully
@@ -34,6 +42,7 @@ services:
       org.whylap.component: processor
       org.whylap.data-version: ${DATA_VERSION:-v0.1}
 
+  # Step 3: train the baseline model, save model + metrics + predictions
   trainer:
     build: src/model-trainer
     env_file: *runtime-env
@@ -48,6 +57,7 @@ services:
       org.whylap.data-version: ${DATA_VERSION:-v0.1}
       org.whylap.model-version: ${MODEL_VERSION:-baseline-v0.1}
 
+  # Step 4: FastAPI on localhost:8000, serves the frozen v0.2 artifacts in ./data/artifacts
   api:
     build: src/api-service
     env_file: *runtime-env
@@ -55,13 +65,15 @@ services:
       WHYLAP_ARTIFACT_ROOT: /app/data/artifacts
     volumes:
       - data:/data
-      - ./data/artifacts:/app/data/artifacts:ro
+      - ./data/artifacts:/app/data/artifacts:ro   # repo artifacts (dvc pull), read only
       - ../secrets:/secrets:ro
+    # host:container
     ports:
       - "8000:8000"
     depends_on:
       trainer:
         condition: service_completed_successfully
+    # Healthy once /api/health answers (Python urllib, since the slim image has no curl)
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/api/health', timeout=3)"]
       interval: 5s
@@ -73,13 +85,14 @@ services:
       org.whylap.data-version: ${DATA_VERSION:-v0.1}
       org.whylap.model-version: ${MODEL_VERSION:-baseline-v0.1}
 
+  # Step 5: nginx serves the React app on localhost:8080 and forwards /api to the api service
   frontend:
     build: frontend
     ports:
-      - "8080:80"
+      - "8080:80"   # nginx listens on 80 inside the container
     depends_on:
       api:
-        condition: service_healthy
+        condition: service_healthy   # wait until the API answers, not just started
     healthcheck:
       test: ["CMD", "wget", "-qO-", "http://localhost/"]
       interval: 10s

@@ -1,12 +1,22 @@
+# One pipeline step = one image. The 4 Python services share this recipe; only CMD differs.
+# Build: docker compose build <service>   Run alone: docker compose run --rm --no-deps <service>
+
+# Small Debian image with Python 3.12 (matches requires-python in pyproject.toml)
 FROM python:3.12-slim
 
-# uv installs the exact package versions pinned in uv.lock
+# Copy only the uv binary out of uv's official image (version pinned so builds repeat)
 COPY --from=ghcr.io/astral-sh/uv:0.11.32 /uv /bin/uv
 
+# All later paths are relative to /app
 WORKDIR /app
+# Dependency files first, code later: editing the script reuses the cached install layer
 COPY pyproject.toml uv.lock ./
+# Install exactly what uv.lock says into /app/.venv (--frozen: never re-resolve, --no-dev: skip dev tools)
 RUN uv sync --frozen --no-dev
+# Put the venv first on PATH, so `python` and `uvicorn` mean the venv versions
 ENV PATH="/app/.venv/bin:$PATH"
 
+# Copy the code (.dockerignore keeps out .venv and __pycache__)
 COPY . .
+# Default command: step 1 of the pipeline (exec form, so Ctrl+C reaches Python directly)
 CMD ["python", "collect.py"]

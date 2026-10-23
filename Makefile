@@ -4,6 +4,10 @@
 .PHONY: run pipeline verify data-pull data-push data-status down clean
 
 # Run everything (collect, process, train, then serve api + app). Log saved in logs/
+#   --build    rebuild images if a Dockerfile or the code changed
+#   2>&1 | tee merge errors into the output, print it and save it to a timestamped log
+#   $$         a literal $ for the shell ($ alone would be a make variable)
+#   Note: make sees tee's exit code, so a failed run is not reported as a make error
 run:
 	mkdir -p logs
 	docker compose up --build 2>&1 | tee logs/run_$$(date +%Y%m%d_%H%M%S).log

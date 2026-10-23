@@ -22,12 +22,14 @@ FEATURES = ["GridPosition", "QualiPosition", "DriverForm3"]
 
 def winner_accuracy(df: pd.DataFrame, score: str) -> float:
     """Share of test races where the driver we rank first actually won."""
+    # Per race, the row with the lowest score is our predicted winner
     picks = df.loc[df.groupby(["Season", "Round"])[score].idxmin()]
     return float((picks["FinishPosition"] == 1).mean())
 
 
 def main() -> None:
     df = pd.read_parquet(f"{DATA_ROOT}/processed/{DATA_VERSION}/prerace.parquet")
+    # Drop entries without an official finish (no target to learn from)
     df = df.dropna(subset=["FinishPosition"]).reset_index(drop=True)
 
     # Time split: the last TEST_RACES races are the test set (never train on the future)
@@ -36,10 +38,13 @@ def main() -> None:
     is_test = race_key >= first_test_race
     train = df[~is_test]
 
+    # Baseline model: linear regression from the 3 features to finishing position
     model = LinearRegression().fit(train[FEATURES], train["FinishPosition"])
+    # Predict every row (train + test) so any race can be shown; metrics below use test rows only
     df["PredictedPosition"] = model.predict(df[FEATURES])
     test = df[is_test]
 
+    # Compare with the simplest rule: finish = grid position
     metrics = {
         "grid_baseline": {
             "mae": mean_absolute_error(test["FinishPosition"], test["GridPosition"]),
@@ -56,6 +61,7 @@ def main() -> None:
     }
     print(json.dumps(metrics, indent=2))
 
+    # Save model, metrics and predictions under the model version (local or gs://)
     out = f"{DATA_ROOT}/models/{MODEL_VERSION}"
     if not out.startswith("gs://"):
         os.makedirs(out, exist_ok=True)

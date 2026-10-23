@@ -1,4 +1,6 @@
 // MOCK DATA ONLY.
+// History: this was the data source of the first wireframe (simulateRace below). The app now reads
+// real predictions from the API; DRIVER_MAP (names, team colors) is still imported by ProbChart.
 // Everything here is synthetic and exists so the wireframe has something to render.
 // In the real system these values come from the FastF1 / OpenF1 pipeline and the
 // trained models, served by the backend API (see README: "Planned API contracts").
