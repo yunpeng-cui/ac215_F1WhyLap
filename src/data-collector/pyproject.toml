@@ -1,3 +1,4 @@
+# uv project for the collector container (step 1). Exact versions live in uv.lock
 [project]
 name = "data-collector"
 version = "0.1.0"

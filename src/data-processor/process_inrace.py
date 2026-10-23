@@ -38,10 +38,12 @@ WET = ["INTERMEDIATE", "WET"]
 # Pirelli names before 2019, softest first. Mapped per race onto SOFT/MEDIUM/HARD.
 SOFTNESS = ["HYPERSOFT", "ULTRASOFT", "SUPERSOFT", "SOFT", "MEDIUM", "HARD", "SUPERHARD"]
 
+# Columns a race must have, otherwise it is excluded (optional ones are added as empty)
 LAPS_REQUIRED = ["DriverNumber", "LapNumber", "Time", "LapTime", "Position", "Stint", "Compound", "TyreLife"]
 LAPS_OPTIONAL = ["Driver", "LapStartTime", "PitInTime", "PitOutTime", "TrackStatus", "IsAccurate", "FastF1Generated"]
 RESULTS_REQUIRED = ["DriverNumber", "Abbreviation", "DriverId", "TeamId", "Position", "GridPosition"]
 
+# Output table: KEYS identify a row, INFO is for display, FEATURES go to the model, LABELS are the targets
 KEYS = ["Season", "Round", "DriverId", "LapNumber"]
 FEATURES = [
     # where the car is
@@ -76,6 +78,7 @@ def read_table(raw: str, name: str) -> pd.DataFrame | None:
     return pd.concat([pd.read_parquet(fs.open(f)) for f in files], ignore_index=True)
 
 
+# Rows of one race from a table that holds every race (None if absent)
 def one_race(df: pd.DataFrame | None, season: int, rnd: int) -> pd.DataFrame | None:
     if df is None:
         return None
@@ -86,6 +89,8 @@ def one_race(df: pd.DataFrame | None, season: int, rnd: int) -> pd.DataFrame | N
 # ---------- cleaning steps (each works on one race) ----------
 
 
+# Basic cleanup: add missing optional columns, drop fake/empty/duplicate rows, fill stint numbers, cast to numbers.
+# Every step writes a count into `report`, which becomes race_quality.parquet
 def clean_laps(laps: pd.DataFrame, report: dict) -> pd.DataFrame:
     laps = laps.copy()
     for col in LAPS_OPTIONAL:
@@ -181,6 +186,7 @@ def lap_status(laps: pd.DataFrame, track_status: pd.DataFrame | None, report: di
     return status_flags(codes).rename_axis("LapNumber")
 
 
+# Tyre names to SOFT / MEDIUM / HARD / INTERMEDIATE / WET (2018 races used older Pirelli names)
 def normalize_compounds(laps: pd.DataFrame, report: dict) -> pd.DataFrame:
     c = laps["Compound"].astype("string").str.upper().str.strip()
     c = c.where(c.isin(SOFTNESS + WET))  # UNKNOWN, TEST_UNKNOWN, empty -> missing
@@ -199,6 +205,7 @@ def normalize_compounds(laps: pd.DataFrame, report: dict) -> pd.DataFrame:
     return laps
 
 
+# Tyre and strategy features: TyreLife, PitThisLap, OutLap, Stops (tyre changes), OwesStop (mandatory stop still due)
 def add_tyres_and_stops(laps: pd.DataFrame, status: pd.DataFrame, report: dict) -> pd.DataFrame:
     laps = laps.sort_values(["DriverNumber", "LapNumber"]).reset_index(drop=True)
     by_stint = [laps["DriverNumber"], laps["Stint"]]
@@ -261,6 +268,7 @@ def add_pace(laps: pd.DataFrame, status: pd.DataFrame) -> pd.DataFrame:
     return laps
 
 
+# TrackTemp and Rainfall at the end of each lap (latest reading within 5 minutes, never a future one)
 def add_weather(laps: pd.DataFrame, weather: pd.DataFrame | None, report: dict) -> pd.DataFrame:
     if weather is None or "Time" not in weather.columns:
         laps["TrackTemp"], laps["Rainfall"] = np.nan, np.nan
@@ -275,6 +283,7 @@ def add_weather(laps: pd.DataFrame, weather: pd.DataFrame | None, report: dict) 
     return laps
 
 
+# Join the official result by car number: driver/team ids, grid, finish, and the labels won / podium
 def add_results(laps: pd.DataFrame, results: pd.DataFrame, report: dict) -> pd.DataFrame:
     res = results.copy()
     res["DriverNumber"] = res["DriverNumber"].astype("string").str.strip()
@@ -371,6 +380,7 @@ def process_race(
     if (finish == 1).sum() != 1 or not {1, 2, 3} <= set(finish.dropna().astype(int)):
         return exclude("official result has no single winner and full podium")
 
+    # Cleaning and quality gates; any failed gate excludes the race with a logged reason
     laps = clean_laps(laps, report)
     if laps.empty:
         return exclude("no completed laps")
@@ -387,6 +397,7 @@ def process_race(
     if green < MIN_GREEN_LAPS:
         return exclude(f"only {green} green flag laps")
 
+    # Feature steps, in order (each one may rely on columns from the previous)
     laps = add_gaps(laps, report)
     laps = normalize_compounds(laps, report)
     laps = add_tyres_and_stops(laps, status, report)
@@ -398,6 +409,7 @@ def process_race(
         return exclude(f"{report['unmatched_share']:.0%} of lap rows have no matching driver in results")
     laps = add_quali(laps, quali, report)
 
+    # Race-level columns: ids, name, and how far through the scheduled distance this lap is
     laps["Season"], laps["Round"] = season, rnd
     laps["EventName"] = event["EventName"].iloc[0] if event is not None and "EventName" in event.columns else ""
     laps["LapsRemaining"] = (total - laps["LapNumber"]).clip(lower=0)
@@ -434,6 +446,7 @@ def check_output(df: pd.DataFrame) -> None:
         assert df[col].notna().all(), f"{col} has missing values"
 
 
+# Whole dataset: read every table once, process race by race, add TeamForm3, keep the output columns, check
 def build(raw: str) -> tuple[pd.DataFrame, pd.DataFrame]:
     tables = {name: read_table(raw, name) for name in ["laps", "results", "quali", "weather", "track_status", "event"]}
     races = tables["results"][["Season", "Round"]].drop_duplicates().sort_values(["Season", "Round"])
@@ -459,6 +472,7 @@ def build(raw: str) -> tuple[pd.DataFrame, pd.DataFrame]:
     return df, pd.DataFrame(reports)
 
 
+# Write inrace.parquet, race_quality.parquet and _meta_inrace.json (feature list used by train_inrace.py)
 def main() -> None:
     raw = f"{DATA_ROOT}/raw/{DATA_VERSION}"
     out = f"{DATA_ROOT}/processed/{DATA_VERSION}"

@@ -1,3 +1,4 @@
+# uv project for the processor container (step 2). Exact versions in uv.lock; pytest only in the dev group
 [project]
 name = "data-processor"
 version = "0.1.0"
@@ -14,5 +15,6 @@ dev = [
     "pytest>=9.1.1",
 ]
 
+# Let tests import the module next to them (e.g. `import main`)
 [tool.pytest.ini_options]
 pythonpath = ["."]

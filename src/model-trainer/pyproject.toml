@@ -1,3 +1,4 @@
+# uv project for the trainer container (step 3: train.py and train_inrace.py). Exact versions in uv.lock
 [project]
 name = "model-trainer"
 version = "0.1.0"

@@ -4,9 +4,11 @@ import main
 import pandas as pd
 from fastapi.testclient import TestClient
 
+# These tests call the real FastAPI app in memory and read the real artifacts in data/artifacts (dvc pull first)
 client = TestClient(main.app)
 
 
+# Demo password on: no credentials -> 401, right Basic auth -> 200
 def test_optional_demo_password(monkeypatch):
     monkeypatch.setenv("WHYLAP_DEMO_PASSWORD", "test-secret")
     assert client.get("/api/health").status_code == 401
@@ -15,6 +17,7 @@ def test_optional_demo_password(monkeypatch):
     assert response.status_code == 200
 
 
+# Same, with only the SHA-256 hash of the password configured
 def test_optional_demo_password_hash(monkeypatch):
     monkeypatch.delenv("WHYLAP_DEMO_PASSWORD", raising=False)
     monkeypatch.setenv(
@@ -27,6 +30,7 @@ def test_optional_demo_password_hash(monkeypatch):
     assert client.get("/api/health", headers={"Authorization": f"Basic {correct}"}).status_code == 200
 
 
+# Race list: 172 races, newest first, with both capabilities
 def test_catalog_uses_real_prerace_artifact():
     response = client.get("/api/races")
     assert response.status_code == 200
@@ -37,6 +41,7 @@ def test_catalog_uses_real_prerace_artifact():
     assert body[0]["capabilities"] == {"preRace": True, "replay": True}
 
 
+# Forecast never contains the outcome; results only via the separate endpoint
 def test_prerace_and_results_are_separate():
     prediction = client.get("/api/races/2025_01/prerace?model_id=original")
     assert prediction.status_code == 200
@@ -50,6 +55,7 @@ def test_prerace_and_results_are_separate():
     assert "finishPosition" in results.json()["results"][0]
 
 
+# Unknown model -> 422; pre-race test split has 958 rows / 48 races
 def test_prerace_model_allowlist_and_evaluation():
     assert client.get("/api/races/2025_01/prerace?model_id=unknown").status_code == 422
     response = client.get("/api/evaluation?task=preRace&model_id=original&split=test")
@@ -57,11 +63,13 @@ def test_prerace_model_allowlist_and_evaluation():
     assert response.json()["counts"] == {"rows": 958, "races": 48}
 
 
+# Probability history needs through_lap (prevents asking for the full race)
 def test_replay_requires_through_lap():
     response = client.get("/api/races/2025_01/drivers/aaa/probs?model_id=inrace-logreg-v0.2")
     assert response.status_code == 422
 
 
+# Replay laps, lap snapshot without labels, in-race model beats the leader baseline
 def test_real_replay_artifact_and_evaluation():
     manifest = client.get("/api/races/2025_24/laps")
     assert manifest.status_code == 200
@@ -80,6 +88,7 @@ def test_real_replay_artifact_and_evaluation():
     assert body["metrics"]["all"]["win_brier"]["model"] < body["metrics"]["all"]["win_brier"]["leader_baseline"]
 
 
+# With fake data: snapshot hides label columns, history stops at through_lap
 def test_replay_allowlist_and_history_truncation(monkeypatch):
     fake = pd.DataFrame(
         [
