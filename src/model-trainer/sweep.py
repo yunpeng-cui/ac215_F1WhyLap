@@ -138,6 +138,14 @@ def main() -> int:
         help="races between refits. 1 is the realistic cadence; a larger step trades realism for "
         "time and is recorded in the config, so the two can never be confused afterwards.",
     )
+    parser.add_argument(
+        "--feature-cache",
+        type=Path,
+        default=None,
+        help="directory to keep built feature tables in. F2 takes about 10 minutes to build and "
+        "every model that uses it pays that again; the key carries the feature version, so a "
+        "definition change invalidates the entry instead of quietly reusing it.",
+    )
     parser.add_argument("--seed", type=int, default=0)
     args = parser.parse_args()
     # Stamped once per sweep, so every row written by this pass carries the same value and
@@ -172,7 +180,7 @@ def main() -> int:
         sets = FEATURE_GRID[feature_name]
         started = time.perf_counter()
         base_config = Config(model=args.model, features=sets, seed=args.seed, retrain_every=args.retrain_every)
-        prepared = prepare_features(df, meta, base_config, verbose=False)
+        prepared = prepare_features(df, meta, base_config, verbose=False, cache=args.feature_cache)
         print(
             f"[{feature_name}] features built in {time.perf_counter() - started:.0f}s "
             f"({len(prepared[1])} numeric + {len(prepared[2])} categorical)",

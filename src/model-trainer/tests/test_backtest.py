@@ -492,3 +492,39 @@ def test_a_scattered_frame_would_have_been_caught_by_the_group_count():
     snapshot = scattered.groupby(SNAPSHOT, sort=False).ngroup().to_numpy()
     runs = 1 + int((snapshot[1:] != snapshot[:-1]).sum())
     assert runs > scattered.groupby(SNAPSHOT).ngroups
+
+
+def test_a_cached_feature_table_matches_the_one_it_replaces(tmp_path):
+    """A cache that returned a different table from the build would be worse than no cache."""
+    from backtest import Config, prepare_features
+
+    config = Config(features=("F1",))
+    built, num_a, cat_a = prepare_features(make_dataset(), META, config, verbose=False, cache=tmp_path)
+    cached, num_b, cat_b = prepare_features(make_dataset(), META, config, verbose=False, cache=tmp_path)
+    assert num_a == num_b and cat_a == cat_b
+    pd.testing.assert_frame_equal(built, cached)
+
+
+def test_the_cache_key_changes_when_a_feature_definition_changes(monkeypatch):
+    """Serving a table built under the old definition would silently mix two experiments."""
+    import features as feature_sets
+    from backtest import Config, feature_cache_key
+
+    config = Config(features=("F4",))
+    before = feature_cache_key("v0.4", config)
+    monkeypatch.setattr(feature_sets, "FEATURES_VERSION", feature_sets.FEATURES_VERSION + 1)
+    assert feature_cache_key("v0.4", config) != before
+    monkeypatch.setattr(feature_sets, "F4_VARIANT", "something-else")
+    assert feature_cache_key("v0.4", config) != before
+
+
+def test_different_feature_sets_and_data_versions_do_not_share_an_entry():
+    from backtest import Config, feature_cache_key
+
+    keys = {
+        feature_cache_key("v0.4", Config(features=("F1",))),
+        feature_cache_key("v0.4", Config(features=("F1", "F3"))),
+        feature_cache_key("v0.5", Config(features=("F1",))),
+        feature_cache_key("v0.4", Config(features=("F1",), use_extra=True)),
+    }
+    assert len(keys) == 4

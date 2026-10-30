@@ -220,8 +220,21 @@ def normalise(frame: pd.DataFrame, probability: pd.Series, total: int) -> pd.Ser
     return (probability / lap_sum.replace(0, np.nan) * total).clip(upper=1.0).fillna(probability)
 
 
+def feature_cache_key(data_version: str | None, config: Config) -> str:
+    """Identifies a built feature table. The feature definitions are part of the key, so a run
+    can never pick up a table built before a definition changed."""
+    parts = [
+        str(data_version),
+        "+".join(config.features) or "F0",
+        f"extra={int(config.use_extra)}",
+        f"fv={feature_sets.FEATURES_VERSION}",
+        f"f4={feature_sets.F4_VARIANT}",
+    ]
+    return "-".join(parts).replace("/", "_")
+
+
 def prepare_features(
-    df: pd.DataFrame, meta: dict, config: Config, verbose: bool = True
+    df: pd.DataFrame, meta: dict, config: Config, verbose: bool = True, cache: Path | None = None
 ) -> tuple[pd.DataFrame, list[str], list[str]]:
     """Build the derived columns once and report which ones the model should read.
 
@@ -268,6 +281,19 @@ def prepare_features(
         )
 
     df[categorical] = df[categorical].astype(str)
+    if cache is not None:
+        # Written only after the sort below, so a cached table already satisfies the contract
+        # the models rely on. The key carries the feature version, so a definition change
+        # invalidates it rather than quietly serving a table built under the old one.
+        key = feature_cache_key(meta.get("version"), config)
+        path = cache / f"{key}.parquet"
+        names = cache / f"{key}.json"
+        if path.exists() and names.exists():
+            kept = json.loads(names.read_text(encoding="utf-8"))
+            if verbose:
+                print(f"  features read from cache: {path.name}", flush=True)
+            return pd.read_parquet(path), kept["numeric"], kept["categorical"]
+
     # Every model that scores drivers against each other within a lap needs that lap's rows
     # adjacent: a conditional logit and a ranker both find their groups by looking for runs of
     # equal values, not by grouping. Some feature builders sort driver-major to compute a
@@ -276,6 +302,13 @@ def prepare_features(
     # comparison, and the model trains on almost nothing while reporting no error at all.
     # Restoring the order here fixes it once for everything downstream.
     df = df.sort_values(SNAPSHOT, kind="stable").reset_index(drop=True)
+
+    if cache is not None:
+        cache.mkdir(parents=True, exist_ok=True)
+        df.to_parquet(cache / f"{key}.parquet", index=False)
+        (cache / f"{key}.json").write_text(
+            json.dumps({"numeric": numeric, "categorical": categorical}), encoding="utf-8"
+        )
     return df, numeric, categorical
 
 
