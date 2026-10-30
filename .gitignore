@@ -234,3 +234,6 @@ frontend/%USERPROFILE%/
 .uv-bin*/
 .uv-python/
 .tmp/
+
+# Weights & Biases offline runs (synced with `wandb sync`, never committed)
+wandb/

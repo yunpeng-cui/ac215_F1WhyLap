@@ -4,6 +4,7 @@ Run: cd src/data-processor && uv run pytest
 """
 
 import pandas as pd
+import pytest
 from process_inrace import process_race
 
 DRIVERS = ["AAA", "BBB", "CCC", "DDD", "EEE", "FFF"]
@@ -287,3 +288,52 @@ def test_quali_gap_uses_q1_only_and_is_capped():
     assert gap["AAA"] == 0
     assert round(gap["BBB"], 3) == 0.5
     assert gap["FFF"] == 7
+
+
+def test_pit_lane_time_is_stitched_across_the_lap_boundary():
+    """The car enters the pit lane on the in-lap and leaves on the next one, so the duration
+    only exists as a pair. In the fixture the stop starts 5s before the end of lap 5 and the
+    car rejoins 5s into lap 6, so the lane time is those two pieces of the two laps."""
+    laps, results = make_race(n_laps=10, pit_lap=5)
+    df, report = run(laps, results)
+    one = driver(df, "AAA")
+    assert one.loc[5, "PitThisLap"] == 1
+    assert one.loc[5, "PitLaneTime"] == pytest.approx(10.0)
+    assert report["pit_stops"] == 6
+    assert report["pit_lane_time_missing"] == 0
+
+
+def test_pit_lane_time_is_absent_on_laps_without_a_stop():
+    laps, results = make_race(n_laps=10, pit_lap=5)
+    df, _ = run(laps, results)
+    one = driver(df, "AAA")
+    assert pd.isna(one.loc[4, "PitLaneTime"]) and pd.isna(one.loc[6, "PitLaneTime"])
+
+
+def test_a_car_that_pits_and_never_rejoins_has_no_lane_time():
+    """Retiring in the pits leaves an in-lap with no matching out-lap. It must come back empty
+    rather than as a number stitched to some later, unrelated lap."""
+    laps, results = make_race(n_laps=10, pit_lap=5)
+    laps = laps[~((laps.Driver == "AAA") & (laps.LapNumber > 5))]
+    df, report = run(laps, results)
+    one = driver(df, "AAA")
+    assert pd.isna(one.loc[5, "PitLaneTime"])
+    assert report["pit_lane_time_missing"] == 1
+
+
+def test_a_red_flag_stoppage_does_not_become_a_two_hour_pit_stop():
+    """Cars sit in the pit lane for the length of a red flag. Treating that as the stop would
+    put an hour-long outlier into the feature."""
+    laps, results = make_race(n_laps=10, pit_lap=5)
+    out_lap = (laps.Driver == "AAA") & (laps.LapNumber == 6)
+    laps.loc[out_lap, "PitOutTime"] = laps.loc[out_lap, "PitOutTime"] + 3600
+    df, _ = run(laps, results)
+    assert pd.isna(driver(df, "AAA").loc[5, "PitLaneTime"])
+
+
+def test_a_slow_stop_is_distinguishable_from_a_clean_one():
+    laps, results = make_race(n_laps=10, pit_lap=5)
+    slow = (laps.Driver == "BBB") & (laps.LapNumber == 6)
+    laps.loc[slow, "PitOutTime"] = laps.loc[slow, "PitOutTime"] + 4.0
+    df, _ = run(laps, results)
+    assert driver(df, "BBB").loc[5, "PitLaneTime"] - driver(df, "AAA").loc[5, "PitLaneTime"] == pytest.approx(4.0)
