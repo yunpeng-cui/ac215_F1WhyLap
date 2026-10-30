@@ -186,3 +186,76 @@ def test_adding_laps_to_a_race_does_not_change_what_is_learned():
     sparse = DriverOffsets(sigma=0.5).fit(make_frame(races=25, drivers=4, laps=10, winner="d0"))
     dense = DriverOffsets(sigma=0.5).fit(make_frame(races=25, drivers=4, laps=60, winner="d0"))
     assert sparse.offsets_["d0"] == pytest.approx(dense.offsets_["d0"], rel=0.15)
+
+
+# ---------- the hierarchical version ----------
+
+
+def make_hier_frame(races: int = 40, drivers: int = 5, laps: int = 20, winner: str = "d0") -> pd.DataFrame:
+    frame = make_frame(races=races, drivers=drivers, laps=laps, winner=winner)
+    # Two constructors, so a team-season term has something to separate.
+    frame["TeamId"] = np.where(frame["DriverId"].isin(["d0", "d1"]), "alpha", "beta")
+    return frame
+
+
+def test_zeroing_the_extra_priors_reduces_it_to_the_simple_layer():
+    """The comparison between the two is only fair if one is a special case of the other."""
+    from offsets import HierarchicalOffsets
+
+    frame = make_hier_frame()
+    simple = DriverOffsets(sigma=0.3).fit(frame)
+    full = HierarchicalOffsets(sigma=0.3, sigma_team=0.0, sigma_stage=0.0).fit(frame)
+    for name in simple.offsets_:
+        assert full.offsets_[name] == pytest.approx(simple.offsets_[name], abs=1e-3)
+
+
+def test_the_stage_term_is_shrunk_harder_than_the_level_by_default():
+    from offsets import HierarchicalOffsets
+
+    layer = HierarchicalOffsets()
+    assert layer.sigma_stage < layer.sigma
+
+
+def test_a_team_that_wins_in_one_season_only_does_not_move_the_driver_term():
+    """The point of the team-season term: a car that was strong for one year should be charged
+    to that car-year, not to the driver's long-run effect."""
+    from offsets import HierarchicalOffsets
+
+    frame = make_hier_frame(races=40, winner="d0")
+    frame["Season"] = np.where(frame["Round"] <= 20, 2023, 2024)
+    # alpha wins everything in 2023 and nothing in 2024.
+    frame["won"] = np.where(
+        frame["Season"] == 2023, (frame["DriverId"] == "d0").astype(int), (frame["DriverId"] == "d4").astype(int)
+    )
+    layer = HierarchicalOffsets(sigma=0.3, sigma_team=0.5, sigma_stage=0.05).fit(frame)
+    assert layer.team_offsets_["alpha@2023"] > layer.team_offsets_["alpha@2024"]
+
+
+def test_the_corrected_probabilities_still_sum_to_one_within_a_lap():
+    from offsets import HierarchicalOffsets
+
+    frame = make_hier_frame(races=12)
+    layer = HierarchicalOffsets(sigma=0.5, sigma_team=0.5, sigma_stage=0.2).fit(frame)
+    frame = frame.assign(corrected=layer.transform(frame))
+    totals = frame.groupby(["Season", "Round", "LapNumber"])["corrected"].sum()
+    assert np.allclose(totals.to_numpy(), 1.0)
+
+
+def test_an_unseen_driver_and_an_unseen_team_both_get_nothing():
+    from offsets import HierarchicalOffsets
+
+    frame = make_hier_frame(races=20)
+    layer = HierarchicalOffsets(sigma=0.5, sigma_team=0.5).fit(frame)
+    # A whole lap: renormalising within a partial lap would correctly change the numbers, and
+    # that would be the test's fault rather than the layer's.
+    first = frame[(frame.Round == 1) & (frame.LapNumber == 1)]
+    novel = first.copy()
+    novel["DriverId"], novel["TeamId"], novel["Season"] = "rookie", "newteam", 2099
+    assert np.allclose(layer.transform(novel), novel["base_prob"].to_numpy())
+
+
+def test_fitting_without_a_team_column_is_an_error():
+    from offsets import HierarchicalOffsets
+
+    with pytest.raises(ValueError, match="TeamId"):
+        HierarchicalOffsets().fit(make_hier_frame(races=5).drop(columns=["TeamId"]))

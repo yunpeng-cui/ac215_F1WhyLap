@@ -47,6 +47,14 @@ SNAPSHOT = ["Season", "Round", "LapNumber"]
 # to one phase, and few enough that a single race cannot dominate the likelihood.
 PROGRESS_POINTS = (0.25, 0.50, 0.75, 0.90)
 FLOOR = 1e-12
+# A prior whose width is zero holds the term at zero. Reading sigma <= 0 as "no penalty" would
+# turn the tightest possible prior into the loosest, which is the opposite of what a caller
+# switching a term off is asking for.
+PINNED = 1e12
+
+
+def precision(sigma: float) -> float:
+    return 1.0 / sigma**2 if sigma > 0 else PINNED
 
 
 def snapshot_rows(frame: pd.DataFrame, points: tuple[float, ...] = PROGRESS_POINTS) -> pd.DataFrame:
@@ -131,7 +139,7 @@ class DriverOffsets:
         totals = np.repeat(np.add.reduceat(target, starts), sizes)
         target = target / np.where(totals > 0, totals, 1.0)
         n_drivers = len(drivers)
-        precision = 1.0 / (self.sigma**2) if self.sigma > 0 else 0.0
+        penalty = precision(self.sigma)
 
         def objective(delta: np.ndarray) -> tuple[float, np.ndarray]:
             score = log_base + delta[who]
@@ -143,7 +151,7 @@ class DriverOffsets:
             n = max(self.n_groups_, 1)
             # The prior is not divided by the group count: shrinkage must not weaken simply
             # because more snapshots were taken from the same races.
-            return loss / n + precision * float(delta @ delta) / 2, grad / n + precision * delta
+            return loss / n + penalty * float(delta @ delta) / 2, grad / n + penalty * delta
 
         result = minimize(
             objective, np.zeros(n_drivers), jac=True, method="L-BFGS-B", options={"maxiter": self.max_iter}
@@ -176,3 +184,143 @@ class DriverOffsets:
         """Offsets as relative odds multipliers, which is the scale worth arguing about."""
         rows = [{"DriverId": d, "delta": v, "odds_multiplier": float(np.exp(v))} for d, v in self.offsets_.items()]
         return pd.DataFrame(rows).sort_values("delta", ascending=False).reset_index(drop=True)
+
+
+class HierarchicalOffsets(DriverOffsets):
+    """Candidate 4 in full: a long-run driver effect, a team-season effect, and a driver term
+    that is allowed to change across the race.
+
+        delta_{i,r,t} = a_{driver} + c_{team,season} + b_{driver} * (progress - 0.5)
+
+    The three pieces answer three different objections to the single-offset version in ADR-014.
+    `c` separates a car that was strong for one season from a driver who is strong across many,
+    which matters because pairings are reshuffled every winter. `b` lets identity matter more in
+    one phase of a race than another - the thing a linear model structurally cannot do, and the
+    mechanism proposed for why F4 hurt the closing laps most. Progress is centred at 0.5 so the
+    interaction vanishes mid-race and `a` keeps its meaning as the average effect.
+
+    Each family gets its own prior width. `sigma_stage` is deliberately the tightest: a slope is
+    estimated from the same races as the level, so it has strictly less to go on, and letting it
+    roam would buy a fit that cannot repeat. With `sigma_team` and `sigma_stage` at zero this
+    reduces exactly to `DriverOffsets`, which is what makes the comparison between them fair.
+    """
+
+    def __init__(
+        self,
+        sigma: float = 0.25,
+        sigma_team: float = 0.25,
+        sigma_stage: float = 0.05,
+        points: tuple[float, ...] = PROGRESS_POINTS,
+        max_iter: int = 300,
+    ):
+        super().__init__(sigma=sigma, points=points, max_iter=max_iter)
+        self.sigma_team = sigma_team
+        self.sigma_stage = sigma_stage
+        self.team_offsets_: dict[tuple, float] = {}
+        self.stage_offsets_: dict[str, float] = {}
+
+    @staticmethod
+    def _team_season(frame: pd.DataFrame) -> pd.Series:
+        return frame["TeamId"].astype(str) + "@" + frame["Season"].astype(str)
+
+    def fit(self, frame: pd.DataFrame) -> HierarchicalOffsets:
+        needed = {"base_prob", "won", "DriverId", "TeamId", "base_from_races", *SNAPSHOT}
+        missing = needed - set(frame.columns)
+        if missing:
+            raise ValueError(f"HierarchicalOffsets.fit needs {sorted(missing)}")
+        sample = snapshot_rows(frame[frame["base_from_races"] > 0], self.points).sort_values(SNAPSHOT)
+        self.n_races_ = int(sample.groupby(RACE).ngroups) if len(sample) else 0
+        if sample.empty:
+            return self
+
+        drivers = sorted(sample["DriverId"].dropna().unique())
+        teams = sorted(self._team_season(sample).dropna().unique())
+        self.drivers_, self.teams_ = drivers, teams
+        nd, nt = len(drivers), len(teams)
+        if not nd:
+            return self
+
+        groups = sample.groupby(SNAPSHOT, sort=False).ngroup().to_numpy()
+        starts = np.flatnonzero(np.r_[True, groups[1:] != groups[:-1]])
+        sizes = np.diff(np.r_[starts, len(groups)])
+        target = sample["won"].to_numpy(dtype=float)
+        keep = (sizes > 1) & (np.add.reduceat(target, starts) > 0)
+        if not keep.any():
+            return self
+        rows = np.concatenate([np.arange(s, s + n) for s, n, k in zip(starts, sizes, keep, strict=True) if k])
+        sizes = sizes[keep]
+        starts = np.concatenate([[0], np.cumsum(sizes)[:-1]])
+        self.n_groups_ = len(sizes)
+
+        who = sample["DriverId"].map({n: i for i, n in enumerate(drivers)}).to_numpy()[rows].astype(int)
+        crew = self._team_season(sample).map({n: i for i, n in enumerate(teams)}).to_numpy()[rows].astype(int)
+        stage = sample["RaceProgress"].to_numpy(dtype=float)[rows] - 0.5
+        log_base = np.log(np.clip(sample["base_prob"].to_numpy()[rows], FLOOR, None))
+        target = target[rows]
+        totals = np.repeat(np.add.reduceat(target, starts), sizes)
+        target = target / np.where(totals > 0, totals, 1.0)
+
+        # A term switched off is left out of the parameter vector rather than penalised into
+        # submission. Pinning it with a huge precision instead puts 1e12 and 1e1 in the same
+        # Hessian, and L-BFGS then spends its whole budget on the stiff directions and never
+        # moves the term that was supposed to stay free.
+        blocks = [
+            ("driver", nd, self.sigma, who, None),
+            ("team", nt, self.sigma_team, crew, None),
+            ("stage", nd, self.sigma_stage, who, stage),
+        ]
+        active = [(name, size, sigma, idx, scale) for name, size, sigma, idx, scale in blocks if sigma > 0]
+        offsets_at, total = {}, 0
+        for name, size, *_ in active:
+            offsets_at[name] = slice(total, total + size)
+            total += size
+        prior = np.concatenate([np.full(size, precision(sigma)) for _, size, sigma, _, _ in active])
+
+        def objective(w: np.ndarray) -> tuple[float, np.ndarray]:
+            score = log_base.copy()
+            for name, _size, _sigma, idx, scale in active:
+                piece = w[offsets_at[name]][idx]
+                score = score + (piece if scale is None else piece * scale)
+            highest = np.repeat(np.maximum.reduceat(score, starts), sizes)
+            exp = np.exp(score - highest)
+            probability = exp / np.repeat(np.add.reduceat(exp, starts), sizes)
+            residual = probability - target
+            loss = -float(np.sum(target * np.log(np.clip(probability, FLOOR, None))))
+            grad = np.concatenate(
+                [
+                    np.bincount(idx, weights=residual if scale is None else residual * scale, minlength=size)
+                    for _name, size, _sigma, idx, scale in active
+                ]
+            )
+            n = max(self.n_groups_, 1)
+            return loss / n + float(w @ (prior * w)) / 2, grad / n + prior * w
+
+        result = minimize(objective, np.zeros(total), jac=True, method="L-BFGS-B", options={"maxiter": self.max_iter})
+        w = result.x
+        zeros_d, zeros_t = np.zeros(nd), np.zeros(nt)
+        a = w[offsets_at["driver"]] if "driver" in offsets_at else zeros_d
+        c = w[offsets_at["team"]] if "team" in offsets_at else zeros_t
+        b = w[offsets_at["stage"]] if "stage" in offsets_at else zeros_d
+        self.offsets_ = dict(zip(drivers, a.tolist(), strict=True))
+        self.team_offsets_ = dict(zip(teams, c.tolist(), strict=True))
+        self.stage_offsets_ = dict(zip(drivers, b.tolist(), strict=True))
+        self.converged_ = bool(result.success)
+        return self
+
+    def delta(self, driver_ids: pd.Series) -> np.ndarray:  # pragma: no cover - needs the frame
+        raise NotImplementedError("HierarchicalOffsets needs the whole frame; call transform")
+
+    def transform(self, frame: pd.DataFrame, prob_col: str = "base_prob") -> np.ndarray:
+        base = np.clip(frame[prob_col].to_numpy(dtype=float), FLOOR, None)
+        a = frame["DriverId"].map(self.offsets_).fillna(0.0).to_numpy(dtype=float)
+        c = self._team_season(frame).map(self.team_offsets_).fillna(0.0).to_numpy(dtype=float)
+        b = frame["DriverId"].map(self.stage_offsets_).fillna(0.0).to_numpy(dtype=float)
+        delta = a + c + b * (frame["RaceProgress"].to_numpy(dtype=float) - 0.5)
+        weighted = base * np.exp(delta)
+        totals = (
+            pd.Series(weighted, index=pd.MultiIndex.from_frame(frame[SNAPSHOT]))
+            .groupby(level=[0, 1, 2])
+            .transform("sum")
+            .to_numpy()
+        )
+        return np.where(totals > 0, weighted / totals, base)

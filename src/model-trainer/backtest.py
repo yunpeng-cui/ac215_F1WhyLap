@@ -169,10 +169,26 @@ def lightgbm_factory(numeric: list[str], categorical: list[str], config: Config)
     return LightGBMModel(numeric, categorical, params=params, monotone=monotone, seed=config.seed)
 
 
+def ebm_factory(numeric: list[str], categorical: list[str], config: Config):
+    """An additive model whose shape functions are the explanation, not a post-hoc attribution."""
+    from ebm import EBMModel
+
+    return EBMModel(numeric, categorical, params=dict(config.params), seed=config.seed)
+
+
+def lambdarank_factory(numeric: list[str], categorical: list[str], config: Config):
+    """A listwise ranker, whose scores are mapped to probabilities by a swept temperature."""
+    from ranker import LambdaRankModel
+
+    return LambdaRankModel(numeric, categorical, params=dict(config.params), seed=config.seed)
+
+
 FACTORIES: dict[str, Callable] = {
     "logreg": logreg_factory,
     "condlogit": conditional_logit_factory,
     "lightgbm": lightgbm_factory,
+    "ebm": ebm_factory,
+    "lambdarank": lambdarank_factory,
 }
 
 

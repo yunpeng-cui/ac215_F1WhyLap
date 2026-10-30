@@ -46,6 +46,11 @@ FEATURE_GRID = {
     # F4 split in half, to say which part costs the accuracy rather than guessing from the whole.
     "F0+F1+F4H": ("F1", "F4H"),
     "F0+F1+F4I": ("F1", "F4I"),
+    # F2 and F3 were last measured before the pit-cost feature was repaired and while F4 still
+    # used an expanding history, so their earlier verdict was reached on a broken baseline.
+    "F0+F1+F2": ("F1", "F2"),
+    "F0+F1+F3": ("F1", "F3"),
+    "F0+F1+F2+F3": ("F1", "F2", "F3"),
     "F0+all": ("F1", "F2", "F3", "F4"),
 }
 
@@ -70,6 +75,13 @@ PARAM_GRID = {
         "monotone": [True],
         "reg_lambda": [1.0, 10.0],
     },
+    # An EBM bags several models per fit and a backtest refits 48 times per configuration, so
+    # the grid is small by necessity. `interactions` is the knob that matters: at zero the model
+    # is purely additive, which is what buys the readable shape functions.
+    "ebm": {"interactions": [0, 10], "outer_bags": [2], "learning_rate": [0.02]},
+    # A ranker's score is not a probability. `temperature` is the mapping, swept rather than
+    # assumed, so that a failure to calibrate shows up as a result instead of a bug.
+    "lambdarank": {"n_estimators": [80], "temperature": [0.5, 1.0, 2.0, 4.0]},
 }
 
 
