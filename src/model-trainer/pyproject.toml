@@ -9,4 +9,15 @@ dependencies = [
     "gcsfs>=2024.6",
     "scikit-learn>=1.5",
     "joblib>=1.4",
+    "scipy>=1.18.1",
+    "lightgbm>=4.7.0",
+]
+
+[tool.pytest.ini_options]
+pythonpath = ["."]
+
+[dependency-groups]
+dev = [
+    "pytest>=9.2.0",
+    "wandb>=0.31.0",
 ]
