@@ -203,11 +203,30 @@ has to come from deterministic rendering of verified facts.
 
 ---
 
-## 5. The EBM is not the answer to this
+## 5. The EBM, reassessed
 
-Measured: 38% worse than LightGBM on the closing quarter, five times slower to fit. That alone
-settles it, but there is a second reason that matters more for this document: **its additivity
-lives in score space too.**
+**The 38% figure this section was built on was wrong.** It came from a single-fold probe. Under
+the expanding window the EBM scores 0.01996 over all laps and 0.01062 in the closing quarter,
+against the conditional logit's 0.01934 and 0.01068 — and paired race by race the difference is
+t = -0.51 and t = -0.11, with both bootstrap intervals containing zero. On the closing quarter
+it is **better on 16 of 24 races**. It is not measurably worse than the best model we have.
+
+It carried a handicap while scoring that: it was refitted every fourth race rather than every
+race, because one fit costs 59s. A run at every race is queued; until it lands, the comparison
+above understates it rather than flattering it.
+
+This is the third time a single-fold probe exaggerated a difference tonight — F4's damage read
+18-40% on one fold and 7-13% in the expanding window, and this read 38% against 1.7%. The
+pattern is consistent enough to state as a rule: **a single fold is for finding parameter ranges
+and ruling out disasters, not for sizing the gap between two models.**
+
+So the choice is no longer "readable but 38% worse". It is between an inherently additive model
+and post-hoc attribution on a tree model, at a cost in accuracy that has not been shown to
+exist. That tilts it, and the review's reasoning — "not worth that loss for readability" —
+was answered on a premise that turned out to be false.
+
+One caution survives, and it is the reason this is not yet a decision: **its additivity lives in
+score space too.**
 
     s_i = beta_0 + sum_j f_j(x_ij)
 
@@ -226,11 +245,15 @@ What a viewer actually needs is none of those things:
 
 LightGBM plus TreeSHAP can be part of that, but **stable and reproducible is not sufficient — it
 has to be faithful to the whole pipeline.** An explanation that reliably omits the normalisation
-is reliably misleading.
+is reliably misleading. And this is where the EBM's advantage is real rather than aesthetic:
+there is no gap between the model and its explanation to bridge, because the shape functions
+*are* the model. The normalisation still has to be handled, but only once, rather than once for
+the model and again for the attribution method layered over it.
 
-The EBM keeps a role as an analysis tool: reading overall shapes, checking for relationships that
-should not exist. Used as a surrogate for another model it would need its own fidelity measured,
-and its explanation is never LightGBM's explanation.
+Pending: the EBM refitted at every race, and a paired comparison of it against LightGBM rather
+than only against the conditional logit. If it holds up, the first version should be built on
+the EBM and the question in this document becomes much smaller — normalisation only, with no
+post-hoc attribution to validate.
 
 ---
 
