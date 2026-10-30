@@ -274,3 +274,74 @@ next step in section 4 - a model that can represent the interaction rather than 
 
 **Next:** LightGBM with monotonic constraints and an EBM, both on F0+F1, measured by this same
 harness. Then an ablation inside F1 to find which of the three groups carries the gain.
+
+---
+
+## Candidate 10: a sequence model over laps
+
+Written 2026-10-29 as a plan, not as a result. Nothing here has been run.
+
+### What a token is
+
+A token is **one driver's state on one lap**: the same vector the other models take as a row.
+A lap is therefore a *set* of tokens, one per car still running, and a race is a sequence of
+those sets. This is the definition that was agreed, and it is worth being exact about what it
+implies, because the obvious encoder is wrong for it.
+
+Rows within a lap have **no order**. The cars have an order - their positions - but that is a
+*feature*, not a sequence index. An encoder that reads the rows as a sequence will learn
+something from the order they happen to sit in the table, which is an artefact. So the within-lap
+encoder has to be **permutation-equivariant**: permuting the cars must permute the outputs and
+change nothing else. Self-attention without positional encoding has exactly that property; an
+LSTM over the rows does not.
+
+Across laps the order is real and causal, so the across-lap model is an ordinary sequence model
+with a **causal mask**. A lap may attend to earlier laps and never to later ones.
+
+That gives a two-level shape:
+
+```
+within a lap   self-attention over the cars, no positional encoding  -> one vector per car
+across laps    causal attention or a recurrence over those vectors   -> one vector per car-lap
+head           softmax over the cars in the lap being predicted
+```
+
+The head is the same conditional-logit form already in use, so the sequence model replaces the
+*scorer* and keeps the probability structure that works.
+
+### What makes this hard here
+
+**There are 123 training races.** Not 134,904 rows: `won` is constant within a driver-race, so
+the independent outcomes number about 2,400 and the races about 123. Every candidate so far has
+lost accuracy as capacity went up - LightGBM peaked at 80 trees and degraded steadily past it,
+the EBM was worse at 500 rounds than at 200. A transformer is far more capacious than either.
+The honest prior is that this overfits, and the experiment is worth running to find out *how
+badly* and *whether any regularisation closes the gap*, not in the expectation of a win.
+
+**Practice, qualifying and sprint sessions are the obvious way to get more data.** They are
+already collected (`collect_sessions.py`, `raw/sessions-v0.1/lap_state/`). They have lap states
+but no "who won the race" label, so they can pretrain a representation - next-lap state
+prediction, or masked state reconstruction - without touching the win head. That is the main
+argument for trying a sequence model at all: it is the only candidate that can use unlabelled
+sessions.
+
+**A GPU is probably not needed and should not be assumed.** The sequence is short (50-70 laps),
+the set is small (20 cars), and the table is 200k rows. A model small enough not to overfit 123
+races is small enough to train on a CPU in minutes. If a run needs a GPU, that is a signal the
+model is too big for the data rather than a reason to find a GPU.
+
+### How it would be measured
+
+Identically to everything else, or the comparison is worthless: the expanding window, race-equal
+weighted Brier as the primary number, the closing-quarter gate, and a paired per-race t against
+the current best. Pretraining on practice and qualifying must respect the same time boundary -
+only sessions from strictly earlier races.
+
+### Order of work
+
+1. The data path: assemble lap sets from `processed/v0.4` into padded tensors with a running
+   mask, and check it round-trips to the same rows the other models see.
+2. The smallest honest model: one attention block within the lap, one across laps, the existing
+   softmax head. Measure it. If it cannot match the conditional logit on F0+F1, stop and report.
+3. Only if step 2 is close: pretrain on practice and qualifying, and measure the difference the
+   extra data makes. That number is the real question this candidate exists to answer.
