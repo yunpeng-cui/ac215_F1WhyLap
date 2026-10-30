@@ -19,7 +19,7 @@ def make_laps(laps: int = 120, drivers: int = 8, seed: int = 0) -> tuple[pd.Data
     for lap in range(laps):
         quality = rng.normal(size=drivers)
         order = np.argsort(-quality)
-        for rank, who in enumerate(order):
+        for rank, _who in enumerate(order):
             rows.append(
                 {
                     "Position": float(rank + 1),
