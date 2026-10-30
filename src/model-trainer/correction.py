@@ -30,10 +30,15 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 from backtest import Config, prepare_features, race_weighted_brier, run
-from offsets import DriverOffsets
+from offsets import DriverOffsets, HierarchicalOffsets
 
 RACE = ["Season", "Round"]
 SIGMAS = (0.05, 0.1, 0.2, 0.4, 0.8)
+# The hierarchical layer has three widths. Sweeping all three would spend the inner split on a
+# grid it cannot resolve, so the team width tracks the driver width and the slope is held at a
+# fifth of it: a slope is estimated from the same races as the level and has strictly less to
+# go on, so letting it roam buys a fit that cannot repeat.
+STAGE_RATIO = 0.2
 LATE_STAGE = 0.75
 
 
@@ -48,14 +53,21 @@ def out_of_fold(df: pd.DataFrame, meta: dict, config: Config, prepared) -> pd.Da
     return both.rename(columns={"win_prob": "base_prob", "train_races": "base_from_races"})
 
 
-def walk(history: pd.DataFrame, evaluate_on: pd.DataFrame, sigma: float) -> pd.DataFrame:
+def build_layer(sigma: float, hierarchical: bool):
+    """One sigma controls all three widths, in the fixed ratio documented above."""
+    if not hierarchical:
+        return DriverOffsets(sigma=sigma)
+    return HierarchicalOffsets(sigma=sigma, sigma_team=sigma, sigma_stage=sigma * STAGE_RATIO)
+
+
+def walk(history: pd.DataFrame, evaluate_on: pd.DataFrame, sigma: float, hierarchical: bool = False) -> pd.DataFrame:
     """Fit the offsets on everything strictly earlier, then correct one race. Repeat."""
     corrected = []
     for (season, rnd), race in evaluate_on.groupby(RACE, sort=True):
         earlier = history[(history.Season < season) | ((history.Season == season) & (history.Round < rnd))]
         if earlier.empty:
             continue
-        layer = DriverOffsets(sigma=sigma).fit(earlier)
+        layer = build_layer(sigma, hierarchical).fit(earlier)
         corrected.append(race.assign(corrected_prob=layer.transform(race), fitted_on=layer.n_races_))
     return pd.concat(corrected, ignore_index=True) if corrected else pd.DataFrame()
 
@@ -87,6 +99,11 @@ def main() -> int:
     parser.add_argument("--model", default="condlogit")
     parser.add_argument("--features", default="F1")
     parser.add_argument("--params", default=None, help="JSON for the base model, e.g. '{\"l2\": 0.0}'")
+    parser.add_argument(
+        "--hierarchical",
+        action="store_true",
+        help="add a team-season term and a driver term that varies with race progress",
+    )
     parser.add_argument("--out", type=Path, default=None)
     args = parser.parse_args()
 
@@ -112,7 +129,7 @@ def main() -> int:
 
     chosen, best = None, None
     for sigma in SIGMAS:
-        walked = walk(inner_history, inner_eval, sigma)
+        walked = walk(inner_history, inner_eval, sigma, args.hierarchical)
         if walked.empty:
             continue
         overall, _ = score(walked, "corrected_prob")
@@ -126,7 +143,7 @@ def main() -> int:
     print(f"\nchosen sigma {chosen}, on {inner_season} alone\n", flush=True)
 
     # --- the one pass over 2024 ---
-    walked = walk(base, validation, chosen)
+    walked = walk(base, validation, chosen, args.hierarchical)
     rows = []
     for label, late in (("all laps", False), ("closing quarter", True)):
         base_b, _ = score(walked, "base_prob", late)
@@ -140,7 +157,7 @@ def main() -> int:
             flush=True,
         )
 
-    final = DriverOffsets(sigma=chosen).fit(base)
+    final = build_layer(chosen, args.hierarchical).fit(base)
     table = final.table()
     print(f"\noffsets fitted on all {final.n_races_} races, {final.n_groups_} snapshots:")
     print(pd.concat([table.head(6), table.tail(4)]).to_string(index=False, float_format=lambda v: f"{v:.4f}"))
@@ -151,8 +168,20 @@ def main() -> int:
 
     if args.out:
         args.out.mkdir(parents=True, exist_ok=True)
-        pd.DataFrame(rows).to_csv(args.out / f"correction-{args.model}-{'-'.join(sets)}.csv", index=False)
-        table.to_csv(args.out / f"offsets-{args.model}-{'-'.join(sets)}.csv", index=False)
+        kind = "hier" if args.hierarchical else "driver"
+        pd.DataFrame(rows).to_csv(args.out / f"correction-{kind}-{args.model}-{'-'.join(sets)}.csv", index=False)
+        table.to_csv(args.out / f"offsets-{kind}-{args.model}-{'-'.join(sets)}.csv", index=False)
+        if args.hierarchical:
+            teams = pd.DataFrame(
+                [
+                    {"team_season": k, "delta": v, "odds_multiplier": float(np.exp(v))}
+                    for k, v in final.team_offsets_.items()
+                ]
+            ).sort_values("delta", ascending=False)
+            teams.to_csv(args.out / f"teams-{args.model}-{'-'.join(sets)}.csv", index=False)
+            print("")
+            print("top team-seasons:")
+            print(teams.head(5).to_string(index=False, float_format=lambda v: f"{v:.4f}"))
         print(f"\nwritten to {args.out}")
     return 0
 

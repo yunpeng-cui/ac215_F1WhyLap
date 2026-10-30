@@ -78,7 +78,18 @@ PARAM_GRID = {
     # An EBM bags several models per fit and a backtest refits 48 times per configuration, so
     # the grid is small by necessity. `interactions` is the knob that matters: at zero the model
     # is purely additive, which is what buys the readable shape functions.
-    "ebm": {"interactions": [0, 10], "outer_bags": [2], "learning_rate": [0.02]},
+    # Settled by probe: at the library's own pace one fit takes 294s, which is 235 minutes for a
+    # single backtest configuration. Raising the learning rate and capping rounds brings that to
+    # 59s with better accuracy, so the cheap settings are the defaults here and `interactions`
+    # is the only thing swept - it is what decides whether the model is additive at all.
+    "ebm": {
+        "interactions": [0, 10],
+        "outer_bags": [1],
+        "learning_rate": [0.10],
+        "max_rounds": [200],
+        "max_bins": [64],
+        "early_stopping_rounds": [20],
+    },
     # A ranker's score is not a probability. `temperature` is the mapping, swept rather than
     # assumed, so that a failure to calibrate shows up as a result instead of a bug.
     "lambdarank": {"n_estimators": [80], "temperature": [0.5, 1.0, 2.0, 4.0]},
@@ -120,6 +131,13 @@ def main() -> int:
     )
     parser.add_argument("--out", type=Path, default=None)
     parser.add_argument("--wandb", action="store_true")
+    parser.add_argument(
+        "--retrain-every",
+        type=int,
+        default=1,
+        help="races between refits. 1 is the realistic cadence; a larger step trades realism for "
+        "time and is recorded in the config, so the two can never be confused afterwards.",
+    )
     parser.add_argument("--seed", type=int, default=0)
     args = parser.parse_args()
     # Stamped once per sweep, so every row written by this pass carries the same value and
@@ -153,7 +171,7 @@ def main() -> int:
     for feature_name in wanted:
         sets = FEATURE_GRID[feature_name]
         started = time.perf_counter()
-        base_config = Config(model=args.model, features=sets, seed=args.seed)
+        base_config = Config(model=args.model, features=sets, seed=args.seed, retrain_every=args.retrain_every)
         prepared = prepare_features(df, meta, base_config, verbose=False)
         print(
             f"[{feature_name}] features built in {time.perf_counter() - started:.0f}s "
