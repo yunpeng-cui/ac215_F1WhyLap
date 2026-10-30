@@ -1,164 +1,248 @@
 # Explaining an in-race probability
 
-Design only, written 2026-10-29. Nothing here is implemented. Scope for tonight was settled as
-design and thinking; the explanation output is to be a standalone artifact rather than an API
-change, because another workstream is editing `src/api-service/` and `frontend/` at the same
-time, and no LLM is in the first version.
+Design only, written 2026-10-29 and revised the same evening after review. Nothing is
+implemented. The output is a standalone artifact rather than an API change, because another
+workstream is editing `src/api-service/` and `frontend/`; no LLM in the first version.
 
-Three products need explanations, and they are not the same problem:
+The organising principle, from the review: **one explanation service covers the whole
+computation — field state, model output, normalisation, final probability — and the commentary
+and the agent consume only what it publishes, under a time boundary.** They never reach past it
+into the data.
 
-| | when | constraint |
+Two things were wrong in the first draft and are corrected below, because both were load-bearing:
+
+1. **The two models do not share a score space.** We normalise `q_i / sum_k q_k`. For the
+   conditional logit `q_i = exp(w·x_i)` so `z_i = w·x_i`. For LightGBM `q_i = sigma(m_i)`, so
+   `z_i = log sigma(m_i)` and **not** the raw margin. The same softmax decomposition cannot be
+   applied to both models' raw outputs.
+2. **"Relative to the field mean" explains the wrong quantity.** `w_j (x_ij - mean_j)` exactly
+   explains `log p_i` minus the *geometric* mean of the others' log-probabilities, not the win
+   probability. It also discards the shape of the competition: one strong rival and many weak
+   ones can share a mean with a uniformly mediocre field and mean something quite different.
+
+A consequence of (1) worth keeping: in the purely linear conditional logit a feature that takes
+the same value for every car in a lap — a safety-car flag, track temperature, race progress —
+cancels in the softmax and moves nobody. It can only act through interactions, through values
+that differ between cars, or through non-linearity. **This does not transfer to LightGBM**,
+where a common shift in `m` survives `log sigma`. The service should assert the cancellation
+holds for the linear model rather than assume it.
+
+---
+
+## 1. What to decompose
+
+Two objects are exact and both are worth publishing, for different questions.
+
+**Against a named rival** — "why is Verstappen favoured over Norris":
+
+    log(p_i / p_k) = z_i - z_k = sum_j w_j (x_ij - x_kj)        (conditional logit)
+
+**Against the field** — the log-odds of the number actually on screen:
+
+    logit(p_i) = z_i - log sum_{k != i} exp(z_k)
+
+The second term is a log-sum-exp over the rivals, not an average. That is the correction: a
+single very strong rival dominates it in a way a mean cannot express.
+
+For LightGBM, TreeSHAP stays, but with its scope stated. It decomposes `q_i` — one car's binary
+probability — under a chosen output, background and feature-dependence assumption. **It does not
+decompose the normalisation we apply afterwards.** So it is kept for feature-level evidence and
+debugging, and the field-level explanation is computed separately on `z` as above.
+
+---
+
+## 2. Explaining the change, exactly and in percentage points
+
+The useful question is why the number moved, not why it is what it is. Hold the model version
+and the eligible set fixed, and define
+
+    a_t = log q_{i,t}                  b_t = log sum_{k != i} q_{k,t}
+    p_{i,t} = sigma(a_t - b_t)
+
+so
+
+    delta logit(p_i) = delta a - delta b
+
+exactly: what this driver's output did, and what the rest of the field's did. Note `a` already
+contains relative features — gaps, field strategy — so it is **not** "purely his own doing", and
+the sentence layer must not claim that.
+
+For percentage points, treat `a` and `b` as two players in `F(a, b) = sigma(a - b)` and take the
+Shapley value over the two orders of updating:
+
+    C_driver = ½[ F(a1,b0) - F(a0,b0) + F(a1,b1) - F(a0,b1) ]
+    C_field  = ½[ F(a0,b1) - F(a0,b0) + F(a1,b1) - F(a1,b0) ]
+    C_driver + C_field = p1 - p0
+
+Four evaluations of a sigmoid, exactly additive. The worked case to keep as a test: a driver
+pits under a safety car while the leader stays out. Naive commentary credits the stop; the
+decomposition should show much of the move sitting in `C_field`.
+
+**Units.** A move from 62% to 47% is **15 percentage points**, not "a 15% fall". The sentence
+templates enforce this, because it is the kind of error that reads fine and is simply wrong.
+
+Going below the two blocks — "how much was the pit stop" — needs a path integral along
+`s_k(alpha) = s_{k,0} + alpha * delta s_k`, in the spirit of integrated gradients, summing over
+features to `delta p_i`. It is worth noting what that buys and what it does not: the interpolated
+states are not states a car can be in, since tyre compound, position and the pit flag are not
+continuous. It remains a decomposition of the model along a chosen path, not a physical account.
+For LightGBM the same thing is better done as grouped Shapley over a handful of meaningful
+blocks (position and gaps, pace, tyres and stops, race control) on the full model-plus-
+normalisation function.
+
+**Not allowed:** subtracting one lap's TreeSHAP values from another's and calling the difference
+a contribution in probability points. That difference reconstructs a change in margin, not in
+the normalised probability.
+
+Three things leave this machinery and get their own channel, because interpolating them is
+meaningless:
+
+| event | handled as |
+|---|---|
+| retirement, reinstatement, any change of the eligible set | an eligibility change, stated plainly |
+| a new model version | "same model, new data" and "same data, new model", computed separately |
+| a corrected or late-arriving record | a data revision, never narrated as something that just happened on track |
+
+---
+
+## 3. Sentences: separate what may be said from what may be inferred
+
+The pipeline is: predict and attribute, build structured evidence, choose which facts are
+expressible, render by template, verify, publish — and fall back to the template if verification
+fails.
+
+The division that matters:
+
+| kind | may say | may not derive |
 |---|---|---|
-| replay | the race finished long ago | everything can be precomputed |
-| live | the race is running | incremental, and the future does not exist yet |
-| agent | a viewer asks a question | must not answer with anything after the current lap |
+| observation | "pitted on this lap, P1 to P4" | "that was a strategic error" |
+| model attribution | "position and gap changes lowered the prediction" | "the stop cost 15 points of real win probability" |
+| domain knowledge | "a stop generally costs time" | "this stop cost exactly N seconds" |
 
----
+The second column of row two is the trap: **a decomposition of the model is not a causal effect
+in the race.** Nothing in the attribution licenses a counterfactual.
 
-## 1. What we can attribute exactly, and what we cannot
+No LLM in the first version, and that is an ordering rather than a placeholder: an attribution
+that is wrong does not become right by being phrased fluently, it becomes harder to challenge.
+When one is added, it should return `claim_id + template_id`, with the numbers and names filled
+in by code. Free phrasing is allowed only if every sentence is checked against the evidence it
+claims — **a citation attached is not a citation that supports the sentence.** Sign checking
+alone is not enough either: a negative tyre contribution does not support "poor tyre management
+ruined his race".
 
-Both candidate models give an exact decomposition of a driver's **score**. Neither gives one of
-the **probability**, and the gap between those two sentences is the whole design problem.
-
-### The conditional logit is exactly linear
-
-    score_i = w . x_i          contribution of feature j to driver i is  w_j * x_ij
-
-No approximation, no sampling, no extra dependency. The weights are refitted per race by the
-expanding window, so the contributions are the ones that model actually used for that lap.
-
-### LightGBM is exact too, through TreeSHAP
-
-LightGBM computes it natively with `predict(..., pred_contrib=True)`. For a tree ensemble
-TreeSHAP is exact rather than sampled, so **no `shap` package is needed**. It returns one
-contribution per feature plus a base value, summing to the raw margin.
-
-### The part that is not exact for either
-
-We do not report a score. We report
-
-    P_i = softmax over the drivers running in that lap
-
-so `P_i` depends on **every other car as well**. "Verstappen is at 70%" has at least two causes:
-he is in a strong position, *and* nobody else is close. An attribution of his own score answers
-the first and is silent on the second, while the number on screen contains both.
-
-**Proposed resolution.** Report contributions relative to the field in that lap:
-
-    relative_ij = w_j * (x_ij - mean_j over the drivers in that lap)
-
-Because a softmax is invariant to adding a constant to every score, a feature that shifts every
-car equally - track temperature, laps remaining, a safety car - contributes exactly zero to the
-*relative* standing, which is the right answer and the one a viewer would agree with. "Everyone
-slowed for the safety car" should not appear as a reason anyone's chances changed.
-
-This is the first thing to ask the reviewer about, because it is a modelling choice dressed as a
-presentation choice, and the same question applies to TreeSHAP's margin contributions.
-
----
-
-## 2. Explaining the change is more useful than explaining the level
-
-What a viewer wants after a pit stop is not "why is he at 12%" but "why did he fall from 31%".
-For the conditional logit the score part is again exact:
-
-    delta_score_i = w . (x_i,t - x_i,t-1)
-
-but the probability change is not only that:
-
-    delta_log P_i = delta_score_i - delta_log( sum_j exp(score_j) )
-                    ^^^ his own doing      ^^^ what everyone else did
-
-The second term is shared by every driver on that lap. **"He lost 15 points because he pitted"
-is only true to the extent of the first term**; the rest is that the others did not pit. Both
-numbers exist and both should be carried, because a commentary layer that reports only the first
-will state a cause that is partly someone else's.
-
-A worked case to keep in the tests: a driver pits under a safety car while the leader does not.
-His own term is small - a pit stop costs little when the field is slowed - while the shared term
-is large. A naive explanation credits his stop; the decomposition says most of it was the
-leader's choice not to stop.
-
----
-
-## 3. Sentences, without an LLM for now
-
-The first version maps numbers to text by rule. This is not a placeholder for a language model;
-it is the order the work has to happen in. **An attribution that is wrong does not become right
-by being phrased fluently** - it becomes harder to challenge, because a confident paragraph
-invites less scrutiny than a suspicious number.
-
-Shape of the rule layer:
+Measurable, which it has to be to improve:
 
 ```
-for each driver, each lap:
-    take the k largest relative contributions, and the k largest changes since the last lap
-    drop anything below a threshold in log-odds, so nothing is reported as a reason
-        when it moved the answer less than the noise between races
-    fill a sentence frame per feature family
-        position / gaps      "has pulled four seconds clear of the car behind"
-        tyre                 "is twelve laps into a set of mediums"
-        pit                  "has stopped; the cars ahead have not"
-        safety car           "the field has been neutralised"
+numeric accuracy        numbers, signs, units, driver names, lap numbers
+evidence support rate   每 atomic claim 是否有允许的证据
+unsupported causal rate 因果断言占比
+coverage                最大的正负贡献和集合变化有没有被漏掉
+correct abstention      数据不足时有没有承认不知道
+latency and repetition  跟得上更新吗，是不是每圈重复同一句
 ```
 
-Each frame names the feature family rather than the column, and carries the sign explicitly so a
-rule can check that the sentence agrees with the number it came from. The check is worth having:
-the failure mode of a template system is a sign flip that reads perfectly well.
-
-The per-lap commentary the brief calls optional is the same machinery with the field-level view
-instead of the per-driver one: what changed in this lap for anyone, ranked.
-
-**What an LLM would add later**, once the numbers are trusted: variety of phrasing, and
-combining several facts into one readable sentence. It should be given the structured
-attributions and forbidden to introduce a fact that is not among them. That is checkable after
-generation by matching entities and signs, which is the only part of "did it hallucinate" that
-can be tested automatically.
+The atomic-fact decomposition idea is borrowed from FActScore, but the verification source is the
+current evidence pack and nothing else.
 
 ---
 
-## 4. The agent, and where the time boundary belongs
+## 4. The time boundary: `as_of`, not `lap <= current`
 
-The agent must not reveal anything after the lap being viewed. There are two places to enforce
-it and only one of them is a guarantee.
+`lap <= current_lap` is not sufficient. Drivers are on different laps at the same moment, records
+arrive late, and records get revised. The boundary is a server-assigned `snapshot_id` with an
+`as_of` timestamp, and every record carries two times:
 
-**In the prompt** - "do not mention future events" - is a request. It fails under a determined
-question, a long context, or a paraphrase, and the failure is invisible.
+    event_time     when it happened on track
+    available_at   when our system first held this version of it
 
-**In the data layer** - the agent's tools cannot return a row after the current lap - is a
-property. The agent cannot disclose what it was never given.
+A faithful replay of what was knowable at `T` requires **both** `event_time <= T` and
+`available_at <= T`, and the version of the row that was current then. Otherwise a lap-30 record
+corrected at lap 40 quietly appears in the lap-30 explanation. This is a point-in-time join.
 
-So: every tool the agent has takes the viewing position as a parameter, and filters before
-returning. The existing Race Agent is a useful reference for the tool-calling shape, but its
-tools read whole races, so they cannot be reused unchanged.
+Enforcement:
 
-**Testing it.** The honest test is not to ask the agent nicely. Replay a finished race, position
-the agent at lap 20, and assert that no string it emits contains anything only derivable after
-lap 20 - the eventual winner's name where the leader differs, the final classification, a
-retirement that has not happened yet. That can be generated automatically for every race in the
-validation set, which turns "we told it not to" into a number.
+- the server binds race, snapshot and cutoff; the agent cannot widen its own scope;
+- every tool obeys the same rule, including any search or document lookup;
+- the agent process holds credentials for the restricted service only, never the full parquet;
+- `won`, final classification, final retirements and whole-race summaries are **absent from the
+  live schema**, not filtered out of it;
+- cache keys include race, cutoff snapshot, model version and explanation version;
+- stepping back in a replay isolates or rebuilds the conversation memory, so a summary written
+  at lap 60 cannot return at lap 20;
+- precomputed replay explanations are generated through the same restricted interface, snapshot
+  by snapshot, so the two paths cannot diverge.
 
-An agent built this way can still be wrong about the present, which is a separate problem: it
-should answer from the stored attributions rather than from its own reading of the data, so that
-what it says and what the page shows cannot drift apart.
+Two futures that are easy to miss:
+
+1. **In the model and the background.** A model trained on the whole season, or a SHAP background
+   drawn from future rows, is not a replay of what the system would have said. Fine as analysis,
+   dishonest if presented as the live system.
+2. **In the language model's own memory.** It may know who won a 2024 race from pretraining. No
+   data isolation removes that. Restricting output to evidence-supported claims, template
+   fallback, and — where it matters — rendering with anonymised entities that code substitutes
+   back, all reduce it. None of them is a proof.
+
+### The test that matters
+
+**Prefix invariance.** Take two datasets identical before `T` and different after it — different
+later laps, different winner, different retirements. Everything produced at `T` must be
+byte-identical: predictions, evidence pack, tool returns, publishable claims. Compare the
+deterministic artifacts, not free text, which varies with sampling.
+
+Around it:
+
+- canary strings planted in the future data, asserted absent from every tool return and answer;
+- a prompt that asks the agent to look up the final result, asserted refused at the tool layer;
+- visit lap 60, return to lap 20, check the cache and the memory;
+- add a late revision to an old event, assert the earlier snapshot is unchanged;
+- delete evidence and check the system abstains rather than filling the gap from memory.
+
+These prove the implementation satisfies stated invariants. They do not prove free text is
+untouched by a language model's prior knowledge. If that guarantee is needed, the published text
+has to come from deterministic rendering of verified facts.
 
 ---
 
-## 5. What this costs and what is still open
+## 5. The EBM is not the answer to this
 
-The attribution step is cheap for both models: a dot product per row for the linear one, a native
-call for the trees. It can be computed once for every row of a finished race and stored beside
-the predictions, which is what makes replay a lookup.
+Measured: 38% worse than LightGBM on the closing quarter, five times slower to fit. That alone
+settles it, but there is a second reason that matters more for this document: **its additivity
+lives in score space too.**
 
-Open, in the order they matter:
+    s_i = beta_0 + sum_j f_j(x_ij)
 
-1. **Is the relative-to-field framing the right one**, or is there a standard attribution for a
-   competitive softmax that this is reinventing badly?
-2. **How should the shared normalisation term be presented?** It is real, it is often large, and
-   it has no natural sentence.
-3. **TreeSHAP explains the margin, not the normalised probability.** Is the relative framing
-   enough to bridge that, or does the tree model need a different treatment from the linear one?
-4. **Is there a measurable definition of commentary quality**, or does it stay a human read?
-5. **Does an explanation have to come from the deployed model?** The EBM is readable by
-   construction and 38% worse. If post-hoc attribution on a better model is acceptable, that
-   settles the EBM's role as a documented comparison rather than a candidate.
+Once we normalise over the field, it faces exactly the same competition dependence as everything
+else, and still does not hand out "this feature was worth N percentage points". Being readable
+is not the same as being an explanation of the number on screen.
+
+What a viewer actually needs is none of those things:
+
+- the explanation describes the model that is deployed and the probability that is displayed;
+- the rivals' movements are included;
+- the numbers can be rechecked;
+- the reference point and method are fixed;
+- a small change does not produce a dramatic sentence;
+- when the data is thin it says so.
+
+LightGBM plus TreeSHAP can be part of that, but **stable and reproducible is not sufficient — it
+has to be faithful to the whole pipeline.** An explanation that reliably omits the normalisation
+is reliably misleading.
+
+The EBM keeps a role as an analysis tool: reading overall shapes, checking for relationships that
+should not exist. Used as a surrogate for another model it would need its own fidelity measured,
+and its explanation is never LightGBM's explanation.
+
+---
+
+## First version, scoped
+
+1. Decompose the change in final probability between adjacent snapshots of one model version,
+   with eligibility changes and data revisions on their own channels.
+2. Roll fine-grained attributions up into a few defensible state groups.
+3. Publish deterministic templates; add verified LLM phrasing afterwards.
+4. One time-gated evidence service behind all three products, with the prefix-invariance test in
+   CI.
+
+That answers "why did the model change its mind this lap" reliably. "What if he had not pitted"
+is explicitly out of scope: it needs assumptions and a state simulator, and belongs to
+counterfactual analysis rather than to explanation.
