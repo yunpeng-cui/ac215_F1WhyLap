@@ -464,3 +464,31 @@ def test_out_of_fold_predictions_record_how_much_history_produced_them():
     out = run(make_dataset(), META, Config(), "validation", verbose=False)
     assert "train_races" in out
     assert (out["train_races"] > 0).all()
+
+
+def test_every_feature_set_leaves_a_laps_rows_adjacent():
+    """A conditional logit and a ranker both find their groups by looking for runs of equal
+    values. A builder that sorts driver-major to take a per-driver difference scatters each lap
+    across the frame; every group then holds one row, those are dropped as carrying no
+    comparison, and the model silently trains on almost nothing. F3 did exactly this and scored
+    0.05134 - what a uniform guess scores on a twenty-car field - across every penalty."""
+    from backtest import SNAPSHOT, Config, prepare_features
+
+    # F4 is covered in test_features, where the fixture carries the finishing positions it needs.
+    for sets in ((), ("F1",), ("F3",), ("F1", "F3"), ("F1", "F2", "F3")):
+        df, _, _ = prepare_features(make_dataset(), META, Config(features=sets), verbose=False)
+        snapshot = df.groupby(SNAPSHOT, sort=False).ngroup().to_numpy()
+        runs = 1 + int((snapshot[1:] != snapshot[:-1]).sum())
+        laps = df.groupby(SNAPSHOT).ngroups
+        assert runs == laps, f"{sets or 'F0'}: {laps} laps arrived as {runs} separate runs"
+
+
+def test_a_scattered_frame_would_have_been_caught_by_the_group_count():
+    """The guard above is only meaningful if the broken arrangement really does fail it."""
+    from backtest import SNAPSHOT, Config, prepare_features
+
+    df, _, _ = prepare_features(make_dataset(), META, Config(features=("F1",)), verbose=False)
+    scattered = df.sort_values(["Season", "Round", "DriverId", "LapNumber"], kind="stable")
+    snapshot = scattered.groupby(SNAPSHOT, sort=False).ngroup().to_numpy()
+    runs = 1 + int((snapshot[1:] != snapshot[:-1]).sum())
+    assert runs > scattered.groupby(SNAPSHOT).ngroups

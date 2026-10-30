@@ -268,6 +268,14 @@ def prepare_features(
         )
 
     df[categorical] = df[categorical].astype(str)
+    # Every model that scores drivers against each other within a lap needs that lap's rows
+    # adjacent: a conditional logit and a ranker both find their groups by looking for runs of
+    # equal values, not by grouping. Some feature builders sort driver-major to compute a
+    # per-driver difference, which scatters each lap across the frame; leaving it that way
+    # turns nearly every group into a single row, those rows are dropped as carrying no
+    # comparison, and the model trains on almost nothing while reporting no error at all.
+    # Restoring the order here fixes it once for everything downstream.
+    df = df.sort_values(SNAPSHOT, kind="stable").reset_index(drop=True)
     return df, numeric, categorical
 
 
