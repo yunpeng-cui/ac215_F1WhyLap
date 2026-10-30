@@ -1,1 +1,3 @@
-# Add paths here to exclude them from DVC traversal.
+# Paths DVC skips when it scans the repo
+.venv
+**/node_modules

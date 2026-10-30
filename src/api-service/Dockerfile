@@ -1,4 +1,4 @@
-# One pipeline step = one image. The 4 Python services share this recipe; only CMD differs.
+# One pipeline step = one image. The 4 Python images share this recipe; only CMD differs.
 # Build: docker compose build <service>   Run alone: docker compose run --rm --no-deps <service>
 
 # Small Debian image with Python 3.12 (matches requires-python in pyproject.toml)

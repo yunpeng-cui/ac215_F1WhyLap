@@ -21,9 +21,9 @@ from sklearn.pipeline import make_pipeline
 from sklearn.preprocessing import OneHotEncoder, StandardScaler
 
 DATA_ROOT = os.getenv("DATA_ROOT", "/data")
-DATA_VERSION = os.getenv("DATA_VERSION", "v0.1")
-MODEL_VERSION = os.getenv("INRACE_MODEL_VERSION", "inrace-logreg-v0.1")
-TEST_RACES = int(os.getenv("TEST_RACES", "2"))
+DATA_VERSION = os.getenv("DATA_VERSION", "v0.2")
+MODEL_VERSION = os.getenv("INRACE_MODEL_VERSION", "inrace-logreg-v0.2")
+TEST_RACES = int(os.getenv("TEST_RACES", "46"))
 
 TARGETS = {"won": 1, "podium": 3}  # label -> how many drivers have it in every race
 SNAPSHOT = ["Season", "Round", "LapNumber"]  # one moment of one race

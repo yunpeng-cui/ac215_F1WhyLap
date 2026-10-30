@@ -28,8 +28,9 @@ MODULE_PATH = Path(__file__).resolve()
 # image copies it to /app/main.py, where only two parent entries exist.
 REPO_ROOT = MODULE_PATH.parents[2] if len(MODULE_PATH.parents) > 2 else MODULE_PATH.parent
 ARTIFACT_ROOT = Path(os.getenv("WHYLAP_ARTIFACT_ROOT", REPO_ROOT / "data" / "artifacts"))
-PRERACE_DIR = ARTIFACT_ROOT / "prerace-v02"
-INRACE_DIR = ARTIFACT_ROOT / "inrace-logreg-v0.2"
+# Folder names match the model versions written by the trainers and published with `make publish`
+PRERACE_DIR = ARTIFACT_ROOT / os.getenv("PRERACE_MODEL_VERSION", "prerace-v0.2")
+INRACE_DIR = ARTIFACT_ROOT / os.getenv("INRACE_MODEL_VERSION", "inrace-logreg-v0.2")
 RACE_CATALOG_PATH = ARTIFACT_ROOT / "race_catalog.json"
 FRONTEND_DIST = Path(os.getenv("WHYLAP_FRONTEND_DIST", REPO_ROOT / "frontend" / "dist"))
 

@@ -16,7 +16,7 @@ steps:
       - -ceu
       - |
         uvx --from dvc-gs dvc pull \
-          data/artifacts/prerace-v02/features_and_predictions.parquet.dvc \
+          data/artifacts/prerace-v0.2/features_and_predictions.parquet.dvc \
           data/artifacts/inrace-logreg-v0.2/predictions.parquet.dvc
 
   # 2. Run the API tests; a failure stops the deploy

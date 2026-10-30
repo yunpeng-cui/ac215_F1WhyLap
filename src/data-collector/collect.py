@@ -25,9 +25,9 @@ from fastf1.exceptions import RateLimitExceededError
 urllib3.util.connection.allowed_gai_family = lambda: socket.AF_INET
 
 DATA_ROOT = os.getenv("DATA_ROOT", "/data")
-DATA_VERSION = os.getenv("DATA_VERSION", "v0.1")
-SEASONS = os.getenv("SEASONS", "2024")
-ROUNDS = os.getenv("ROUNDS", "1-6")
+DATA_VERSION = os.getenv("DATA_VERSION", "v0.2")
+SEASONS = os.getenv("SEASONS", "2018-2025")
+ROUNDS = os.getenv("ROUNDS", "all")
 # The last table written for a race; if it exists, the race is complete
 TABLES = ["results", "quali", "laps", "weather", "track_status", "race_control", "event"]
 # FastF1 allows 500 API calls per hour and then raises an error: wait and try again

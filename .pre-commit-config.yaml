@@ -21,10 +21,6 @@ repos:
   - repo: https://github.com/astral-sh/ruff-pre-commit
     rev: v0.17.0
     hooks:
-      # reproduction/ and the pre-race v0.2 folder are frozen evidence code: their SHA-256 hashes are
-      # recorded in docs/evidence, so ruff must never rewrite them
       - id: ruff-check
         args: ["--fix"]
-        exclude: ^(reproduction/|prerace-v02-With dashboard/)
       - id: ruff-format
-        exclude: ^(reproduction/|prerace-v02-With dashboard/)

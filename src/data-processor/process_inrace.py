@@ -19,7 +19,7 @@ import numpy as np
 import pandas as pd
 
 DATA_ROOT = os.getenv("DATA_ROOT", "/data")
-DATA_VERSION = os.getenv("DATA_VERSION", "v0.1")
+DATA_VERSION = os.getenv("DATA_VERSION", "v0.2")
 
 # A race is excluded (reason logged in race_quality) when it fails one of these
 MIN_DISTANCE_SHARE = 0.25  # leader finished < 25% of the scheduled laps (Belgium 2021)

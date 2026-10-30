@@ -1,24 +1,26 @@
-# Infrastructure reference (MS2)
+# Infrastructure reference
 
-For day to day onboarding read the [README](../README.md) first. This file records how the cloud pieces were built, so anyone can rebuild them.
+For day to day work read the [README](../README.md) first. This file records how the cloud pieces were built, so anyone can rebuild them.
 
 ## How the project fits together
 
 ```
-collector  ->  processor  ->  trainer  ->  api (:8000)  ->  frontend (:8080)
-FastF1         clean table    baseline     serves           React app
+collector -> processor-prerace -> trainer-prerace \
+          -> processor-inrace  -> trainer-inrace  /  make publish -> data/artifacts -> api (:8000) -> frontend (:8080)
 ```
 
-* Each step is its own container in `src/<name>/` with 4 files: the script, `pyproject.toml`, `uv.lock`, `Dockerfile`.
-* Containers pass data through one place, `DATA_ROOT` in `.env`: a local Docker volume (`/data`) or our bucket (`gs://...`).
-* Every path includes a version (`raw/v0.1/...`, `models/baseline-v0.1/...`), so we always know which data each container used.
+* Each step is its own container in `src/<name>/`: the scripts, `pyproject.toml`, `uv.lock`, `Dockerfile`. The processor and trainer images each run two scripts (compose sets the command).
+* Pipeline steps pass data through one place, `DATA_ROOT` in `.env`: a local Docker volume (`/data`) or our bucket (`gs://...`).
+* Every path includes a version (`raw/v0.2/...`, `models/prerace-v0.2/...`), so we always know which data each container used.
+* The app does not read `DATA_ROOT`. It serves `data/artifacts/<version>/`, filled by `make data-pull` (DVC) or `make publish`.
 
 Data layout (same locally and in the bucket):
 
 ```
-raw/v0.1/results/2024_01.parquet   (also quali/, laps/, weather/) + _meta.json
-processed/v0.1/prerace.parquet     + _meta.json
-models/baseline-v0.1/model.joblib, metrics.json, predictions.parquet
+raw/v0.2/results/2024_01.parquet   (also quali/, laps/, weather/, track_status/, race_control/, event/) + _meta.json
+processed/v0.2/prerace.parquet, inrace.parquet, race_quality.parquet + _meta_prerace.json, _meta_inrace.json
+models/prerace-v0.2/features_and_predictions.parquet, model.joblib, metrics.json, historical_grid_rates.csv
+models/inrace-logreg-v0.2/predictions.parquet, model.joblib, metrics.json
 ```
 
 ## Step 1: install the tools
@@ -38,12 +40,14 @@ brew install --cask docker google-cloud-sdk
 
 ```bash
 cp .env.example .env
-make run            # same as: docker compose up --build
+make data-pull      # the frozen artifacts the app serves (needs bucket access, step 5)
+make app            # the app only: same as docker compose up --build api frontend
+make pipeline       # collect, process, train into DATA_ROOT
 ```
 
-* First run downloads 6 races from FastF1, which takes a few minutes.
 * Open http://localhost:8000/docs (API) and http://localhost:8080 (app).
-* `Ctrl+C` stops it. The log is saved in `logs/`.
+* With `DATA_ROOT=/data` the pipeline downloads the seasons in `.env` from FastF1 (2018 to 2025 takes 2 to 3 hours, resumable). With the bucket it reuses `raw/v0.2`.
+* `make run` does pipeline and app in one go and saves the log in `logs/`. `Ctrl+C` stops it.
 
 ## Step 3: work on one container with uv
 
@@ -51,11 +55,12 @@ make run            # same as: docker compose up --build
 cd src/model-trainer
 uv sync                           # makes .venv from uv.lock
 uv add lightgbm                   # add a package (updates pyproject.toml + uv.lock)
-DATA_ROOT=~/whylap_data uv run python train.py
+DATA_ROOT=~/whylap_data uv run python train_prerace.py
+uv run pytest                     # the container's tests
 ```
 
 * Commit `pyproject.toml` and `uv.lock` together. Never `pip install`.
-* New container? Copy a folder in `src/`, change the script, then add it to `docker-compose.yml`.
+* New step? Add a script to the right folder and a service to `docker-compose.yml` with `command: ["python", "<script>.py"]`.
 
 ## Step 4: GCP project, bucket and service account (Yunpeng, once)
 
@@ -146,18 +151,22 @@ make run
 * Stop the VM when done: `gcloud compute instances stop whylap-vm --zone=us-east1-b`
 * Delete it when the task is finished: `gcloud compute instances delete whylap-vm --zone=us-east1-b`
 
-## Step 8: evidence for the MS2 submission
+## Step 8: publish a new model version
 
-* Screenshot: VM list in the GCP console, and `docker compose ps -a` on the VM.
-* Log: copy `logs/run_<time>.log` to `docs/evidence/run_log.txt` (`.log` files are git ignored).
-* Sample output: save `curl localhost:8000/api/races/2024_06/prerace` to `docs/evidence/`.
-* Baseline results: `models/baseline-v0.1/metrics.json`.
-* App: screenshot of http://localhost:8080.
+```bash
+make pipeline                     # writes models/<version> to DATA_ROOT
+make publish                      # copies into data/artifacts/<version>, writes manifest.json, dvc add
+make data-push                    # uploads the Parquet / joblib contents to the bucket
+git add data/artifacts .env.example && git commit
+```
+
+Bump `PRERACE_MODEL_VERSION` or `INRACE_MODEL_VERSION` in `.env` and `.env.example` first when the model changed. The api serves whatever folder name matches the version in `.env`. Milestone evidence (MS2 reproduction logs and screenshots) is at git tag `ms2-evidence`.
 
 ## Common problems
 
 * `Cannot connect to the Docker daemon`: start Docker Desktop.
 * `service "collector" didn't complete successfully`: run `docker compose logs collector`. FastF1 sometimes rate limits; rerun, finished races are cached.
+* `503 pre-race artifact unavailable` from the api: run `make data-pull` (or `make publish` after a pipeline run).
 * `403` or credential errors with the bucket: check the key is at `../secrets/whylap-pipeline.json` and `DATA_ROOT` has the right bucket name.
 * `DataNotLoadedError` in the collector on a VM: F1 blocks cloud IPs. Download from a laptop into the bucket instead.
 * gcloud commands hang on Harvard Wi-Fi: `networksetup -setv6off Wi-Fi`, or use Cloud Shell in the console.

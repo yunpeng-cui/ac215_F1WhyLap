@@ -1,21 +1,12 @@
+# Files Cloud Build does not need to upload (the Cloud Run image is built from cloudbuild.yaml)
 .git
 .gitignore
 .venv
 **/.venv
 .dvc/cache
-.uv-cache*
-.uv-tools*
-.uv-python
-%USERPROFILE%/
 **/node_modules
 frontend/dist
-frontend/%USERPROFILE%/
-MS2
 secrets
 logs
-*.zip
 __pycache__
 *.pyc
-
-# The historical replay export is intentionally bundled in the private demo.
-!data/artifacts/inrace-logreg-v0.2/predictions.parquet

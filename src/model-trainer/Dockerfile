@@ -1,4 +1,4 @@
-# One pipeline step = one image. The 4 Python services share this recipe; only CMD differs.
+# One pipeline step = one image. The 4 Python images share this recipe; only CMD differs.
 # Build: docker compose build <service>   Run alone: docker compose run --rm --no-deps <service>
 
 # Small Debian image with Python 3.12 (matches requires-python in pyproject.toml)
@@ -18,5 +18,5 @@ ENV PATH="/app/.venv/bin:$PATH"
 
 # Copy the code (.dockerignore keeps out .venv and __pycache__)
 COPY . .
-# Default command: step 3 of the pipeline (exec form, so Ctrl+C reaches Python directly)
-CMD ["python", "train.py"]
+# Default command: step 3a, the pre-race trainer (compose overrides it with train_inrace.py for step 3b)
+CMD ["python", "train_prerace.py"]
