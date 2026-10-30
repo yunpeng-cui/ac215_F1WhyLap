@@ -21,7 +21,10 @@ from pathlib import Path
 from typing import Any
 
 import httpx
+import monitoring
 from fastapi import HTTPException
+
+# ---------- settings (env vars override the defaults) ----------
 
 DEEPSEEK_BASE_URL = os.getenv("DEEPSEEK_BASE_URL", "https://api.deepseek.com").rstrip("/")
 DEEPSEEK_MODEL = os.getenv("DEEPSEEK_MODEL", "deepseek-flash")
@@ -36,6 +39,7 @@ INRACE_MODEL_ID = "inrace-logreg-v0.2"
 AGENT_LOG = os.getenv("WHYLAP_AGENT_LOG", "1") != "0"  # one JSON line per question on stdout
 LOG_TEXT_CHARS = 300  # question/answer excerpt kept in the log
 
+# Logger that prints one JSON line per question to stdout (Cloud Run ships stdout to Cloud Logging)
 log = logging.getLogger("whylap.agent")
 if not log.handlers:  # uvicorn only configures its own loggers
     _handler = logging.StreamHandler(sys.stdout)
@@ -44,6 +48,7 @@ if not log.handlers:  # uvicorn only configures its own loggers
     log.setLevel(logging.INFO)
     log.propagate = False
 
+# Instructions sent as the first message of every conversation: tool use, ids, spoilers, answer style
 SYSTEM_PROMPT = """You are the WhyLap Race Agent, an assistant inside an F1 prediction app.
 You answer two kinds of questions:
 1. Race data: forecasts, lap-by-lap win/podium probabilities, positions, tyres, results. Always call tools to get
@@ -63,6 +68,7 @@ Rules:
   decimal. Answer in the language the user writes in."""
 
 
+# Errors the API gateway turns into HTTP codes (503 not configured, 502 upstream failure)
 class AgentNotConfigured(RuntimeError):
     """No DeepSeek API key is set."""
 
@@ -71,6 +77,7 @@ class AgentUpstreamError(RuntimeError):
     """DeepSeek failed or returned something unusable."""
 
 
+# One tool the LLM can call: name + description + JSON schema of its arguments + the Python function to run
 @dataclass
 class Tool:
     name: str
@@ -79,6 +86,7 @@ class Tool:
     endpoint: str  # display template, e.g. "GET /api/races/{race_id}/laps/{lap}"
     run: Callable[[dict], Any]
 
+    # OpenAI-style function definition, the format DeepSeek expects in `tools`
     def schema(self) -> dict:
         return {"type": "function", "function": {"name": self.name, "description": self.description,
                                                  "parameters": self.parameters}}  # fmt: skip
@@ -87,6 +95,7 @@ class Tool:
 # ---------- knowledge ----------
 
 
+# Split agent_knowledge.md on its '## name' headings: {name: text}. Backs the get_project_docs tool
 def knowledge_sections() -> dict[str, str]:
     text = KNOWLEDGE_PATH.read_text(encoding="utf-8") if KNOWLEDGE_PATH.exists() else ""
     parts = re.split(r"^## (\S+)\s*$", text, flags=re.MULTILINE)
@@ -96,6 +105,7 @@ def knowledge_sections() -> dict[str, str]:
 # ---------- tools: thin wrappers over the existing endpoint functions ----------
 
 
+# Small helper: JSON schema of an object with these properties
 def _obj(properties: dict, required: list[str]) -> dict:
     return {"type": "object", "properties": properties, "required": required}
 
@@ -184,6 +194,7 @@ def build_tools(endpoints: dict[str, Callable]) -> dict[str, Tool]:
 # ---------- LLM transport ----------
 
 
+# Plain HTTPS POST to DeepSeek's OpenAI-compatible /chat/completions. tools=None forces a text answer
 def chat(messages: list[dict], tools: list[dict] | None, api_key: str) -> dict:
     """One DeepSeek chat completion (OpenAI-compatible). Retries once on timeouts and 5xx."""
     body = {"model": DEEPSEEK_MODEL, "messages": messages, "max_tokens": MAX_ANSWER_TOKENS, "temperature": 0.2}
@@ -211,6 +222,7 @@ def chat(messages: list[dict], tools: list[dict] | None, api_key: str) -> dict:
 # ---------- agent loop ----------
 
 
+# Sliding window limiter: at most N questions in the last 60 s (protects the API key budget)
 class RateLimiter:
     def __init__(self, per_minute: int):
         self.per_minute, self.calls, self.lock = per_minute, deque(), threading.Lock()
@@ -226,6 +238,7 @@ class RateLimiter:
             return True
 
 
+# Tool result -> compact JSON, cut at `limit` chars so one big response can't flood the LLM context
 def _compact(value: Any, limit: int) -> str:
     text = json.dumps(value, ensure_ascii=False, default=str, separators=(",", ":"))
     return text if len(text) <= limit else text[:limit] + f"... [truncated, {len(text)} chars]"
@@ -253,6 +266,7 @@ def _summary(name: str, result: Any) -> str:
     return "done"
 
 
+# Collapse whitespace and shorten text for the log
 def _clip(text: str, limit: int = LOG_TEXT_CHARS) -> str:
     text = " ".join(str(text).split())
     return text if len(text) <= limit else text[: limit - 1] + "…"
@@ -267,6 +281,7 @@ def log_question(
     error: str | None = None,
 ) -> None:
     """Write one structured line per question. Cloud Logging parses it; `message` is the readable summary."""
+    monitoring.metrics.agent[outcome] += 1
     if not AGENT_LOG:
         return
     steps = (result or {}).get("steps", [])
@@ -296,6 +311,7 @@ def log_question(
     log.info(json.dumps(record, ensure_ascii=False, default=str))
 
 
+# App context (race, replay lap, driver, model) as one sentence appended to the system prompt
 def context_note(context: dict | None) -> str:
     if not context:
         return "The user has no race selected."
@@ -311,19 +327,23 @@ def context_note(context: dict | None) -> str:
     return "Current app context: " + ", ".join(parts) + "." if parts else "The user has no race selected."
 
 
+# The agent: owns the tools, the LLM function and the rate limiter. main.py creates one instance
 class RaceAgent:
     def __init__(self, endpoints: dict[str, Callable], chat_fn: Callable = chat):
         self.tools = build_tools(endpoints)
         self.chat = chat_fn
         self.limiter = RateLimiter(RATE_LIMIT_PER_MINUTE)
 
+    # Key read on every call, so it can be set without restarting the server
     @staticmethod
     def api_key() -> str:
         return os.getenv("DEEPSEEK_API_KEY", "").strip()
 
+    # Backs GET /api/agent/status
     def status(self) -> dict:
         return {"configured": bool(self.api_key()), "model": DEEPSEEK_MODEL, "tools": list(self.tools)}
 
+    # Run one tool call. Every failure becomes {"error": ...} for the LLM instead of crashing the request
     def run_tool(self, name: str, raw_args: str) -> tuple[dict, Any, bool]:
         tool = self.tools.get(name)
         try:
@@ -339,6 +359,7 @@ class RaceAgent:
         except (KeyError, ValueError, TypeError) as exc:
             return args, {"error": f"bad arguments: {exc}"}, False
 
+    # Public entry point (POST /api/agent/query): run the loop and log one line whatever the outcome
     def answer(self, question: str, context: dict | None = None, history: list[dict] | None = None) -> dict:
         started = time.perf_counter()
         try:
@@ -355,6 +376,7 @@ class RaceAgent:
         log_question(question, context, "ok", started, result=result)
         return result
 
+    # The tool-calling loop: ask the LLM, run the tools it requests, feed results back, repeat until it answers
     def _answer(self, question: str, context: dict | None, history: list[dict] | None) -> dict:
         key = self.api_key()
         if not key:
@@ -362,17 +384,20 @@ class RaceAgent:
         if not self.limiter.allow():
             raise HTTPException(429, "the agent is busy; try again in a minute")
 
+        # Conversation: system prompt + app context, the last 8 chat turns (capped at 4000 chars), the question
         messages = [{"role": "system", "content": SYSTEM_PROMPT + "\n\n" + context_note(context)}]
         for turn in (history or [])[-8:]:
             if turn.get("role") in {"user", "assistant"} and turn.get("content"):
                 messages.append({"role": turn["role"], "content": str(turn["content"])[:4000]})
         messages.append({"role": "user", "content": question})
 
+        # `steps` is returned to the frontend as the visible working flow
         steps: list[dict] = [{"kind": "context", "title": "Read app context", "summary": context_note(context)}]
         usage = {"prompt_tokens": 0, "completion_tokens": 0}
         schemas = [tool.schema() for tool in self.tools.values()]
         started = time.perf_counter()
 
+        # Up to MAX_TOOL_ROUNDS LLM calls; the last one gets no tools, so it must write the answer
         for round_number in range(1, MAX_TOOL_ROUNDS + 1):
             final_round = round_number == MAX_TOOL_ROUNDS
             t0 = time.perf_counter()
@@ -391,6 +416,7 @@ class RaceAgent:
                             else "Writing the answer"),
                 "durationMs": round((time.perf_counter() - t0) * 1000),
             })  # fmt: skip
+            # No tool calls means the LLM wrote its final answer
             if not calls:
                 answer = (message.get("content") or "").strip()
                 if not answer:
@@ -407,6 +433,7 @@ class RaceAgent:
             # keep the assistant turn (DeepSeek may include reasoning_content) and answer every tool call
             messages.append({k: message[k] for k in ("role", "content", "tool_calls", "reasoning_content")
                              if k in message})  # fmt: skip
+            # Run each requested tool and send its (truncated) JSON result back as a `tool` message
             for call in calls:
                 name = call["function"]["name"]
                 t1 = time.perf_counter()

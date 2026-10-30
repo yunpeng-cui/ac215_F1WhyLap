@@ -1,3 +1,5 @@
+# DVC remote: tracked files (*.dvc pointers in git) are stored under gs://ac215-f1whylap-data/dvc
+# dvc pull / dvc push (make data-pull / data-push) need GCS credentials
 [core]
     remote = gcs
 ['remote "gcs"']

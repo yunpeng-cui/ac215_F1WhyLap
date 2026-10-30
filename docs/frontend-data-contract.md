@@ -50,4 +50,4 @@ Null values stay null. The frontend renders Unavailable, UNKNOWN, or an em dash;
 
 ## Installed artifacts
 
-Pre-race v0.2 is installed under data/artifacts/prerace-v02. In-race logreg v0.2 is installed under data/artifacts/inrace-logreg-v0.2 with predictions, metrics, processing metadata, race-quality report, and checksum manifest. Replay endpoints expose only the requested lap or history through the requested lap; final outcome columns are never returned.
+The API serves data/artifacts/<PRERACE_MODEL_VERSION>/ (features_and_predictions.parquet, metrics.json) and data/artifacts/<INRACE_MODEL_VERSION>/ (predictions.parquet, metrics.json), restored with `make data-pull` or written by `make publish`; each folder has a manifest.json with file hashes. Replay endpoints expose only the requested lap or history through the requested lap; final outcome columns are never returned.

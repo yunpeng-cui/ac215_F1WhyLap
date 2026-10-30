@@ -1,12 +1,23 @@
+# uv project for the trainer container (step 3: train_prerace.py and train_inrace.py). Exact versions in uv.lock
 [project]
 name = "model-trainer"
 version = "0.1.0"
-description = "Train the baseline pre race model"
+description = "Train the pre-race and in-race F1 WhyLap models"
 requires-python = ">=3.12,<3.13"
 dependencies = [
     "pandas>=2.2",
     "pyarrow>=17",
     "gcsfs>=2024.6",
     "scikit-learn>=1.5",
+    "scipy>=1.14",
     "joblib>=1.4",
 ]
+
+[dependency-groups]
+dev = [
+    "pytest>=9.1.1",
+]
+
+# Let tests import the module next to them (e.g. `import train_prerace`)
+[tool.pytest.ini_options]
+pythonpath = ["."]

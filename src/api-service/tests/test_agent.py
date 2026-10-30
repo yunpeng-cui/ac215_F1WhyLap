@@ -10,6 +10,7 @@ from fastapi.testclient import TestClient
 client = TestClient(main.app)
 
 
+# Helpers to build fake DeepSeek responses (a tool call, or a reply with optional tool calls)
 def tool_call(name, args, call_id="call_1"):
     return {"id": call_id, "type": "function", "function": {"name": name, "arguments": json.dumps(args)}}
 
@@ -32,6 +33,7 @@ class ScriptedLLM:
         return self.replies.pop(0)
 
 
+# Fixture: set a test key, lift the rate limit, and swap the real DeepSeek call for a ScriptedLLM
 @pytest.fixture
 def fake_llm(monkeypatch):
     monkeypatch.setenv("DEEPSEEK_API_KEY", "test-key")
@@ -47,6 +49,7 @@ def fake_llm(monkeypatch):
     return install
 
 
+# /api/agent/status shows whether a key is set and lists the tools
 def test_status_reports_configuration(monkeypatch):
     monkeypatch.delenv("DEEPSEEK_API_KEY", raising=False)
     body = client.get("/api/agent/status").json()
@@ -56,6 +59,7 @@ def test_status_reports_configuration(monkeypatch):
     assert client.get("/api/agent/status").json()["configured"] is True
 
 
+# No API key -> 503 with a clear message
 def test_missing_key_is_a_clear_503(monkeypatch):
     monkeypatch.delenv("DEEPSEEK_API_KEY", raising=False)
     response = client.post("/api/agent/query", json={"question": "Who led?"})
@@ -63,11 +67,13 @@ def test_missing_key_is_a_clear_503(monkeypatch):
     assert "DEEPSEEK_API_KEY" in response.json()["detail"]
 
 
+# Empty or oversized questions are rejected by pydantic (422)
 def test_question_is_validated():
     assert client.post("/api/agent/query", json={"question": ""}).status_code == 422
     assert client.post("/api/agent/query", json={"question": "x" * 1001}).status_code == 422
 
 
+# A tool call runs the real endpoint and is recorded as a step
 def test_tool_call_uses_real_endpoint_and_records_flow(fake_llm):
     llm = fake_llm(
         reply(calls=[tool_call("get_lap_snapshot", {"race_id": "2025_24", "lap": 29})]),
@@ -98,6 +104,7 @@ def test_tool_call_uses_real_endpoint_and_records_flow(fake_llm):
     assert not {"won", "podium", "FinishPosition", "finishPosition"} & set(snapshot["drivers"][0])
 
 
+# Endpoint errors go back to the LLM as data, not as a crash
 def test_tool_errors_are_returned_to_the_model(fake_llm):
     llm = fake_llm(
         reply(calls=[tool_call("get_lap_snapshot", {"race_id": "1999_01", "lap": 3})]),
@@ -108,6 +115,7 @@ def test_tool_errors_are_returned_to_the_model(fake_llm):
     assert "not found" in json.loads(llm.requests[1]["messages"][-1]["content"])["error"]
 
 
+# get_project_docs returns a knowledge section
 def test_project_docs_tool_answers_engineering_questions(fake_llm):
     llm = fake_llm(reply(calls=[tool_call("get_project_docs", {"section": "inrace-model"})]), reply("Logistic."))
     body = client.post("/api/agent/query", json={"question": "How was the in-race model trained?"}).json()
@@ -115,6 +123,7 @@ def test_project_docs_tool_answers_engineering_questions(fake_llm):
     assert "logistic regression" in llm.requests[1]["messages"][-1]["content"]
 
 
+# Unknown tool names and invalid JSON arguments become error results
 def test_unknown_tool_and_bad_arguments_do_not_crash(fake_llm):
     fake_llm(
         reply(calls=[tool_call("drop_tables", {}), tool_call("get_lap_snapshot", {"lap": 2}, "call_2")]),
@@ -124,6 +133,7 @@ def test_unknown_tool_and_bad_arguments_do_not_crash(fake_llm):
     assert [s["status"] for s in body["steps"] if s["kind"] == "tool"] == ["error", "error"]
 
 
+# The final round is sent without tools, so the loop always ends with an answer
 def test_last_round_is_forced_to_answer(fake_llm):
     loop = [reply(calls=[tool_call("list_races", {"season": 2025})]) for _ in range(agent.MAX_TOOL_ROUNDS - 1)]
     llm = fake_llm(*loop, reply("Here is what I found."))
@@ -132,6 +142,7 @@ def test_last_round_is_forced_to_answer(fake_llm):
     assert llm.requests[-1]["tools"] is None
 
 
+# DeepSeek failure -> 502
 def test_upstream_failure_is_502(fake_llm, monkeypatch):
     def broken(messages, tools, api_key):
         raise agent.AgentUpstreamError("DeepSeek returned 500")
@@ -141,6 +152,7 @@ def test_upstream_failure_is_502(fake_llm, monkeypatch):
     assert response.status_code == 502
 
 
+# Every section in agent_knowledge.md is offered in the tool's enum
 def test_every_knowledge_section_is_reachable():
     sections = agent.knowledge_sections()
     assert {"overview", "inrace-model", "prerace-model", "data", "deployment"} <= set(sections)
@@ -148,6 +160,7 @@ def test_every_knowledge_section_is_reachable():
     assert enum == list(sections)
 
 
+# Fixture: capture the agent's JSON log lines instead of printing them
 @pytest.fixture
 def agent_log(monkeypatch):
     records = []
@@ -155,6 +168,7 @@ def agent_log(monkeypatch):
     return records
 
 
+# One structured log line per question, with tools and context
 def test_each_question_writes_one_log_line(fake_llm, agent_log, monkeypatch):
     fake_llm(reply(calls=[tool_call("get_lap_snapshot", {"race_id": "2025_24", "lap": 29})]), reply("PIA leads."))
     client.post("/api/agent/query", json={"question": "Who leads?", "context": {"raceId": "2025_24", "lap": 29}})
@@ -171,6 +185,7 @@ def test_each_question_writes_one_log_line(fake_llm, agent_log, monkeypatch):
     assert agent_log[-1]["outcome"] == "not_configured" and agent_log[-1]["severity"] == "WARNING"
 
 
+# Failed questions are logged too
 def test_failures_are_logged(fake_llm, agent_log, monkeypatch):
     def broken(messages, tools, api_key):
         raise agent.AgentUpstreamError("DeepSeek returned 500")
@@ -180,6 +195,7 @@ def test_failures_are_logged(fake_llm, agent_log, monkeypatch):
     assert agent_log[-1]["outcome"] == "error" and "DeepSeek returned 500" in agent_log[-1]["error"]
 
 
+# WHYLAP_AGENT_LOG=0 disables the log
 def test_logging_can_be_turned_off(fake_llm, agent_log, monkeypatch):
     monkeypatch.setattr(agent, "AGENT_LOG", False)
     fake_llm(reply("Hi."))

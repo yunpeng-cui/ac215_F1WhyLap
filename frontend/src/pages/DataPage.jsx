@@ -1,6 +1,7 @@
 import { Link } from 'react-router-dom'
 import { Card, Notice } from '../components/ui.jsx'
 
+// Pipeline steps shown on the page, in order
 const STEPS = [
   ['Collect', 'FastF1 historical results, qualifying, laps and weather'],
   ['Process', 'Versioned pre-race and in-race feature tables'],
@@ -10,6 +11,7 @@ const STEPS = [
   ['Explore', 'React product backed by frozen model exports'],
 ]
 
+// Developer Center page: installed artifacts, pipeline overview, limits and roadmap (static content)
 export default function DataPage() {
   return <div className="stack">
     <div className="page-head"><div><div className="eyebrow">Developer Center</div><h1>Data, pipeline and limits</h1></div><div className="seg"><Link className="dev-tab" to="/evaluation">Evaluation</Link><Link className="dev-tab active" to="/about">Data &amp; pipeline</Link></div></div>

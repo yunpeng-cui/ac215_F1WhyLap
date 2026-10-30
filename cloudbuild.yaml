@@ -1,9 +1,14 @@
+# Cloud Build CI/CD: restore data, test, build, push, deploy to Cloud Run.
+# Each step runs in the container image given by `name`. PROJECT_ID and SHORT_SHA are built in.
+
+# Custom variables used below
 substitutions:
   _REGION: us-east1
   _AR_REPOSITORY: whylap
   _SERVICE: whylap-demo
 
 steps:
+  # 1. Pull the DVC-tracked prediction files from GCS (they are not in git)
   - id: restore-versioned-artifacts
     name: ghcr.io/astral-sh/uv:python3.12-bookworm-slim
     entrypoint: sh
@@ -11,9 +16,10 @@ steps:
       - -ceu
       - |
         uvx --from dvc-gs dvc pull \
-          data/artifacts/prerace-v02/features_and_predictions.parquet.dvc \
+          data/artifacts/prerace-v0.2/features_and_predictions.parquet.dvc \
           data/artifacts/inrace-logreg-v0.2/predictions.parquet.dvc
 
+  # 2. Run the API tests; a failure stops the deploy
   - id: test-api
     name: ghcr.io/astral-sh/uv:python3.12-bookworm-slim
     entrypoint: sh
@@ -23,6 +29,7 @@ steps:
         uv sync --project src/api-service --frozen
         uv run --project src/api-service pytest src/api-service/tests -q
 
+  # 3. Build the root Dockerfile, tagged with the commit (SHORT_SHA) for Artifact Registry
   - id: build-demo-image
     name: gcr.io/cloud-builders/docker
     args:
@@ -31,12 +38,14 @@ steps:
       - ${_REGION}-docker.pkg.dev/${PROJECT_ID}/${_AR_REPOSITORY}/demo:${SHORT_SHA}
       - .
 
+  # 4. Upload the image to Artifact Registry
   - id: push-demo-image
     name: gcr.io/cloud-builders/docker
     args:
       - push
       - ${_REGION}-docker.pkg.dev/${PROJECT_ID}/${_AR_REPOSITORY}/demo:${SHORT_SHA}
 
+  # 5. Deploy that image as a new Cloud Run revision
   - id: deploy-demo
     name: gcr.io/google.com/cloudsdktool/cloud-sdk:slim
     entrypoint: gcloud
@@ -51,11 +60,12 @@ steps:
       - --port=8080
       - --cpu=1
       - --memory=1Gi
-      - --concurrency=20
-      - --min-instances=0
-      - --max-instances=3
+      - --concurrency=20     # requests one instance handles at once
+      - --min-instances=0    # scale to zero when idle (no cost)
+      - --max-instances=3    # cost cap; raised from 1 so demo traffic does not queue
       - --quiet
 
+# Build logs go to Cloud Logging only (no logs bucket needed)
 options:
   logging: CLOUD_LOGGING_ONLY
 

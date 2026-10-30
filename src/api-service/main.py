@@ -15,6 +15,7 @@ from functools import lru_cache
 from pathlib import Path
 from typing import Literal
 
+import monitoring
 import pandas as pd
 from agent import AgentNotConfigured, AgentUpstreamError, RaceAgent
 from fastapi import FastAPI, HTTPException, Query, Request
@@ -22,16 +23,19 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, Response
 from pydantic import BaseModel, Field
 
+# === Paths: where the served artifacts and the built frontend live ===
 MODULE_PATH = Path(__file__).resolve()
 # In local development this file lives under src/api-service. The production
 # image copies it to /app/main.py, where only two parent entries exist.
 REPO_ROOT = MODULE_PATH.parents[2] if len(MODULE_PATH.parents) > 2 else MODULE_PATH.parent
 ARTIFACT_ROOT = Path(os.getenv("WHYLAP_ARTIFACT_ROOT", REPO_ROOT / "data" / "artifacts"))
-PRERACE_DIR = ARTIFACT_ROOT / "prerace-v02"
-INRACE_DIR = ARTIFACT_ROOT / "inrace-logreg-v0.2"
+# Folder names match the model versions written by the trainers and published with `make publish`
+PRERACE_DIR = ARTIFACT_ROOT / os.getenv("PRERACE_MODEL_VERSION", "prerace-v0.2")
+INRACE_DIR = ARTIFACT_ROOT / os.getenv("INRACE_MODEL_VERSION", "inrace-logreg-v0.2")
 RACE_CATALOG_PATH = ARTIFACT_ROOT / "race_catalog.json"
 FRONTEND_DIST = Path(os.getenv("WHYLAP_FRONTEND_DIST", REPO_ROOT / "frontend" / "dist"))
 
+# Pre-race model registry: id -> display info + feature list (returned by /api/models)
 PRERACE_MODELS = {
     "original": {
         "id": "original",
@@ -60,9 +64,13 @@ PRERACE_MODELS = {
     },
 }
 
+# === App and middleware ===
 app = FastAPI(title="F1 WhyLap historical predictions API", version="0.2")
+# Monitoring: JSON log line per request / error / prediction / artifact load, counters at GET /api/metrics
+monitoring.install(app)
 
 
+# Optional password for the public demo (HTTP Basic auth); off unless the env var is set
 @app.middleware("http")
 async def optional_demo_password(request: Request, call_next):
     """Protect a deployed demo when WHYLAP_DEMO_PASSWORD is configured.
@@ -93,6 +101,7 @@ async def optional_demo_password(request: Request, call_next):
     return await call_next(request)
 
 
+# CORS: let the Vite dev server (5173) and the nginx container (8080) call this API from a browser
 app.add_middleware(
     CORSMiddleware,
     allow_origins=["http://localhost:5173", "http://127.0.0.1:5173", "http://localhost:8080"],
@@ -102,12 +111,15 @@ app.add_middleware(
 )
 
 
+# === Helpers ===
+# numpy/pandas value -> plain JSON value (NaN -> None)
 def clean(value):
     if pd.isna(value):
         return None
     return value.item() if hasattr(value, "item") else value
 
 
+# (2025, 1) -> "2025_01"; parse_race_id does the reverse and returns 422 on bad input
 def race_id(season, round_number) -> str:
     return f"{int(season)}_{int(round_number):02d}"
 
@@ -120,6 +132,7 @@ def parse_race_id(value: str) -> tuple[int, int]:
         raise HTTPException(422, "race_id must use YYYY_RR, for example 2025_01") from exc
 
 
+# Race names from race_catalog.json, read once and cached
 @lru_cache(maxsize=1)
 def load_race_names() -> dict[str, str]:
     if not RACE_CATALOG_PATH.exists():
@@ -131,6 +144,7 @@ def race_name(season, round_number) -> str:
     return load_race_names().get(race_id(season, round_number), f"Round {int(round_number)}")
 
 
+# Fail fast with 503 if an artifact is missing expected columns
 def require_columns(df: pd.DataFrame, required: set[str], label: str) -> pd.DataFrame:
     missing = sorted(required - set(df.columns))
     if missing:
@@ -138,6 +152,8 @@ def require_columns(df: pd.DataFrame, required: set[str], label: str) -> pd.Data
     return df
 
 
+# === Artifact loaders: each file is read once per process, then cached by lru_cache ===
+# Pre-race predictions: one row per driver per race, columns for both models
 @lru_cache(maxsize=1)
 def load_prerace() -> pd.DataFrame:
     path = PRERACE_DIR / "features_and_predictions.parquet"
@@ -165,9 +181,16 @@ def load_prerace() -> pd.DataFrame:
     )
     if df.duplicated(["Season", "Round", "DriverId"]).any():
         raise HTTPException(503, "pre-race artifact contains duplicate race-driver keys")
+    monitoring.log_artifact(
+        "preRace",
+        df,
+        ["GridPosition", "original_WinProbability", "expanded_WinProbability", "FinishPosition"],
+        str(path),
+    )
     return df
 
 
+# In-race predictions: one row per driver per lap
 @lru_cache(maxsize=1)
 def load_inrace() -> pd.DataFrame:
     path = INRACE_DIR / "predictions.parquet"
@@ -191,9 +214,11 @@ def load_inrace() -> pd.DataFrame:
     )
     if df.duplicated(["Season", "Round", "LapNumber", "DriverId"]).any():
         raise HTTPException(503, "in-race artifact contains duplicate race-lap-driver keys")
+    monitoring.log_artifact("inRace", df, ["Position", "win_prob", "podium_prob", "GapToLeader", "Compound"], str(path))
     return df
 
 
+# Rows of one race, or 404
 def race_rows(df: pd.DataFrame, selected_race_id: str) -> pd.DataFrame:
     season, round_number = parse_race_id(selected_race_id)
     rows = df[(df["Season"] == season) & (df["Round"] == round_number)]
@@ -202,6 +227,7 @@ def race_rows(df: pd.DataFrame, selected_race_id: str) -> pd.DataFrame:
     return rows
 
 
+# One catalog entry per race, flagged with what it supports (pre-race forecast or replay)
 def catalog_rows(df: pd.DataFrame, capability: str) -> dict[str, dict]:
     result = {}
     for season, round_number in df[["Season", "Round"]].drop_duplicates().itertuples(index=False):
@@ -216,6 +242,8 @@ def catalog_rows(df: pd.DataFrame, capability: str) -> dict[str, dict]:
     return result
 
 
+# === Endpoints ===
+# Liveness + whether the artifacts are installed (used by the compose healthcheck)
 @app.get("/api/health")
 def health():
     return {
@@ -227,6 +255,7 @@ def health():
     }
 
 
+# Race list: merges both artifacts, optional task/season filters, newest first
 @app.get("/api/races")
 def races(task: Literal["preRace", "inRace"] | None = None, season: int | None = None):
     catalog = {}
@@ -251,6 +280,7 @@ def races(task: Literal["preRace", "inRace"] | None = None, season: int | None =
     return sorted(rows, key=lambda row: (row["season"], row["round"]), reverse=True)
 
 
+# Models available for a task
 @app.get("/api/models")
 def models(task: Literal["preRace", "inRace"]):
     if task == "preRace":
@@ -265,6 +295,7 @@ def models(task: Literal["preRace", "inRace"]):
     ]
 
 
+# Pre-race forecast for one race, sorted by win probability
 @app.get("/api/races/{selected_race_id}/prerace")
 def prerace(selected_race_id: str, model_id: str = "original"):
     model = PRERACE_MODELS.get(model_id)
@@ -286,18 +317,21 @@ def prerace(selected_race_id: str, model_id: str = "original"):
         for row in rows.itertuples(index=False)
     ]
     first = rows.iloc[0]
+    split = str(first["Split"]).lower()
+    monitoring.log_prediction("preRace", model_id, selected_race_id, split, drivers)
     return {
         "raceId": selected_race_id,
         "season": int(first["Season"]),
         "round": int(first["Round"]),
         "name": race_name(first["Season"], first["Round"]),
         "model": model,
-        "split": str(first["Split"]).lower(),
+        "split": split,
         "driverCount": len(drivers),
         "drivers": drivers,
     }
 
 
+# Official finish order. Needs ?context=historical-analysis so replay views can't leak the outcome by accident
 @app.get("/api/races/{selected_race_id}/results")
 def results(selected_race_id: str, context: str = Query(..., pattern="^historical-analysis$")):
     del context
@@ -315,6 +349,7 @@ def results(selected_race_id: str, context: str = Query(..., pattern="^historica
     }
 
 
+# Which laps have in-race predictions (drives the replay slider)
 @app.get("/api/races/{selected_race_id}/laps")
 def laps(selected_race_id: str, model_id: str = "inrace-logreg-v0.2"):
     if model_id != "inrace-logreg-v0.2":
@@ -332,6 +367,7 @@ def laps(selected_race_id: str, model_id: str = "inrace-logreg-v0.2"):
     }
 
 
+# Every driver at the end of one lap: position, gaps, tyres, stops, win/podium probability
 @app.get("/api/races/{selected_race_id}/laps/{lap}")
 def lap_snapshot(selected_race_id: str, lap: int, model_id: str = "inrace-logreg-v0.2"):
     if model_id != "inrace-logreg-v0.2":
@@ -359,9 +395,13 @@ def lap_snapshot(selected_race_id: str, lap: int, model_id: str = "inrace-logreg
         }
         item.update({target: clean(getattr(row, source, None)) for target, source in fields})
         drivers.append(item)
+    # Top driver by probability (the list is sorted by track position)
+    top = max(drivers, key=lambda d: d["winProbability"] or 0)
+    monitoring.log_prediction("inRace", model_id, selected_race_id, str(snapshot.iloc[0]["split"]), [top], lap=lap)
     return {"raceId": selected_race_id, "lap": lap, "modelId": model_id, "drivers": drivers}
 
 
+# One driver's win/podium probability lap by lap, up to through_lap (never future laps)
 @app.get("/api/races/{selected_race_id}/drivers/{driver_id}/probs")
 def driver_probabilities(
     selected_race_id: str,
@@ -391,6 +431,7 @@ def driver_probabilities(
     }
 
 
+# Held-out metrics + baselines, read from each model's metrics.json
 @app.get("/api/evaluation")
 def evaluation(task: Literal["preRace", "inRace"], model_id: str, split: str = "test"):
     if split not in {"train", "validation", "test"}:
@@ -444,6 +485,8 @@ def evaluation(task: Literal["preRace", "inRace"], model_id: str, split: str = "
     }
 
 
+# === Race Agent (logic in agent.py) ===
+# Request schemas: pydantic checks types and length limits before the agent runs
 class AgentContext(BaseModel):
     raceId: str | None = Field(default=None, max_length=16)
     raceName: str | None = Field(default=None, max_length=80)
@@ -463,6 +506,7 @@ class AgentQuery(BaseModel):
     history: list[AgentTurn] = Field(default_factory=list, max_length=12)
 
 
+# The agent's tools call these same endpoint functions, so it sees exactly what the UI sees
 race_agent = RaceAgent(
     {
         "races": races,
@@ -496,6 +540,8 @@ def agent_query(query: AgentQuery):
         raise HTTPException(502, f"The language model service failed: {exc}") from exc
 
 
+# === Frontend (production image only) ===
+# Catch-all: serve built React files; unknown paths get index.html so React Router can route them
 @app.get("/{frontend_path:path}", include_in_schema=False)
 def frontend(frontend_path: str):
     """Serve the production React bundle and fall back to the SPA entrypoint."""

@@ -3,6 +3,7 @@ import { useApp } from '../App.jsx'
 import { api } from '../data/api.js'
 import { Bar, Card, DriverTag, Loading, Notice, pct, position, teamColor } from '../components/ui.jsx'
 
+// Predicted vs actual finish for one race (hand-drawn SVG). Points on the y=x line = perfect prediction
 function ErrorPlot({ rows }) {
   if (!rows.length) return null
   const size = 300, pad = 34, max = Math.max(20, ...rows.flatMap((row) => [row.predictedFinish, row.actual].filter(Boolean)))
@@ -20,6 +21,7 @@ function ErrorPlot({ rows }) {
   )
 }
 
+// Pre-Race page: forecast table for the selected race, optional model comparison and actual results
 export default function PreRace() {
   const { races, race, raceId, changeRace, preRaceModelId, setPreRaceModelId } = useApp()
   const [forecast, setForecast] = useState(null)
@@ -30,6 +32,7 @@ export default function PreRace() {
   const [sort, setSort] = useState('win')
   const [error, setError] = useState('')
 
+  // Load the forecast whenever race or model changes (the previous request is aborted)
   useEffect(() => {
     setForecast(null); setComparison(null); setResults(null); setShowActual(false); setError('')
     if (!raceId || !race?.capabilities.preRace) return
@@ -40,6 +43,7 @@ export default function PreRace() {
     return () => controller.abort()
   }, [raceId, race?.capabilities.preRace, preRaceModelId])
 
+  // Optional: also load the other model, shown as an extra column
   useEffect(() => {
     setComparison(null)
     if (!showComparison || !raceId) return
@@ -49,6 +53,7 @@ export default function PreRace() {
     return () => controller.abort()
   }, [showComparison, raceId, preRaceModelId])
 
+  // Optional: load the real finish order, only when 'show actual' is on (so the outcome is not spoiled)
   useEffect(() => {
     setResults(null)
     if (!showActual || !raceId) return
@@ -59,6 +64,7 @@ export default function PreRace() {
     return () => controller.abort()
   }, [showActual, raceId])
 
+  // Join forecast + comparison + actual by driverId, then sort by the chosen column
   const rows = useMemo(() => {
     if (!forecast) return []
     const resultMap = new Map((results?.results || []).map((result) => [result.driverId, result.finishPosition]))
@@ -71,18 +77,22 @@ export default function PreRace() {
     })
   }, [forecast, results, comparison, sort])
 
+  // Rows that can be drawn on the predicted vs actual plot
   const actualRows = rows.filter((row) => Number.isFinite(row.predictedFinish) && Number.isFinite(row.actual))
+  // Some races only have replay data
   if (race && !race.capabilities.preRace) return <Notice kind="warning">Pre-race predictions are unavailable for this race. Choose a race with the Pre-Race badge.</Notice>
 
   return (
     <div className="stack">
       <div className="page-head"><h1>Pre-Race forecast</h1></div>
+      {/* Step 1: pick a race. Step 2: model, comparison and 'show actual' toggles */}
       <div className="workflow-controls">
         <section className="workflow-step"><span className="workflow-number">1</span><div><b>Select race</b><select value={raceId} onChange={(event) => changeRace(event.target.value)} disabled={!races.length}>{!races.length && <option>Loading races…</option>}{races.map((item) => <option key={item.raceId} value={item.raceId} disabled={!item.capabilities.preRace}>{item.season} R{item.round} · {item.name}{item.capabilities.preRace ? '' : ' · unavailable'}</option>)}</select>{forecast && <span className="selected-race-meta">Race {forecast.season} R{forecast.round} · {forecast.driverCount} drivers</span>}</div></section>
         <section className="workflow-step"><span className="workflow-number">2</span><div><b>Choose options</b><div className="control-row"><label>Model <select value={preRaceModelId} onChange={(event) => setPreRaceModelId(event.target.value)}><option value="original">Original · default</option><option value="expanded">Expanded · experiment</option></select></label><label className="check"><input type="checkbox" checked={showComparison} onChange={(event) => setShowComparison(event.target.checked)} /> Compare models</label><label className="check"><input type="checkbox" checked={showActual} onChange={(event) => setShowActual(event.target.checked)} /> Show actual results</label></div></div></section>
       </div>
       {error && <Notice kind="error">{error}</Notice>}
       {!forecast && !error && <Loading label="Loading exported pre-race predictions…" />}
+      {/* Driver table (+ predicted vs actual plot when actual results are shown) */}
       {forecast && <>
         <div className={showActual ? 'grid-2-1' : 'stack'}>
           <Card title="Driver predictions" right={<div className="seg small" aria-label="Sort driver predictions"><button className={sort === 'win' ? 'on' : ''} onClick={() => setSort('win')}>Predicted win probability</button><button className={sort === 'finish' ? 'on' : ''} onClick={() => setSort('finish')}>Predicted finish</button><button className={sort === 'grid' ? 'on' : ''} onClick={() => setSort('grid')}>Starting grid</button></div>}>
