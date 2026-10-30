@@ -528,3 +528,42 @@ def test_different_feature_sets_and_data_versions_do_not_share_an_entry():
         feature_cache_key("v0.4", Config(features=("F1",), use_extra=True)),
     }
     assert len(keys) == 4
+
+
+def test_a_cache_hit_does_not_build_the_features_again(tmp_path, monkeypatch):
+    """The point of a cache is the time it saves, not the table it returns. Placed after the
+    build, the cache still returned the right table - having paid the full build first and then
+    thrown away what it had just made - and a test that only compared tables passed happily.
+    So assert the builder is never reached, which is the thing the cache exists to avoid."""
+    import features as feature_sets
+    from backtest import Config, prepare_features
+
+    config = Config(features=("F1",))
+    prepare_features(make_dataset(), META, config, verbose=False, cache=tmp_path)
+
+    def refuse(*args, **kwargs):
+        raise AssertionError("the feature builder ran although the cache held this entry")
+
+    monkeypatch.setattr(feature_sets, "build", refuse)
+    cached, numeric, categorical = prepare_features(make_dataset(), META, config, verbose=False, cache=tmp_path)
+    assert len(cached) > 0 and numeric
+
+
+def test_a_cache_miss_still_builds():
+    """The guard above must not pass by never using the cache at all."""
+    import features as feature_sets
+    from backtest import Config, prepare_features
+
+    calls = []
+    real = feature_sets.build
+
+    def counting(df, sets):
+        calls.append(tuple(sets))
+        return real(df, sets)
+
+    feature_sets.build = counting
+    try:
+        prepare_features(make_dataset(), META, Config(features=("F1",)), verbose=False, cache=None)
+    finally:
+        feature_sets.build = real
+    assert calls == [("F1",)]

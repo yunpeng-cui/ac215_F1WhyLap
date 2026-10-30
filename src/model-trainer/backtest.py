@@ -246,6 +246,20 @@ def prepare_features(
     earlier laps or earlier races; features.py has a test per family that plants a future value
     and checks it cannot reach the past.
     """
+    key = feature_cache_key(meta.get("version"), config) if cache is not None else None
+    if key is not None:
+        # Checked before anything is built. Placed after the build it still returned the right
+        # table, having paid the full ten minutes first and then discarded what it had made.
+        # Entries are written after the lap-major sort, so a cached table already satisfies the
+        # ordering contract; the key carries the feature version, so a definition change
+        # invalidates it rather than quietly serving a table built under the old rules.
+        table, names = cache / f"{key}.parquet", cache / f"{key}.json"
+        if table.exists() and names.exists():
+            kept = json.loads(names.read_text(encoding="utf-8"))
+            if verbose:
+                print(f"  features read from cache: {table.name}", flush=True)
+            return pd.read_parquet(table), kept["numeric"], kept["categorical"]
+
     categorical = list(meta["categorical"])
     numeric = [c for c in meta["features"] if c not in categorical]
     df = df.copy()
@@ -281,19 +295,6 @@ def prepare_features(
         )
 
     df[categorical] = df[categorical].astype(str)
-    if cache is not None:
-        # Written only after the sort below, so a cached table already satisfies the contract
-        # the models rely on. The key carries the feature version, so a definition change
-        # invalidates it rather than quietly serving a table built under the old one.
-        key = feature_cache_key(meta.get("version"), config)
-        path = cache / f"{key}.parquet"
-        names = cache / f"{key}.json"
-        if path.exists() and names.exists():
-            kept = json.loads(names.read_text(encoding="utf-8"))
-            if verbose:
-                print(f"  features read from cache: {path.name}", flush=True)
-            return pd.read_parquet(path), kept["numeric"], kept["categorical"]
-
     # Every model that scores drivers against each other within a lap needs that lap's rows
     # adjacent: a conditional logit and a ranker both find their groups by looking for runs of
     # equal values, not by grouping. Some feature builders sort driver-major to compute a
@@ -303,7 +304,7 @@ def prepare_features(
     # Restoring the order here fixes it once for everything downstream.
     df = df.sort_values(SNAPSHOT, kind="stable").reset_index(drop=True)
 
-    if cache is not None:
+    if key is not None:
         cache.mkdir(parents=True, exist_ok=True)
         df.to_parquet(cache / f"{key}.parquet", index=False)
         (cache / f"{key}.json").write_text(
