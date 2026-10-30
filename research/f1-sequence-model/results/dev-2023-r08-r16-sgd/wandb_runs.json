@@ -1,0 +1,82 @@
+{
+  "suite": {
+    "requested_mode": "online",
+    "mode": "online",
+    "fallback_reason": null,
+    "project": "whylap-sequence",
+    "id": "su8t6uck",
+    "name": "dev-2023-r08-r16-sgd/suite",
+    "group": "dev-2023-r08-r16-sgd",
+    "url": "https://forge.coreweave.com/wandb/xsheng-harvard-university/whylap-sequence/runs/su8t6uck"
+  },
+  "leader_rule": {
+    "requested_mode": "online",
+    "mode": "online",
+    "fallback_reason": null,
+    "project": "whylap-sequence",
+    "id": "tyziz3be",
+    "name": "dev-2023-r08-r16-sgd/leader_rule",
+    "group": "dev-2023-r08-r16-sgd",
+    "url": "https://forge.coreweave.com/wandb/xsheng-harvard-university/whylap-sequence/runs/tyziz3be"
+  },
+  "history_lightgbm": {
+    "requested_mode": "online",
+    "mode": "online",
+    "fallback_reason": null,
+    "project": "whylap-sequence",
+    "id": "248tfmwu",
+    "name": "dev-2023-r08-r16-sgd/history_lightgbm",
+    "group": "dev-2023-r08-r16-sgd",
+    "url": "https://forge.coreweave.com/wandb/xsheng-harvard-university/whylap-sequence/runs/248tfmwu"
+  },
+  "scratch_winner": {
+    "requested_mode": "online",
+    "mode": "online",
+    "fallback_reason": null,
+    "project": "whylap-sequence",
+    "id": "4xr1ncmx",
+    "name": "dev-2023-r08-r16-sgd/scratch_winner",
+    "group": "dev-2023-r08-r16-sgd",
+    "url": "https://forge.coreweave.com/wandb/xsheng-harvard-university/whylap-sequence/runs/4xr1ncmx"
+  },
+  "pretrain_finetune": {
+    "requested_mode": "online",
+    "mode": "online",
+    "fallback_reason": null,
+    "project": "whylap-sequence",
+    "id": "xizkjna6",
+    "name": "dev-2023-r08-r16-sgd/pretrain_finetune",
+    "group": "dev-2023-r08-r16-sgd",
+    "url": "https://forge.coreweave.com/wandb/xsheng-harvard-university/whylap-sequence/runs/xizkjna6"
+  },
+  "pretrain_smalllr": {
+    "requested_mode": "online",
+    "mode": "online",
+    "fallback_reason": null,
+    "project": "whylap-sequence",
+    "id": "3o5k1vs9",
+    "name": "dev-2023-r08-r16-sgd/pretrain_smalllr",
+    "group": "dev-2023-r08-r16-sgd",
+    "url": "https://forge.coreweave.com/wandb/xsheng-harvard-university/whylap-sequence/runs/3o5k1vs9"
+  },
+  "pretrain_frozen": {
+    "requested_mode": "online",
+    "mode": "online",
+    "fallback_reason": null,
+    "project": "whylap-sequence",
+    "id": "mazg5o4n",
+    "name": "dev-2023-r08-r16-sgd/pretrain_frozen",
+    "group": "dev-2023-r08-r16-sgd",
+    "url": "https://forge.coreweave.com/wandb/xsheng-harvard-university/whylap-sequence/runs/mazg5o4n"
+  },
+  "joint_multitask": {
+    "requested_mode": "online",
+    "mode": "online",
+    "fallback_reason": null,
+    "project": "whylap-sequence",
+    "id": "rkms7ix5",
+    "name": "dev-2023-r08-r16-sgd/joint_multitask",
+    "group": "dev-2023-r08-r16-sgd",
+    "url": "https://forge.coreweave.com/wandb/xsheng-harvard-university/whylap-sequence/runs/rkms7ix5"
+  }
+}

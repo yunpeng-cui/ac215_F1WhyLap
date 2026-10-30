@@ -1,0 +1,185 @@
+{
+  "status": "engineering_screen_not_unbiased_final_evaluation",
+  "test_seasons_opened": [],
+  "snapshot_semantics": "lap-aligned retrospective; not wall-clock as-of safe",
+  "data": {
+    "path": "C:\\Users\\Sheng\\CocoFolder\\2026Fall\\APCOMP215\\f1-project\\MS2\\whylap-data\\processed\\v0.4\\inrace.parquet",
+    "sha256": "d68a247a3371af4aab13bd8ccdf9b3933007da045b03e3acba4b43e4fe62eba1",
+    "max_season_loaded_for_experiment": 2024
+  },
+  "baseline_sources": {
+    "condlogit": {
+      "path": "data\\artifacts\\inrace-condlogit-f0f1-v0.4\\predictions.parquet",
+      "sha256": "adf7099118d09d2094ca69d5ebb6692fcf5631552ddfccd8d99d22e9196273b6"
+    },
+    "lightgbm": {
+      "path": "data\\artifacts\\inrace-lightgbm-f0f1-v0.4\\predictions.parquet",
+      "sha256": "a2a35c485454adb7a1944a1c054674f16593362e64548f04438a36c543c788f9"
+    }
+  },
+  "config": {
+    "rounds": [
+      1,
+      12,
+      24
+    ],
+    "history": 4,
+    "seed": 17,
+    "hidden": 24
+  },
+  "runtime": {
+    "python": "3.12.14 (main, Sep  1 2026, 14:17:39) [MSC v.1944 64 bit (AMD64)]",
+    "platform": "Windows-11-10.0.22621-SP0",
+    "seconds": 211.47453269999824
+  },
+  "folds": [
+    {
+      "season": 2024,
+      "round": 1,
+      "train_races": 123,
+      "train_rows": 134904,
+      "test_rows": 1129,
+      "scratch_final_loss": 0.9124744991508472,
+      "pretrain_final_masked_mse_scaled": 1.0227797594618047,
+      "finetune_final_loss": 0.9774161769466654,
+      "forecast": {
+        "one_lap_state_delta_mae": 0.7949352439599112,
+        "persistence_state_delta_mae": 1.0109835819154767,
+        "one_lap_position_delta_mae": 0.4219474154853793,
+        "persistence_position_delta_mae": 0.369702434625789
+      }
+    },
+    {
+      "season": 2024,
+      "round": 12,
+      "train_races": 134,
+      "train_rows": 147430,
+      "test_rows": 960,
+      "scratch_final_loss": 0.8960672642147799,
+      "pretrain_final_masked_mse_scaled": 1.0188940669922584,
+      "finetune_final_loss": 0.9582388193375646,
+      "forecast": {
+        "one_lap_state_delta_mae": 0.7908835481716303,
+        "persistence_state_delta_mae": 0.8907519450648925,
+        "one_lap_position_delta_mae": 0.28100829368533037,
+        "persistence_position_delta_mae": 0.19234856535600425
+      }
+    },
+    {
+      "season": 2024,
+      "round": 24,
+      "train_races": 146,
+      "train_rows": 160449,
+      "test_rows": 1033,
+      "scratch_final_loss": 0.9022004384797615,
+      "pretrain_final_masked_mse_scaled": 1.0148070522569408,
+      "finetune_final_loss": 0.9637378407565268,
+      "forecast": {
+        "one_lap_state_delta_mae": 0.641412775028017,
+        "persistence_state_delta_mae": 0.7889627079606042,
+        "one_lap_position_delta_mae": 0.3582124439271258,
+        "persistence_position_delta_mae": 0.26627218934911245
+      }
+    }
+  ],
+  "metrics": {
+    "leader_rule": {
+      "rows": 3122,
+      "races": 3,
+      "row_brier": 0.02370275464445868,
+      "race_weighted_brier": 0.025191183085919926,
+      "top_pick": 0.7784431137724551,
+      "early_row_brier": 0.03278688524590164,
+      "middle_row_brier": 0.030592734225621414,
+      "late_row_brier": 0.0
+    },
+    "condlogit": {
+      "rows": 3122,
+      "races": 3,
+      "row_brier": 0.01184095244420988,
+      "race_weighted_brier": 0.012019368336337231,
+      "top_pick": 0.9041916167664671,
+      "early_row_brier": 0.020376185076688723,
+      "middle_row_brier": 0.012683275847288828,
+      "late_row_brier": 0.0011961565271222624
+    },
+    "lightgbm": {
+      "rows": 3122,
+      "races": 3,
+      "row_brier": 0.010036325587013612,
+      "race_weighted_brier": 0.010405101959313906,
+      "top_pick": 0.8323353293413174,
+      "early_row_brier": 0.015051606901730836,
+      "middle_row_brier": 0.012235226780441453,
+      "late_row_brier": 0.00026370183035697835
+    },
+    "history_lightgbm": {
+      "rows": 3122,
+      "races": 3,
+      "row_brier": 0.007889984661636436,
+      "race_weighted_brier": 0.008173118411642111,
+      "top_pick": 0.8622754491017964,
+      "early_row_brier": 0.013246256806748147,
+      "middle_row_brier": 0.008894897294997348,
+      "late_row_brier": 0.00022652185529847328
+    },
+    "scratch_sequence": {
+      "rows": 3122,
+      "races": 3,
+      "row_brier": 0.01738924012229507,
+      "race_weighted_brier": 0.01810782292521755,
+      "top_pick": 0.7784431137724551,
+      "early_row_brier": 0.02480619258720217,
+      "middle_row_brier": 0.02102776315976231,
+      "late_row_brier": 0.002138600713798465
+    },
+    "pretrained_sequence": {
+      "rows": 3122,
+      "races": 3,
+      "row_brier": 0.019347300707783947,
+      "race_weighted_brier": 0.01991252681589396,
+      "top_pick": 0.7724550898203593,
+      "early_row_brier": 0.028491799823148197,
+      "middle_row_brier": 0.021778199451083353,
+      "late_row_brier": 0.0047872113305199695
+    }
+  },
+  "paired_race_bootstrap": {
+    "pretrained_vs_condlogit": {
+      "races": 3,
+      "mean_candidate_minus_baseline": 0.00789315847955673,
+      "candidate_wins": 1,
+      "ci95": [
+        -0.005880733474781678,
+        0.0218081567997105
+      ]
+    },
+    "pretrained_vs_lightgbm": {
+      "races": 3,
+      "mean_candidate_minus_baseline": 0.009507424856580056,
+      "candidate_wins": 0,
+      "ci95": [
+        0.00327908884897287,
+        0.0179102687745981
+      ]
+    },
+    "pretrained_vs_history_lightgbm": {
+      "races": 3,
+      "mean_candidate_minus_baseline": 0.011739408404251847,
+      "candidate_wins": 0,
+      "ci95": [
+        0.001770908030310431,
+        0.02297549028660058
+      ]
+    },
+    "pretrained_vs_scratch_sequence": {
+      "races": 3,
+      "mean_candidate_minus_baseline": 0.0018047038906764115,
+      "candidate_wins": 1,
+      "ci95": [
+        -0.0015774374784331205,
+        0.005777814120927929
+      ]
+    }
+  }
+}

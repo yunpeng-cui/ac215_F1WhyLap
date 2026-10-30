@@ -1,0 +1,12 @@
+{
+  "raw": "C:\\Users\\Sheng\\CocoFolder\\2026Fall\\APCOMP215\\f1-project\\MS2\\whylap-data\\raw\\v0.2",
+  "snapshots": 10317,
+  "finish_time_spread_seconds": {
+    "median": 85.246000000001,
+    "p90": 181.4959999999999,
+    "p95": 215.4385999999998,
+    "p99": 304.60996,
+    "max": 4774.915
+  },
+  "interpretation": "Rows sharing LapNumber are completed at different wall-clock times. A model using all of them is valid for retrospective lap-aligned comparison but is not prefix-safe for the first finisher of that lap."
+}

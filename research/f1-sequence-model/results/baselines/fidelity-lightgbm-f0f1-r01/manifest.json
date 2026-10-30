@@ -1,0 +1,104 @@
+{
+  "preset": "lightgbm-f0f1",
+  "model": "lightgbm",
+  "features": [
+    "F0",
+    "F1"
+  ],
+  "numeric": [
+    "Position",
+    "GapToLeader",
+    "GapToAhead",
+    "GapToBehind",
+    "PaceRel3",
+    "TyreLife",
+    "Stops",
+    "OwesStop",
+    "PitThisLap",
+    "OutLap",
+    "LapsRemaining",
+    "RaceProgress",
+    "is_sc",
+    "is_vsc",
+    "is_red",
+    "is_yellow",
+    "TrackTemp",
+    "Rainfall",
+    "GridPosition",
+    "PitLaneStart",
+    "QualiGapPct",
+    "TeamForm3",
+    "is_neutral",
+    "laps_since_neutral_start",
+    "neutral_just_ended",
+    "neutral_laps_so_far",
+    "gap_to_leader_before_neutral",
+    "gap_compression",
+    "last_pit_cost",
+    "last_pit_cost_vs_circuit",
+    "laps_since_pit",
+    "cars_ahead_owing_stop",
+    "cars_behind_owing_stop",
+    "tyre_age_delta_vs_ahead",
+    "median_tyre_age_ahead",
+    "cars_within_2s"
+  ],
+  "categorical": [
+    "Compound"
+  ],
+  "params": {
+    "n_estimators": 100,
+    "num_leaves": 31,
+    "min_child_samples": 1120,
+    "reg_lambda": 1.0
+  },
+  "season": 2024,
+  "rounds": [
+    1
+  ],
+  "seed": 0,
+  "target": "won only (podium model not fitted)",
+  "normalisation": "repository backtest.normalise, per lap, total 1",
+  "source": "..\\whylap-data\\processed\\v0.4\\inrace.parquet",
+  "source_sha256": "d68a247a3371af4aab13bd8ccdf9b3933007da045b03e3acba4b43e4fe62eba1",
+  "data_filter": "pyarrow predicate pushdown Season <= 2024",
+  "max_season_materialised": 2024,
+  "test_seasons_opened": [],
+  "predictions_sha256": "ed63d87e3b629c94315fa041984794a979e1eb182f055faf95acd72e0e54700b",
+  "code_state": {
+    "git_commit": "ef59b8aa96f396a04243dd262e151f4982ec7a04",
+    "git_branch": "sia/openf1-collector",
+    "research_dir_tracked": false,
+    "research_file_sha256": {
+      "audit_snapshots.py": "c346c8f5086a3191d048ac48b6066a6e940067184400a013cec392e81c168c0c",
+      "export_fixed_baseline.py": "1586aad9c8ba85d3311b5beb32c73fc0e383f154cfc9e6699bc935a8b216b3f6",
+      "export_selected_ebm.py": "22a22c632749a891c32c8f84e4de5f328205f9e248a7017585b0cc9070cb80bd",
+      "provenance.py": "0053907f4b6dd18ab5b292df0ec8d046e19054cad195271e3890d2fea12ec517",
+      "research_tracking.py": "e7d5b10429f932265bde3cf937d49278c4a0661b72def9680a351f818bfba3e2",
+      "run_experiment.py": "eee3ce06fed158ba4b762cc37e1ff10e0db01e223bfa607f0e82e82a15c72c42",
+      "sequence_model.py": "074f90ea7b3b75158922d4e66e00e39d7f3ee9e257d32787dcab72c8adee5f93",
+      "tests/test_sequence_model.py": "03a2847c86c7ac6e075583c8e657d13c76e461bfbdd22c2791ae5954a97c8c6f"
+    },
+    "imported_repo_file_status": {
+      "src/model-trainer/backtest.py": "M src/model-trainer/backtest.py",
+      "src/model-trainer/features.py": "clean",
+      "src/model-trainer/ebm.py": "M src/model-trainer/ebm.py",
+      "src/model-trainer/gbm.py": "M src/model-trainer/gbm.py"
+    },
+    "imported_repo_file_sha256": {
+      "src/model-trainer/backtest.py": "eb66cbdf83888e56db68dd1cbd40fca20dded7b6e7bfa528638ba96f0aaa2870",
+      "src/model-trainer/features.py": "2a3c70b9a8c27d8511e437226636ea849f1c5784dfff533ff258574ff8c3ba0a",
+      "src/model-trainer/ebm.py": "bb4382d24fad07bf6291feae72493bcf98fc632fa5bcedf9f682ce25042cf91b",
+      "src/model-trainer/gbm.py": "68c031995a7f7ab66fcf63fae6fdb047ff0f7708fc5a21b4482ed80704d075fc"
+    }
+  },
+  "fits": [
+    {
+      "season": 2024,
+      "round": 1,
+      "train_races": 123,
+      "seconds": 71.92537280000397
+    }
+  ],
+  "seconds": 77.20750200000475
+}

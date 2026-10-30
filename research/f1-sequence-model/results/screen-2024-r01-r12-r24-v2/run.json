@@ -1,0 +1,3922 @@
+{
+  "status": "engineering_screen_not_unbiased_final_evaluation",
+  "test_seasons_opened": [],
+  "test_seasons_opened_basis": "pyarrow predicate pushdown in load_history; max season materialised recorded below",
+  "snapshot_semantics": "lap-aligned retrospective comparison: a snapshot is every driver row with the same LapNumber; not a wall-clock as-of (live-safe) evaluation",
+  "forecast_semantics": "next-lap outputs are forecasts, not attributions or causal explanations",
+  "data": {
+    "path": "..\\whylap-data\\processed\\v0.4\\inrace.parquet",
+    "sha256": "d68a247a3371af4aab13bd8ccdf9b3933007da045b03e3acba4b43e4fe62eba1",
+    "filter": "pyarrow predicate pushdown Season <= 2024",
+    "max_season_materialised": 2024
+  },
+  "baseline_sources": {
+    "condlogit": {
+      "path": "data\\artifacts\\inrace-condlogit-f0f1-v0.4\\predictions.parquet",
+      "sha256": "adf7099118d09d2094ca69d5ebb6692fcf5631552ddfccd8d99d22e9196273b6",
+      "manifest_sha256": "1cd53741a3ef21e04e36c5f70ffb32b335ad6a224e394c1da157845dd742566c"
+    },
+    "lightgbm": {
+      "path": "data\\artifacts\\inrace-lightgbm-f0f1-v0.4\\predictions.parquet",
+      "sha256": "a2a35c485454adb7a1944a1c054674f16593362e64548f04438a36c543c788f9",
+      "manifest_sha256": "343431903d796c69cfa183a840c1ae82bebbf51751d4673f542bbb273288ad76"
+    },
+    "ebm": {
+      "path": "research\\f1-sequence-model\\results\\baselines\\ebm-f0f1-2024\\predictions.parquet",
+      "sha256": "8e20bc50032cd1a5d74e84731b51c9f32d29d7be1408770eeb4a89189915d52e",
+      "manifest_sha256": "6f912f3e5217fd1bd1edace72ddad47183e37c7cd714bfb5433e8516f28b2f33"
+    },
+    "lightgbm_f2": {
+      "path": "research\\f1-sequence-model\\results\\baselines\\lightgbm-f0f1f2-2024\\predictions.parquet",
+      "sha256": "c2dce08a1f0862f7141d29dabd5ffad1412a19fb06e05c46fddff583d90e6b6d",
+      "manifest_sha256": "6d7109ec5a4ede68128b3aa992f14bc0ac66e42bec9e981df2cca655e87052fa"
+    }
+  },
+  "baseline_sets": {
+    "deployment_comparable_f0f1": [
+      "condlogit",
+      "lightgbm",
+      "ebm"
+    ],
+    "verified_best": [
+      "condlogit",
+      "lightgbm_f2",
+      "ebm"
+    ]
+  },
+  "config": {
+    "settings": {
+      "history": 4,
+      "hidden": 24,
+      "seed": 17,
+      "optimizer": "adam",
+      "winner_epochs": 8,
+      "winner_lr": 0.003,
+      "pretrain_epochs": 5,
+      "pretrain_lr": 0.003,
+      "finetune_encoder_scale": 0.25,
+      "smalllr_encoder_scale": 0.02,
+      "lambdas": [
+        0.25,
+        1.0,
+        4.0
+      ],
+      "inner_val_races": 8,
+      "tree": {
+        "n_estimators": 100,
+        "num_leaves": 31,
+        "min_child_samples": 400,
+        "reg_lambda": 1.0,
+        "learning_rate": 0.05
+      }
+    },
+    "season": 2024,
+    "rounds": [
+      1,
+      12,
+      24
+    ],
+    "stage": "engineering-screen",
+    "state_features": [
+      "Position",
+      "GapToLeader",
+      "GapToAhead",
+      "GapToBehind",
+      "PaceRel3",
+      "TyreLife",
+      "Stops",
+      "OwesStop",
+      "PitThisLap",
+      "OutLap",
+      "RaceProgress",
+      "is_sc",
+      "is_vsc",
+      "is_red",
+      "Rainfall",
+      "TrackTemp",
+      "GridPosition",
+      "QualiGapPct",
+      "TeamForm3"
+    ],
+    "forecast_features": [
+      "Position",
+      "GapToLeader",
+      "PaceRel3",
+      "TyreLife",
+      "Stops",
+      "PitThisLap"
+    ],
+    "data_path": "..\\whylap-data\\processed\\v0.4\\inrace.parquet",
+    "data_sha256": "d68a247a3371af4aab13bd8ccdf9b3933007da045b03e3acba4b43e4fe62eba1",
+    "data_filter": "pyarrow predicate pushdown Season <= 2024",
+    "max_season_materialised": 2024,
+    "test_seasons_opened": [],
+    "fixed_baseline_sha256": {
+      "condlogit": "adf7099118d09d2094ca69d5ebb6692fcf5631552ddfccd8d99d22e9196273b6",
+      "lightgbm": "a2a35c485454adb7a1944a1c054674f16593362e64548f04438a36c543c788f9",
+      "ebm": "8e20bc50032cd1a5d74e84731b51c9f32d29d7be1408770eeb4a89189915d52e",
+      "lightgbm_f2": "c2dce08a1f0862f7141d29dabd5ffad1412a19fb06e05c46fddff583d90e6b6d"
+    },
+    "snapshot_semantics": "lap-aligned retrospective comparison: a snapshot is every driver row with the same LapNumber; not a wall-clock as-of (live-safe) evaluation",
+    "code_state": {
+      "git_commit": "ef59b8aa96f396a04243dd262e151f4982ec7a04",
+      "git_branch": "sia/openf1-collector",
+      "research_dir_tracked": false,
+      "research_file_sha256": {
+        "audit_snapshots.py": "c346c8f5086a3191d048ac48b6066a6e940067184400a013cec392e81c168c0c",
+        "export_fixed_baseline.py": "1586aad9c8ba85d3311b5beb32c73fc0e383f154cfc9e6699bc935a8b216b3f6",
+        "export_selected_ebm.py": "22a22c632749a891c32c8f84e4de5f328205f9e248a7017585b0cc9070cb80bd",
+        "provenance.py": "0053907f4b6dd18ab5b292df0ec8d046e19054cad195271e3890d2fea12ec517",
+        "research_tracking.py": "e7d5b10429f932265bde3cf937d49278c4a0661b72def9680a351f818bfba3e2",
+        "run_experiment.py": "3e0da8afc5e38dfc6d3e946fc945f719e8db59ecd125040880dd51968e759a1b",
+        "sequence_model.py": "7af76a753709456d93686b1892e239b06b6bab6a51f9c4d6cfac7bbbec6339a4",
+        "tests/test_sequence_model.py": "870fedce18ce993277bb58f1e2131de2b68c7b7eac719c9cccc525fd8b5b7ad2"
+      },
+      "imported_repo_file_status": {
+        "src/model-trainer/backtest.py": "M src/model-trainer/backtest.py",
+        "src/model-trainer/features.py": "clean",
+        "src/model-trainer/ebm.py": "M src/model-trainer/ebm.py",
+        "src/model-trainer/gbm.py": "M src/model-trainer/gbm.py"
+      },
+      "imported_repo_file_sha256": {
+        "src/model-trainer/backtest.py": "eb66cbdf83888e56db68dd1cbd40fca20dded7b6e7bfa528638ba96f0aaa2870",
+        "src/model-trainer/features.py": "2a3c70b9a8c27d8511e437226636ea849f1c5784dfff533ff258574ff8c3ba0a",
+        "src/model-trainer/ebm.py": "bb4382d24fad07bf6291feae72493bcf98fc632fa5bcedf9f682ce25042cf91b",
+        "src/model-trainer/gbm.py": "68c031995a7f7ab66fcf63fae6fdb047ff0f7708fc5a21b4482ed80704d075fc"
+      }
+    },
+    "fold_cache_fingerprint": "e03c8243d358dafe"
+  },
+  "runtime": {
+    "python": "3.12.14 (main, Sep  1 2026, 14:17:39) [MSC v.1944 64 bit (AMD64)]",
+    "platform": "Windows-11-10.0.22621-SP0",
+    "seconds": 40.60036240000045
+  },
+  "wandb": {
+    "requested_mode": "online",
+    "mode": "online",
+    "fallback_reason": null,
+    "project": "whylap-sequence",
+    "id": "4t7v4f9u",
+    "name": "screen-2024-r01-r12-r24-v2/suite",
+    "group": "screen-2024-r01-r12-r24-v2",
+    "url": "https://forge.coreweave.com/wandb/xsheng-harvard-university/whylap-sequence/runs/4t7v4f9u"
+  },
+  "folds": [
+    {
+      "season": 2024,
+      "round": 1,
+      "train_races": 123,
+      "train_rows": 134904,
+      "eval_rows": 1129,
+      "max_train_season": 2023,
+      "lambda_selected": 4.0,
+      "lambda_inner_validation": [
+        {
+          "lambda": 0.25,
+          "inner_val_races": 8,
+          "inner_race_weighted_brier": 0.013162714126381127,
+          "inner_row_brier": 0.012854691001307941,
+          "inner_position_rmse_skill": 0.21216513773087708,
+          "inner_gap_rmse_skill": 0.14125919270035436,
+          "final_win_nll": 0.6346856082686642,
+          "final_next_mse": 0.6401459319222457
+        },
+        {
+          "lambda": 1.0,
+          "inner_val_races": 8,
+          "inner_race_weighted_brier": 0.012864825430658408,
+          "inner_row_brier": 0.01254649654163108,
+          "inner_position_rmse_skill": 0.23399145936533639,
+          "inner_gap_rmse_skill": 0.17007550015129558,
+          "final_win_nll": 0.6641123745275334,
+          "final_next_mse": 0.58389004432678
+        },
+        {
+          "lambda": 4.0,
+          "inner_val_races": 8,
+          "inner_race_weighted_brier": 0.012484365909623932,
+          "inner_row_brier": 0.012224105248415365,
+          "inner_position_rmse_skill": 0.2424076742630713,
+          "inner_gap_rmse_skill": 0.163084212906076,
+          "final_win_nll": 0.7265323240365283,
+          "final_next_mse": 0.5524573481184504
+        }
+      ],
+      "final_losses": {
+        "scratch_winner": {
+          "win_nll": 0.611375441479662,
+          "next_mse": NaN
+        },
+        "pretrain_next_mse": 0.5043544690468225,
+        "pretrain_finetune": {
+          "win_nll": 0.7243672815174078,
+          "next_mse": NaN
+        },
+        "pretrain_smalllr": {
+          "win_nll": 0.9421271981723488,
+          "next_mse": NaN
+        },
+        "pretrain_frozen": {
+          "win_nll": 1.3202143243914561,
+          "next_mse": NaN
+        },
+        "joint_multitask": {
+          "win_nll": 0.7164680625939662,
+          "next_mse": 0.5444948421393663
+        }
+      },
+      "win": {
+        "scratch_winner": {
+          "rows": 1129,
+          "races": 1,
+          "row_brier": 0.0016522971105782038,
+          "race_weighted_brier": 0.0016439316684158953,
+          "top_pick": 1.0,
+          "early_row_brier": 0.0037141985352313303,
+          "early_race_weighted_brier": 0.0037141985352313295,
+          "middle_row_brier": 0.0014013859688050733,
+          "middle_race_weighted_brier": 0.001401385968805073,
+          "late_row_brier": 0.00014080174895217442,
+          "late_race_weighted_brier": 0.00016443456532835792
+        },
+        "pretrain_finetune": {
+          "rows": 1129,
+          "races": 1,
+          "row_brier": 0.0021019584321893786,
+          "race_weighted_brier": 0.0020824993292559314,
+          "top_pick": 1.0,
+          "early_row_brier": 0.005305397451126521,
+          "early_race_weighted_brier": 0.0053053974511265214,
+          "middle_row_brier": 0.00156256245717411,
+          "middle_race_weighted_brier": 0.0015625624571741097,
+          "late_row_brier": 4.3476842937306844e-05,
+          "late_race_weighted_brier": 4.500991006278119e-05
+        },
+        "pretrain_smalllr": {
+          "rows": 1129,
+          "races": 1,
+          "row_brier": 0.0044528970238811505,
+          "race_weighted_brier": 0.0044218155509187255,
+          "top_pick": 1.0,
+          "early_row_brier": 0.008874686060995427,
+          "early_race_weighted_brier": 0.008874686060995425,
+          "middle_row_brier": 0.004273121069613303,
+          "middle_race_weighted_brier": 0.004273121069613304,
+          "late_row_brier": 0.0005171655498257758,
+          "late_race_weighted_brier": 0.0005433661066172562
+        },
+        "pretrain_frozen": {
+          "rows": 1129,
+          "races": 1,
+          "row_brier": 0.013407774100802178,
+          "race_weighted_brier": 0.01354840174297099,
+          "top_pick": 0.9649122807017544,
+          "early_row_brier": 0.020634676900842617,
+          "early_race_weighted_brier": 0.020634676900842617,
+          "middle_row_brier": 0.013649072480542673,
+          "middle_race_weighted_brier": 0.013649072480542672,
+          "late_row_brier": 0.005938362762857551,
+          "late_race_weighted_brier": 0.006746626218823672
+        },
+        "joint_multitask": {
+          "rows": 1129,
+          "races": 1,
+          "row_brier": 0.0023562970493878456,
+          "race_weighted_brier": 0.002339762981647783,
+          "top_pick": 1.0,
+          "early_row_brier": 0.00543757766881115,
+          "early_race_weighted_brier": 0.00543757766881115,
+          "middle_row_brier": 0.001950283877538636,
+          "middle_race_weighted_brier": 0.001950283877538636,
+          "late_row_brier": 0.00015771159193812934,
+          "late_race_weighted_brier": 0.00017549693463238223
+        },
+        "history_lightgbm": {
+          "rows": 1129,
+          "races": 1,
+          "row_brier": 0.0006496842744004495,
+          "race_weighted_brier": 0.0006445677033237984,
+          "top_pick": 1.0,
+          "early_row_brier": 0.0017069510077030398,
+          "early_race_weighted_brier": 0.00170695100770304,
+          "middle_row_brier": 0.000369639444243034,
+          "middle_race_weighted_brier": 0.00036963944424303396,
+          "late_row_brier": 0.00016799022444691133,
+          "late_race_weighted_brier": 0.00016620936952059954
+        },
+        "history1_lightgbm": {
+          "rows": 1129,
+          "races": 1,
+          "row_brier": 0.000591335511209044,
+          "race_weighted_brier": 0.0005861442401913947,
+          "top_pick": 1.0,
+          "early_row_brier": 0.001475810840958089,
+          "early_race_weighted_brier": 0.001475810840958089,
+          "middle_row_brier": 0.0003921418507820623,
+          "middle_race_weighted_brier": 0.0003921418507820623,
+          "late_row_brier": 0.000120385191172286,
+          "late_race_weighted_brier": 0.00011792653970656746
+        }
+      },
+      "forecast": {
+        "pretrain_only": {
+          "Position": {
+            "rows": 1109,
+            "persistence_mae": 0.369702434625789,
+            "persistence_rmse": 1.0909910617617375,
+            "model_mae": 0.38009530427754146,
+            "model_rmse": 0.7691434391636497,
+            "model_mae_skill_vs_persistence": -0.028111444984862066,
+            "model_rmse_skill_vs_persistence": 0.2950048207346142,
+            "changed_rate": 0.20198376916140667
+          },
+          "GapToLeader": {
+            "rows": 1109,
+            "persistence_mae": 3.054797114517582,
+            "persistence_rmse": 6.675340573541422,
+            "trend_mae": 3.578603246167664,
+            "trend_rmse": 8.651629243406955,
+            "model_mae": 2.2396944648092276,
+            "model_rmse": 4.990677955961502,
+            "model_mae_skill_vs_persistence": 0.2668270982169879,
+            "model_rmse_skill_vs_persistence": 0.2523710362070961
+          },
+          "PaceRel3": {
+            "rows": 1088,
+            "persistence_mae": 0.0017493625929187325,
+            "persistence_rmse": 0.0025417372063949867,
+            "trend_mae": 0.001975647581343774,
+            "trend_rmse": 0.00289989312930186,
+            "model_mae": 0.001459162937542859,
+            "model_rmse": 0.002069928870939784,
+            "model_mae_skill_vs_persistence": 0.16588879661116362,
+            "model_rmse_skill_vs_persistence": 0.185624357336446
+          },
+          "TyreLife": {
+            "rows": 1109,
+            "persistence_mae": 1.5707844905320107,
+            "persistence_rmse": 3.3856430555966512,
+            "ageing_mae": 0.648331830477908,
+            "ageing_rmse": 3.42917520124966,
+            "model_mae": 0.43899020338567724,
+            "model_rmse": 0.8798363920129408,
+            "model_mae_skill_vs_persistence": 0.720528050772264,
+            "model_rmse_skill_vs_persistence": 0.7401272439046628
+          },
+          "StopIncrement": {
+            "rows": 1109,
+            "event_rate": 0.0387736699729486,
+            "pit_flag_rule_precision": 1.0,
+            "pit_flag_rule_recall": 1.0,
+            "pit_flag_rule_flag_rate": 0.0387736699729486,
+            "pit_flag_rule_average_precision": 1.0,
+            "model_precision": 1.0,
+            "model_recall": 1.0,
+            "model_flag_rate": 0.0387736699729486,
+            "model_average_precision": 1.0
+          },
+          "PitEntry": {
+            "rows": 1066,
+            "event_rate": 0.039399624765478425,
+            "persistence_recall": 0.0,
+            "model_precision": null,
+            "model_recall": 0.0,
+            "model_flag_rate": 0.0,
+            "model_average_precision": 0.30146692814293863
+          }
+        },
+        "pretrain_finetune": {
+          "Position": {
+            "rows": 1109,
+            "persistence_mae": 0.369702434625789,
+            "persistence_rmse": 1.0909910617617375,
+            "model_mae": 0.6651286067052042,
+            "model_rmse": 0.9795938467898188,
+            "model_mae_skill_vs_persistence": -0.7990917678928573,
+            "model_rmse_skill_vs_persistence": 0.10210644145153125,
+            "changed_rate": 0.20198376916140667
+          },
+          "GapToLeader": {
+            "rows": 1109,
+            "persistence_mae": 3.054797114517582,
+            "persistence_rmse": 6.675340573541422,
+            "trend_mae": 3.578603246167664,
+            "trend_rmse": 8.651629243406955,
+            "model_mae": 5.623773642304893,
+            "model_rmse": 7.701033495710113,
+            "model_mae_skill_vs_persistence": -0.8409646963389277,
+            "model_rmse_skill_vs_persistence": -0.15365402122464844
+          },
+          "PaceRel3": {
+            "rows": 1088,
+            "persistence_mae": 0.0017493625929187325,
+            "persistence_rmse": 0.0025417372063949867,
+            "trend_mae": 0.001975647581343774,
+            "trend_rmse": 0.00289989312930186,
+            "model_mae": 0.00670490014601256,
+            "model_rmse": 0.007357474744804823,
+            "model_mae_skill_vs_persistence": -2.8327675309586544,
+            "model_rmse_skill_vs_persistence": -1.8946638253134456
+          },
+          "TyreLife": {
+            "rows": 1109,
+            "persistence_mae": 1.5707844905320107,
+            "persistence_rmse": 3.3856430555966512,
+            "ageing_mae": 0.648331830477908,
+            "ageing_rmse": 3.42917520124966,
+            "model_mae": 4.869767073214758,
+            "model_rmse": 5.352711405891249,
+            "model_mae_skill_vs_persistence": -2.100213366357731,
+            "model_rmse_skill_vs_persistence": -0.5810028753748648
+          },
+          "StopIncrement": {
+            "rows": 1109,
+            "event_rate": 0.0387736699729486,
+            "pit_flag_rule_precision": 1.0,
+            "pit_flag_rule_recall": 1.0,
+            "pit_flag_rule_flag_rate": 0.0387736699729486,
+            "pit_flag_rule_average_precision": 1.0,
+            "model_precision": 1.0,
+            "model_recall": 0.5348837209302325,
+            "model_flag_rate": 0.020739404869251576,
+            "model_average_precision": 0.9579874703234391
+          },
+          "PitEntry": {
+            "rows": 1066,
+            "event_rate": 0.039399624765478425,
+            "persistence_recall": 0.0,
+            "model_precision": 0.225,
+            "model_recall": 0.21428571428571427,
+            "model_flag_rate": 0.0375234521575985,
+            "model_average_precision": 0.25215966446847266
+          }
+        },
+        "pretrain_smalllr": {
+          "Position": {
+            "rows": 1109,
+            "persistence_mae": 0.369702434625789,
+            "persistence_rmse": 1.0909910617617375,
+            "model_mae": 0.39877046053159954,
+            "model_rmse": 0.774458576388282,
+            "model_mae_skill_vs_persistence": -0.07862546519400948,
+            "model_rmse_skill_vs_persistence": 0.2901329776820696,
+            "changed_rate": 0.20198376916140667
+          },
+          "GapToLeader": {
+            "rows": 1109,
+            "persistence_mae": 3.054797114517582,
+            "persistence_rmse": 6.675340573541422,
+            "trend_mae": 3.578603246167664,
+            "trend_rmse": 8.651629243406955,
+            "model_mae": 2.647710355977669,
+            "model_rmse": 5.459857444411004,
+            "model_mae_skill_vs_persistence": 0.13326147147556167,
+            "model_rmse_skill_vs_persistence": 0.18208556039045298
+          },
+          "PaceRel3": {
+            "rows": 1088,
+            "persistence_mae": 0.0017493625929187325,
+            "persistence_rmse": 0.0025417372063949867,
+            "trend_mae": 0.001975647581343774,
+            "trend_rmse": 0.00289989312930186,
+            "model_mae": 0.0015372694379550157,
+            "model_rmse": 0.0021357083474776374,
+            "model_mae_skill_vs_persistence": 0.1212402482036894,
+            "model_rmse_skill_vs_persistence": 0.15974462579993887
+          },
+          "TyreLife": {
+            "rows": 1109,
+            "persistence_mae": 1.5707844905320107,
+            "persistence_rmse": 3.3856430555966512,
+            "ageing_mae": 0.648331830477908,
+            "ageing_rmse": 3.42917520124966,
+            "model_mae": 0.6448510666209049,
+            "model_rmse": 1.513934169476304,
+            "model_mae_skill_vs_persistence": 0.589471967346393,
+            "model_rmse_skill_vs_persistence": 0.5528370402267632
+          },
+          "StopIncrement": {
+            "rows": 1109,
+            "event_rate": 0.0387736699729486,
+            "pit_flag_rule_precision": 1.0,
+            "pit_flag_rule_recall": 1.0,
+            "pit_flag_rule_flag_rate": 0.0387736699729486,
+            "pit_flag_rule_average_precision": 1.0,
+            "model_precision": 1.0,
+            "model_recall": 1.0,
+            "model_flag_rate": 0.0387736699729486,
+            "model_average_precision": 1.0
+          },
+          "PitEntry": {
+            "rows": 1066,
+            "event_rate": 0.039399624765478425,
+            "persistence_recall": 0.0,
+            "model_precision": null,
+            "model_recall": 0.0,
+            "model_flag_rate": 0.0,
+            "model_average_precision": 0.14964806054200236
+          }
+        },
+        "pretrain_frozen": {
+          "Position": {
+            "rows": 1109,
+            "persistence_mae": 0.369702434625789,
+            "persistence_rmse": 1.0909910617617375,
+            "model_mae": 0.38009530427754146,
+            "model_rmse": 0.7691434391636497,
+            "model_mae_skill_vs_persistence": -0.028111444984862066,
+            "model_rmse_skill_vs_persistence": 0.2950048207346142,
+            "changed_rate": 0.20198376916140667
+          },
+          "GapToLeader": {
+            "rows": 1109,
+            "persistence_mae": 3.054797114517582,
+            "persistence_rmse": 6.675340573541422,
+            "trend_mae": 3.578603246167664,
+            "trend_rmse": 8.651629243406955,
+            "model_mae": 2.2396944648092276,
+            "model_rmse": 4.990677955961502,
+            "model_mae_skill_vs_persistence": 0.2668270982169879,
+            "model_rmse_skill_vs_persistence": 0.2523710362070961
+          },
+          "PaceRel3": {
+            "rows": 1088,
+            "persistence_mae": 0.0017493625929187325,
+            "persistence_rmse": 0.0025417372063949867,
+            "trend_mae": 0.001975647581343774,
+            "trend_rmse": 0.00289989312930186,
+            "model_mae": 0.001459162937542859,
+            "model_rmse": 0.002069928870939784,
+            "model_mae_skill_vs_persistence": 0.16588879661116362,
+            "model_rmse_skill_vs_persistence": 0.185624357336446
+          },
+          "TyreLife": {
+            "rows": 1109,
+            "persistence_mae": 1.5707844905320107,
+            "persistence_rmse": 3.3856430555966512,
+            "ageing_mae": 0.648331830477908,
+            "ageing_rmse": 3.42917520124966,
+            "model_mae": 0.43899020338567724,
+            "model_rmse": 0.8798363920129408,
+            "model_mae_skill_vs_persistence": 0.720528050772264,
+            "model_rmse_skill_vs_persistence": 0.7401272439046628
+          },
+          "StopIncrement": {
+            "rows": 1109,
+            "event_rate": 0.0387736699729486,
+            "pit_flag_rule_precision": 1.0,
+            "pit_flag_rule_recall": 1.0,
+            "pit_flag_rule_flag_rate": 0.0387736699729486,
+            "pit_flag_rule_average_precision": 1.0,
+            "model_precision": 1.0,
+            "model_recall": 1.0,
+            "model_flag_rate": 0.0387736699729486,
+            "model_average_precision": 1.0
+          },
+          "PitEntry": {
+            "rows": 1066,
+            "event_rate": 0.039399624765478425,
+            "persistence_recall": 0.0,
+            "model_precision": null,
+            "model_recall": 0.0,
+            "model_flag_rate": 0.0,
+            "model_average_precision": 0.30146692814293863
+          }
+        },
+        "joint_multitask": {
+          "Position": {
+            "rows": 1109,
+            "persistence_mae": 0.369702434625789,
+            "persistence_rmse": 1.0909910617617375,
+            "model_mae": 0.37941238597161003,
+            "model_rmse": 0.7733725846390238,
+            "model_mae_skill_vs_persistence": -0.026264234250037877,
+            "model_rmse_skill_vs_persistence": 0.2911283953232595,
+            "changed_rate": 0.20198376916140667
+          },
+          "GapToLeader": {
+            "rows": 1109,
+            "persistence_mae": 3.054797114517582,
+            "persistence_rmse": 6.675340573541422,
+            "trend_mae": 3.578603246167664,
+            "trend_rmse": 8.651629243406955,
+            "model_mae": 2.017366321638723,
+            "model_rmse": 4.91397075241147,
+            "model_mae_skill_vs_persistence": 0.3396071012207602,
+            "model_rmse_skill_vs_persistence": 0.26386216579141586
+          },
+          "PaceRel3": {
+            "rows": 1088,
+            "persistence_mae": 0.0017493625929187325,
+            "persistence_rmse": 0.0025417372063949867,
+            "trend_mae": 0.001975647581343774,
+            "trend_rmse": 0.00289989312930186,
+            "model_mae": 0.0014914901533848131,
+            "model_rmse": 0.0021455133318223213,
+            "model_mae_skill_vs_persistence": 0.14740937103477836,
+            "model_rmse_skill_vs_persistence": 0.15588703410241223
+          },
+          "TyreLife": {
+            "rows": 1109,
+            "persistence_mae": 1.5707844905320107,
+            "persistence_rmse": 3.3856430555966512,
+            "ageing_mae": 0.648331830477908,
+            "ageing_rmse": 3.42917520124966,
+            "model_mae": 0.5664935932945216,
+            "model_rmse": 1.1876602961890905,
+            "model_mae_skill_vs_persistence": 0.6393562600668057,
+            "model_rmse_skill_vs_persistence": 0.6492068783725373
+          },
+          "StopIncrement": {
+            "rows": 1109,
+            "event_rate": 0.0387736699729486,
+            "pit_flag_rule_precision": 1.0,
+            "pit_flag_rule_recall": 1.0,
+            "pit_flag_rule_flag_rate": 0.0387736699729486,
+            "pit_flag_rule_average_precision": 1.0,
+            "model_precision": 1.0,
+            "model_recall": 1.0,
+            "model_flag_rate": 0.0387736699729486,
+            "model_average_precision": 1.0
+          },
+          "PitEntry": {
+            "rows": 1066,
+            "event_rate": 0.039399624765478425,
+            "persistence_recall": 0.0,
+            "model_precision": null,
+            "model_recall": 0.0,
+            "model_flag_rate": 0.0,
+            "model_average_precision": 0.26480499765351323
+          }
+        }
+      },
+      "forecast_baselines": {
+        "Position": {
+          "rows": 1109,
+          "persistence_mae": 0.369702434625789,
+          "persistence_rmse": 1.0909910617617375,
+          "changed_rate": 0.20198376916140667
+        },
+        "GapToLeader": {
+          "rows": 1109,
+          "persistence_mae": 3.054797114517582,
+          "persistence_rmse": 6.675340573541422,
+          "trend_mae": 3.578603246167664,
+          "trend_rmse": 8.651629243406955
+        },
+        "PaceRel3": {
+          "rows": 1088,
+          "persistence_mae": 0.0017493625929187325,
+          "persistence_rmse": 0.0025417372063949867,
+          "trend_mae": 0.001975647581343774,
+          "trend_rmse": 0.00289989312930186
+        },
+        "TyreLife": {
+          "rows": 1109,
+          "persistence_mae": 1.5707844905320107,
+          "persistence_rmse": 3.3856430555966512,
+          "ageing_mae": 0.648331830477908,
+          "ageing_rmse": 3.42917520124966
+        },
+        "StopIncrement": {
+          "rows": 1109,
+          "event_rate": 0.0387736699729486,
+          "pit_flag_rule_precision": 1.0,
+          "pit_flag_rule_recall": 1.0,
+          "pit_flag_rule_flag_rate": 0.0387736699729486,
+          "pit_flag_rule_average_precision": 1.0
+        },
+        "PitEntry": {
+          "rows": 1066,
+          "event_rate": 0.039399624765478425,
+          "persistence_recall": 0.0
+        }
+      },
+      "seconds": 289.67822760000126,
+      "cached": true
+    },
+    {
+      "season": 2024,
+      "round": 12,
+      "train_races": 134,
+      "train_rows": 147430,
+      "eval_rows": 960,
+      "max_train_season": 2024,
+      "lambda_selected": 0.25,
+      "lambda_inner_validation": [
+        {
+          "lambda": 0.25,
+          "inner_val_races": 8,
+          "inner_race_weighted_brier": 0.019769295285232087,
+          "inner_row_brier": 0.021834039704712108,
+          "inner_position_rmse_skill": 0.1454275694589201,
+          "inner_gap_rmse_skill": 0.10147170172349929,
+          "final_win_nll": 0.6072566635743059,
+          "final_next_mse": 0.6327457848984728
+        },
+        {
+          "lambda": 1.0,
+          "inner_val_races": 8,
+          "inner_race_weighted_brier": 0.020131302201318674,
+          "inner_row_brier": 0.022181362919552708,
+          "inner_position_rmse_skill": 0.16265548733830748,
+          "inner_gap_rmse_skill": 0.1850261269581991,
+          "final_win_nll": 0.6401729771300159,
+          "final_next_mse": 0.5737720182354319
+        },
+        {
+          "lambda": 4.0,
+          "inner_val_races": 8,
+          "inner_race_weighted_brier": 0.02024140152192925,
+          "inner_row_brier": 0.022250440211599182,
+          "inner_position_rmse_skill": 0.1632567355183817,
+          "inner_gap_rmse_skill": 0.19887248865362528,
+          "final_win_nll": 0.7007514454336393,
+          "final_next_mse": 0.5453344548101522
+        }
+      ],
+      "final_losses": {
+        "scratch_winner": {
+          "win_nll": 0.6054469469765281,
+          "next_mse": NaN
+        },
+        "pretrain_next_mse": 0.5001906715038179,
+        "pretrain_finetune": {
+          "win_nll": 0.7177817211879297,
+          "next_mse": NaN
+        },
+        "pretrain_smalllr": {
+          "win_nll": 0.9120924434610895,
+          "next_mse": NaN
+        },
+        "pretrain_frozen": {
+          "win_nll": 1.300613427469249,
+          "next_mse": NaN
+        },
+        "joint_multitask": {
+          "win_nll": 0.6194236063351726,
+          "next_mse": 0.626691014996244
+        }
+      },
+      "win": {
+        "scratch_winner": {
+          "rows": 960,
+          "races": 1,
+          "row_brier": 0.02413289228163107,
+          "race_weighted_brier": 0.023594833066810154,
+          "top_pick": 0.6346153846153846,
+          "early_row_brier": 0.029809891198266186,
+          "early_race_weighted_brier": 0.029809891198266183,
+          "middle_row_brier": 0.030897708903776112,
+          "middle_race_weighted_brier": 0.03072786298798483,
+          "late_row_brier": 0.003228673419339264,
+          "late_race_weighted_brier": 0.003113715093004773
+        },
+        "pretrain_finetune": {
+          "rows": 960,
+          "races": 1,
+          "row_brier": 0.032333917746943226,
+          "race_weighted_brier": 0.031720135639341576,
+          "top_pick": 0.3076923076923077,
+          "early_row_brier": 0.04476755499203642,
+          "early_race_weighted_brier": 0.044767554992036426,
+          "middle_row_brier": 0.03936309645217929,
+          "middle_race_weighted_brier": 0.039397614229283305,
+          "late_row_brier": 0.0034390394905289305,
+          "late_race_weighted_brier": 0.0033177591067632827
+        },
+        "pretrain_smalllr": {
+          "rows": 960,
+          "races": 1,
+          "row_brier": 0.0450334938955125,
+          "race_weighted_brier": 0.044207256536528045,
+          "top_pick": 0.28846153846153844,
+          "early_row_brier": 0.06138426225155549,
+          "early_race_weighted_brier": 0.06138426225155548,
+          "middle_row_brier": 0.05539514097112232,
+          "middle_race_weighted_brier": 0.055476173844878005,
+          "late_row_brier": 0.004610722531778281,
+          "late_race_weighted_brier": 0.0044924162048006625
+        },
+        "pretrain_frozen": {
+          "rows": 960,
+          "races": 1,
+          "row_brier": 0.047640594780442504,
+          "race_weighted_brier": 0.04724808377470792,
+          "top_pick": 0.23076923076923078,
+          "early_row_brier": 0.0562460103334654,
+          "early_race_weighted_brier": 0.05624601033346539,
+          "middle_row_brier": 0.05388885507416012,
+          "middle_race_weighted_brier": 0.05398277530408906,
+          "late_row_brier": 0.02464197849186096,
+          "late_race_weighted_brier": 0.02478077415718818
+        },
+        "joint_multitask": {
+          "rows": 960,
+          "races": 1,
+          "row_brier": 0.023876623072172063,
+          "race_weighted_brier": 0.02334463633082283,
+          "top_pick": 0.5576923076923077,
+          "early_row_brier": 0.03813543892408096,
+          "early_race_weighted_brier": 0.03813543892408095,
+          "middle_row_brier": 0.026574338319920957,
+          "middle_race_weighted_brier": 0.026476767690293255,
+          "late_row_brier": 0.002372567266292242,
+          "late_race_weighted_brier": 0.0022895710186238713
+        },
+        "history_lightgbm": {
+          "rows": 960,
+          "races": 1,
+          "row_brier": 0.020442585867774928,
+          "race_weighted_brier": 0.01992907709016751,
+          "top_pick": 0.5576923076923077,
+          "early_row_brier": 0.03094685553842049,
+          "early_race_weighted_brier": 0.030946855538420484,
+          "middle_row_brier": 0.024383925532257066,
+          "middle_race_weighted_brier": 0.024206515950074607,
+          "late_row_brier": 0.00036290424592276766,
+          "late_race_weighted_brier": 0.00035642092210035845
+        },
+        "history1_lightgbm": {
+          "rows": 960,
+          "races": 1,
+          "row_brier": 0.019397997155287446,
+          "race_weighted_brier": 0.018888592137674184,
+          "top_pick": 0.4807692307692308,
+          "early_row_brier": 0.030770602419581374,
+          "early_race_weighted_brier": 0.03077060241958137,
+          "middle_row_brier": 0.022520562796977138,
+          "middle_race_weighted_brier": 0.022322155234194327,
+          "late_row_brier": 0.00014090589562003422,
+          "late_race_weighted_brier": 0.00013945566272671598
+        }
+      },
+      "forecast": {
+        "pretrain_only": {
+          "Position": {
+            "rows": 941,
+            "persistence_mae": 0.19234856535600425,
+            "persistence_rmse": 0.6462513502124654,
+            "model_mae": 0.2787707408990434,
+            "model_rmse": 0.5616450403250732,
+            "model_mae_skill_vs_persistence": -0.4492998187071815,
+            "model_rmse_skill_vs_persistence": 0.1309185812293877,
+            "changed_rate": 0.13708820403825717
+          },
+          "GapToLeader": {
+            "rows": 941,
+            "persistence_mae": 2.5231253985122195,
+            "persistence_rmse": 5.4410735355181785,
+            "trend_mae": 2.83750584484587,
+            "trend_rmse": 7.535633795529051,
+            "model_mae": 3.218408467573716,
+            "model_rmse": 4.294146776451536,
+            "model_mae_skill_vs_persistence": -0.2755642147122277,
+            "model_rmse_skill_vs_persistence": 0.21079052719647084
+          },
+          "PaceRel3": {
+            "rows": 922,
+            "persistence_mae": 0.003039712119400887,
+            "persistence_rmse": 0.007736481991588898,
+            "trend_mae": 0.0035305564611520447,
+            "trend_rmse": 0.007580156508396456,
+            "model_mae": 0.003183834345677979,
+            "model_rmse": 0.007487717441306299,
+            "model_mae_skill_vs_persistence": -0.04741311697158257,
+            "model_rmse_skill_vs_persistence": 0.03215473784506384
+          },
+          "TyreLife": {
+            "rows": 941,
+            "persistence_mae": 1.669500531349628,
+            "persistence_rmse": 3.8529009731120607,
+            "ageing_mae": 0.7651434643995749,
+            "ageing_rmse": 3.921113724110411,
+            "model_mae": 0.8211140947596263,
+            "model_rmse": 1.7256792045729161,
+            "model_mae_skill_vs_persistence": 0.5081678146602111,
+            "model_rmse_skill_vs_persistence": 0.5521091207337591
+          },
+          "StopIncrement": {
+            "rows": 941,
+            "event_rate": 0.04782146652497343,
+            "pit_flag_rule_precision": 1.0,
+            "pit_flag_rule_recall": 1.0,
+            "pit_flag_rule_flag_rate": 0.04782146652497343,
+            "pit_flag_rule_average_precision": 1.0,
+            "model_precision": 1.0,
+            "model_recall": 1.0,
+            "model_flag_rate": 0.04782146652497343,
+            "model_average_precision": 1.0
+          },
+          "PitEntry": {
+            "rows": 896,
+            "event_rate": 0.05133928571428571,
+            "persistence_recall": 0.0,
+            "model_precision": null,
+            "model_recall": 0.0,
+            "model_flag_rate": 0.0,
+            "model_average_precision": 0.44378307975108305
+          }
+        },
+        "pretrain_finetune": {
+          "Position": {
+            "rows": 941,
+            "persistence_mae": 0.19234856535600425,
+            "persistence_rmse": 0.6462513502124654,
+            "model_mae": 0.7411832072292592,
+            "model_rmse": 0.9379856365620239,
+            "model_mae_skill_vs_persistence": -2.8533336906228337,
+            "model_rmse_skill_vs_persistence": -0.4514254186914213,
+            "changed_rate": 0.13708820403825717
+          },
+          "GapToLeader": {
+            "rows": 941,
+            "persistence_mae": 2.5231253985122195,
+            "persistence_rmse": 5.4410735355181785,
+            "trend_mae": 2.83750584484587,
+            "trend_rmse": 7.535633795529051,
+            "model_mae": 5.818607204234355,
+            "model_rmse": 7.208730203175581,
+            "model_mae_skill_vs_persistence": -1.3061109874544252,
+            "model_rmse_skill_vs_persistence": -0.3248727766898414
+          },
+          "PaceRel3": {
+            "rows": 922,
+            "persistence_mae": 0.003039712119400887,
+            "persistence_rmse": 0.007736481991588898,
+            "trend_mae": 0.0035305564611520447,
+            "trend_rmse": 0.007580156508396456,
+            "model_mae": 0.00610300055646046,
+            "model_rmse": 0.00951130253030756,
+            "model_mae_skill_vs_persistence": -1.0077561021348735,
+            "model_rmse_skill_vs_persistence": -0.22940925095518172
+          },
+          "TyreLife": {
+            "rows": 941,
+            "persistence_mae": 1.669500531349628,
+            "persistence_rmse": 3.8529009731120607,
+            "ageing_mae": 0.7651434643995749,
+            "ageing_rmse": 3.921113724110411,
+            "model_mae": 3.5101029401454857,
+            "model_rmse": 4.50138928834866,
+            "model_mae_skill_vs_persistence": -1.1024868661215161,
+            "model_rmse_skill_vs_persistence": -0.16831170065417056
+          },
+          "StopIncrement": {
+            "rows": 941,
+            "event_rate": 0.04782146652497343,
+            "pit_flag_rule_precision": 1.0,
+            "pit_flag_rule_recall": 1.0,
+            "pit_flag_rule_flag_rate": 0.04782146652497343,
+            "pit_flag_rule_average_precision": 1.0,
+            "model_precision": 1.0,
+            "model_recall": 0.2222222222222222,
+            "model_flag_rate": 0.010626992561105207,
+            "model_average_precision": 0.8195866017791685
+          },
+          "PitEntry": {
+            "rows": 896,
+            "event_rate": 0.05133928571428571,
+            "persistence_recall": 0.0,
+            "model_precision": 0.5,
+            "model_recall": 0.2608695652173913,
+            "model_flag_rate": 0.026785714285714284,
+            "model_average_precision": 0.2907054940367729
+          }
+        },
+        "pretrain_smalllr": {
+          "Position": {
+            "rows": 941,
+            "persistence_mae": 0.19234856535600425,
+            "persistence_rmse": 0.6462513502124654,
+            "model_mae": 0.3278907753996188,
+            "model_rmse": 0.5816527131452726,
+            "model_mae_skill_vs_persistence": -0.7046697218289575,
+            "model_rmse_skill_vs_persistence": 0.09995899744883319,
+            "changed_rate": 0.13708820403825717
+          },
+          "GapToLeader": {
+            "rows": 941,
+            "persistence_mae": 2.5231253985122195,
+            "persistence_rmse": 5.4410735355181785,
+            "trend_mae": 2.83750584484587,
+            "trend_rmse": 7.535633795529051,
+            "model_mae": 3.7314866222756464,
+            "model_rmse": 4.520991451778774,
+            "model_mae_skill_vs_persistence": -0.4789144544603081,
+            "model_rmse_skill_vs_persistence": 0.16909936572871198
+          },
+          "PaceRel3": {
+            "rows": 922,
+            "persistence_mae": 0.003039712119400887,
+            "persistence_rmse": 0.007736481991588898,
+            "trend_mae": 0.0035305564611520447,
+            "trend_rmse": 0.007580156508396456,
+            "model_mae": 0.0033393135647300847,
+            "model_rmse": 0.007659578765509065,
+            "model_mae_skill_vs_persistence": -0.09856244063936148,
+            "model_rmse_skill_vs_persistence": 0.009940335434560743
+          },
+          "TyreLife": {
+            "rows": 941,
+            "persistence_mae": 1.669500531349628,
+            "persistence_rmse": 3.8529009731120607,
+            "ageing_mae": 0.7651434643995749,
+            "ageing_rmse": 3.921113724110411,
+            "model_mae": 1.1045022906726316,
+            "model_rmse": 2.035649143719639,
+            "model_mae_skill_vs_persistence": 0.33842351653536196,
+            "model_rmse_skill_vs_persistence": 0.4716580680568577
+          },
+          "StopIncrement": {
+            "rows": 941,
+            "event_rate": 0.04782146652497343,
+            "pit_flag_rule_precision": 1.0,
+            "pit_flag_rule_recall": 1.0,
+            "pit_flag_rule_flag_rate": 0.04782146652497343,
+            "pit_flag_rule_average_precision": 1.0,
+            "model_precision": 1.0,
+            "model_recall": 0.9777777777777777,
+            "model_flag_rate": 0.04675876726886291,
+            "model_average_precision": 1.0
+          },
+          "PitEntry": {
+            "rows": 896,
+            "event_rate": 0.05133928571428571,
+            "persistence_recall": 0.0,
+            "model_precision": null,
+            "model_recall": 0.0,
+            "model_flag_rate": 0.0,
+            "model_average_precision": 0.4086131148329475
+          }
+        },
+        "pretrain_frozen": {
+          "Position": {
+            "rows": 941,
+            "persistence_mae": 0.19234856535600425,
+            "persistence_rmse": 0.6462513502124654,
+            "model_mae": 0.2787707408990434,
+            "model_rmse": 0.5616450403250732,
+            "model_mae_skill_vs_persistence": -0.4492998187071815,
+            "model_rmse_skill_vs_persistence": 0.1309185812293877,
+            "changed_rate": 0.13708820403825717
+          },
+          "GapToLeader": {
+            "rows": 941,
+            "persistence_mae": 2.5231253985122195,
+            "persistence_rmse": 5.4410735355181785,
+            "trend_mae": 2.83750584484587,
+            "trend_rmse": 7.535633795529051,
+            "model_mae": 3.218408467573716,
+            "model_rmse": 4.294146776451536,
+            "model_mae_skill_vs_persistence": -0.2755642147122277,
+            "model_rmse_skill_vs_persistence": 0.21079052719647084
+          },
+          "PaceRel3": {
+            "rows": 922,
+            "persistence_mae": 0.003039712119400887,
+            "persistence_rmse": 0.007736481991588898,
+            "trend_mae": 0.0035305564611520447,
+            "trend_rmse": 0.007580156508396456,
+            "model_mae": 0.003183834345677979,
+            "model_rmse": 0.007487717441306299,
+            "model_mae_skill_vs_persistence": -0.04741311697158257,
+            "model_rmse_skill_vs_persistence": 0.03215473784506384
+          },
+          "TyreLife": {
+            "rows": 941,
+            "persistence_mae": 1.669500531349628,
+            "persistence_rmse": 3.8529009731120607,
+            "ageing_mae": 0.7651434643995749,
+            "ageing_rmse": 3.921113724110411,
+            "model_mae": 0.8211140947596263,
+            "model_rmse": 1.7256792045729161,
+            "model_mae_skill_vs_persistence": 0.5081678146602111,
+            "model_rmse_skill_vs_persistence": 0.5521091207337591
+          },
+          "StopIncrement": {
+            "rows": 941,
+            "event_rate": 0.04782146652497343,
+            "pit_flag_rule_precision": 1.0,
+            "pit_flag_rule_recall": 1.0,
+            "pit_flag_rule_flag_rate": 0.04782146652497343,
+            "pit_flag_rule_average_precision": 1.0,
+            "model_precision": 1.0,
+            "model_recall": 1.0,
+            "model_flag_rate": 0.04782146652497343,
+            "model_average_precision": 1.0
+          },
+          "PitEntry": {
+            "rows": 896,
+            "event_rate": 0.05133928571428571,
+            "persistence_recall": 0.0,
+            "model_precision": null,
+            "model_recall": 0.0,
+            "model_flag_rate": 0.0,
+            "model_average_precision": 0.44378307975108305
+          }
+        },
+        "joint_multitask": {
+          "Position": {
+            "rows": 941,
+            "persistence_mae": 0.19234856535600425,
+            "persistence_rmse": 0.6462513502124654,
+            "model_mae": 0.3231263300481947,
+            "model_rmse": 0.6166253565825337,
+            "model_mae_skill_vs_persistence": -0.6798998705820509,
+            "model_rmse_skill_vs_persistence": 0.045842834402112564,
+            "changed_rate": 0.13708820403825717
+          },
+          "GapToLeader": {
+            "rows": 941,
+            "persistence_mae": 2.5231253985122195,
+            "persistence_rmse": 5.4410735355181785,
+            "trend_mae": 2.83750584484587,
+            "trend_rmse": 7.535633795529051,
+            "model_mae": 2.422332690134858,
+            "model_rmse": 4.11676084901153,
+            "model_mae_skill_vs_persistence": 0.03994756203429073,
+            "model_rmse_skill_vs_persistence": 0.24339180087565726
+          },
+          "PaceRel3": {
+            "rows": 922,
+            "persistence_mae": 0.003039712119400887,
+            "persistence_rmse": 0.007736481991588898,
+            "trend_mae": 0.0035305564611520447,
+            "trend_rmse": 0.007580156508396456,
+            "model_mae": 0.0031725065005456334,
+            "model_rmse": 0.007782475813623347,
+            "model_mae_skill_vs_persistence": -0.0436864992237882,
+            "model_rmse_skill_vs_persistence": -0.0059450564332024225
+          },
+          "TyreLife": {
+            "rows": 941,
+            "persistence_mae": 1.669500531349628,
+            "persistence_rmse": 3.8529009731120607,
+            "ageing_mae": 0.7651434643995749,
+            "ageing_rmse": 3.921113724110411,
+            "model_mae": 1.4425933319093034,
+            "model_rmse": 2.3856568981125164,
+            "model_mae_skill_vs_persistence": 0.13591322385317983,
+            "model_rmse_skill_vs_persistence": 0.38081541291584864
+          },
+          "StopIncrement": {
+            "rows": 941,
+            "event_rate": 0.04782146652497343,
+            "pit_flag_rule_precision": 1.0,
+            "pit_flag_rule_recall": 1.0,
+            "pit_flag_rule_flag_rate": 0.04782146652497343,
+            "pit_flag_rule_average_precision": 1.0,
+            "model_precision": 1.0,
+            "model_recall": 0.8666666666666667,
+            "model_flag_rate": 0.04144527098831031,
+            "model_average_precision": 0.9970085470085469
+          },
+          "PitEntry": {
+            "rows": 896,
+            "event_rate": 0.05133928571428571,
+            "persistence_recall": 0.0,
+            "model_precision": null,
+            "model_recall": 0.0,
+            "model_flag_rate": 0.0,
+            "model_average_precision": 0.05763864004086733
+          }
+        }
+      },
+      "forecast_baselines": {
+        "Position": {
+          "rows": 941,
+          "persistence_mae": 0.19234856535600425,
+          "persistence_rmse": 0.6462513502124654,
+          "changed_rate": 0.13708820403825717
+        },
+        "GapToLeader": {
+          "rows": 941,
+          "persistence_mae": 2.5231253985122195,
+          "persistence_rmse": 5.4410735355181785,
+          "trend_mae": 2.83750584484587,
+          "trend_rmse": 7.535633795529051
+        },
+        "PaceRel3": {
+          "rows": 922,
+          "persistence_mae": 0.003039712119400887,
+          "persistence_rmse": 0.007736481991588898,
+          "trend_mae": 0.0035305564611520447,
+          "trend_rmse": 0.007580156508396456
+        },
+        "TyreLife": {
+          "rows": 941,
+          "persistence_mae": 1.669500531349628,
+          "persistence_rmse": 3.8529009731120607,
+          "ageing_mae": 0.7651434643995749,
+          "ageing_rmse": 3.921113724110411
+        },
+        "StopIncrement": {
+          "rows": 941,
+          "event_rate": 0.04782146652497343,
+          "pit_flag_rule_precision": 1.0,
+          "pit_flag_rule_recall": 1.0,
+          "pit_flag_rule_flag_rate": 0.04782146652497343,
+          "pit_flag_rule_average_precision": 1.0
+        },
+        "PitEntry": {
+          "rows": 896,
+          "event_rate": 0.05133928571428571,
+          "persistence_recall": 0.0
+        }
+      },
+      "seconds": 522.6945875999954,
+      "cached": true
+    },
+    {
+      "season": 2024,
+      "round": 24,
+      "train_races": 146,
+      "train_rows": 160449,
+      "eval_rows": 1033,
+      "max_train_season": 2024,
+      "lambda_selected": 1.0,
+      "lambda_inner_validation": [
+        {
+          "lambda": 0.25,
+          "inner_val_races": 8,
+          "inner_race_weighted_brier": 0.020238830570759724,
+          "inner_row_brier": 0.020816004235113292,
+          "inner_position_rmse_skill": 0.18661421072260742,
+          "inner_gap_rmse_skill": 0.13874855737832936,
+          "final_win_nll": 0.614864613436641,
+          "final_next_mse": 0.6203097551816057
+        },
+        {
+          "lambda": 1.0,
+          "inner_val_races": 8,
+          "inner_race_weighted_brier": 0.019496649193042705,
+          "inner_row_brier": 0.02014357848426403,
+          "inner_position_rmse_skill": 0.2115326491661077,
+          "inner_gap_rmse_skill": 0.16856620064519112,
+          "final_win_nll": 0.6487580286450585,
+          "final_next_mse": 0.5629803423295632
+        },
+        {
+          "lambda": 4.0,
+          "inner_val_races": 8,
+          "inner_race_weighted_brier": 0.019588382924204416,
+          "inner_row_brier": 0.020277745679382026,
+          "inner_position_rmse_skill": 0.22729544511383204,
+          "inner_gap_rmse_skill": 0.21020862346999647,
+          "final_win_nll": 0.7098245988752797,
+          "final_next_mse": 0.53475911407403
+        }
+      ],
+      "final_losses": {
+        "scratch_winner": {
+          "win_nll": 0.5934907897423143,
+          "next_mse": NaN
+        },
+        "pretrain_next_mse": 0.4980033675812568,
+        "pretrain_finetune": {
+          "win_nll": 0.7164416738790138,
+          "next_mse": NaN
+        },
+        "pretrain_smalllr": {
+          "win_nll": 0.8772860122898645,
+          "next_mse": NaN
+        },
+        "pretrain_frozen": {
+          "win_nll": 1.308760985936808,
+          "next_mse": NaN
+        },
+        "joint_multitask": {
+          "win_nll": 0.6383207991414396,
+          "next_mse": 0.562226112075964
+        }
+      },
+      "win": {
+        "scratch_winner": {
+          "rows": 1033,
+          "races": 1,
+          "row_brier": 0.006215739475049909,
+          "race_weighted_brier": 0.0059077949354246605,
+          "top_pick": 1.0,
+          "early_row_brier": 0.016068160969870626,
+          "early_race_weighted_brier": 0.016068160969870626,
+          "middle_row_brier": 0.004030179414499683,
+          "middle_race_weighted_brier": 0.00392897503391472,
+          "late_row_brier": 0.00019107554791314408,
+          "late_race_weighted_brier": 0.0002505051128609809
+        },
+        "pretrain_finetune": {
+          "rows": 1033,
+          "races": 1,
+          "row_brier": 0.00436209176683206,
+          "race_weighted_brier": 0.004173968456575777,
+          "top_pick": 1.0,
+          "early_row_brier": 0.00972422850706641,
+          "early_race_weighted_brier": 0.00972422850706641,
+          "middle_row_brier": 0.003558494852376058,
+          "middle_race_weighted_brier": 0.0035165074538191245,
+          "late_row_brier": 0.00026593574865823677,
+          "late_race_weighted_brier": 0.0002648170147807152
+        },
+        "pretrain_smalllr": {
+          "rows": 1033,
+          "races": 1,
+          "row_brier": 0.004414160953973801,
+          "race_weighted_brier": 0.0042248238325931844,
+          "top_pick": 1.0,
+          "early_row_brier": 0.01156535328893322,
+          "early_race_weighted_brier": 0.011565353288933222,
+          "middle_row_brier": 0.002445311490880021,
+          "middle_race_weighted_brier": 0.0024260784518899594,
+          "late_row_brier": 0.0008513699343504424,
+          "late_race_weighted_brier": 0.0008512374093687193
+        },
+        "pretrain_frozen": {
+          "rows": 1033,
+          "races": 1,
+          "row_brier": 0.014220080217161733,
+          "race_weighted_brier": 0.013957556674075023,
+          "top_pick": 0.9655172413793104,
+          "early_row_brier": 0.026636053458926754,
+          "early_race_weighted_brier": 0.026636053458926754,
+          "middle_row_brier": 0.010439260530895628,
+          "middle_race_weighted_brier": 0.010433011559437808,
+          "late_row_brier": 0.008802024014865576,
+          "late_race_weighted_brier": 0.008938413563178692
+        },
+        "joint_multitask": {
+          "rows": 1033,
+          "races": 1,
+          "row_brier": 0.005255989310224359,
+          "race_weighted_brier": 0.004990268991569204,
+          "top_pick": 1.0,
+          "early_row_brier": 0.014396118558952582,
+          "early_race_weighted_brier": 0.014396118558952583,
+          "middle_row_brier": 0.002997980575476513,
+          "middle_race_weighted_brier": 0.0029230607835207703,
+          "late_row_brier": 0.0001549656136468023,
+          "late_race_weighted_brier": 0.0002080785975716896
+        },
+        "history_lightgbm": {
+          "rows": 1033,
+          "races": 1,
+          "row_brier": 0.004137614844885694,
+          "race_weighted_brier": 0.003945710441435024,
+          "top_pick": 1.0,
+          "early_row_brier": 0.00895662423911492,
+          "early_race_weighted_brier": 0.00895662423911492,
+          "middle_row_brier": 0.0035503648893153417,
+          "middle_race_weighted_brier": 0.0034795288390768457,
+          "late_row_brier": 0.00017054463345146043,
+          "late_race_weighted_brier": 0.00017014199482626464
+        },
+        "history1_lightgbm": {
+          "rows": 1033,
+          "races": 1,
+          "row_brier": 0.003984802212840397,
+          "race_weighted_brier": 0.0037870478495753432,
+          "top_pick": 1.0,
+          "early_row_brier": 0.008143187738582728,
+          "early_race_weighted_brier": 0.008143187738582728,
+          "middle_row_brier": 0.0036911249769287185,
+          "middle_race_weighted_brier": 0.0035864582476659405,
+          "late_row_brier": 0.00011031152203765218,
+          "late_race_weighted_brier": 0.00010912385019329578
+        }
+      },
+      "forecast": {
+        "pretrain_only": {
+          "Position": {
+            "rows": 1014,
+            "persistence_mae": 0.26627218934911245,
+            "persistence_rmse": 0.8249080995972007,
+            "model_mae": 0.3291518249551817,
+            "model_rmse": 0.5691161974123508,
+            "model_mae_skill_vs_persistence": -0.2361479648316822,
+            "model_rmse_skill_vs_persistence": 0.3100853323052012,
+            "changed_rate": 0.17159763313609466
+          },
+          "GapToLeader": {
+            "rows": 1014,
+            "persistence_mae": 2.192631163708084,
+            "persistence_rmse": 5.364068522346293,
+            "trend_mae": 2.4418796844181063,
+            "trend_rmse": 6.654735708879109,
+            "model_mae": 1.797680164586521,
+            "model_rmse": 3.7160600090189804,
+            "model_mae_skill_vs_persistence": 0.18012650994781942,
+            "model_rmse_skill_vs_persistence": 0.3072310703082627
+          },
+          "PaceRel3": {
+            "rows": 954,
+            "persistence_mae": 0.001441474719737776,
+            "persistence_rmse": 0.0022388925773498256,
+            "trend_mae": 0.0017133782145778592,
+            "trend_rmse": 0.00263923631645647,
+            "model_mae": 0.0014285547361271075,
+            "model_rmse": 0.001976772093514532,
+            "model_mae_skill_vs_persistence": 0.008963031702018953,
+            "model_rmse_skill_vs_persistence": 0.11707595374922608
+          },
+          "TyreLife": {
+            "rows": 1014,
+            "persistence_mae": 1.4102564102564104,
+            "persistence_rmse": 3.2071788311889975,
+            "ageing_mae": 0.46153846153846156,
+            "ageing_rmse": 3.1951639986554285,
+            "model_mae": 0.47650368875484067,
+            "model_rmse": 1.4091182409485117,
+            "model_mae_skill_vs_persistence": 0.6621155661556585,
+            "model_rmse_skill_vs_persistence": 0.5606362117243991
+          },
+          "StopIncrement": {
+            "rows": 1014,
+            "event_rate": 0.027613412228796843,
+            "pit_flag_rule_precision": 1.0,
+            "pit_flag_rule_recall": 1.0,
+            "pit_flag_rule_flag_rate": 0.027613412228796843,
+            "pit_flag_rule_average_precision": 1.0,
+            "model_precision": 1.0,
+            "model_recall": 1.0,
+            "model_flag_rate": 0.027613412228796843,
+            "model_average_precision": 1.0
+          },
+          "PitEntry": {
+            "rows": 986,
+            "event_rate": 0.028397565922920892,
+            "persistence_recall": 0.0,
+            "model_precision": null,
+            "model_recall": 0.0,
+            "model_flag_rate": 0.0,
+            "model_average_precision": 0.11849801479620796
+          }
+        },
+        "pretrain_finetune": {
+          "Position": {
+            "rows": 1014,
+            "persistence_mae": 0.26627218934911245,
+            "persistence_rmse": 0.8249080995972007,
+            "model_mae": 0.7102817688296892,
+            "model_rmse": 0.8873207851707632,
+            "model_mae_skill_vs_persistence": -1.6675026429381656,
+            "model_rmse_skill_vs_persistence": -0.0756601682102993,
+            "changed_rate": 0.17159763313609466
+          },
+          "GapToLeader": {
+            "rows": 1014,
+            "persistence_mae": 2.192631163708084,
+            "persistence_rmse": 5.364068522346293,
+            "trend_mae": 2.4418796844181063,
+            "trend_rmse": 6.654735708879109,
+            "model_mae": 3.607352475716756,
+            "model_rmse": 5.528686989790331,
+            "model_mae_skill_vs_persistence": -0.6452162750510924,
+            "model_rmse_skill_vs_persistence": -0.030689105994498478
+          },
+          "PaceRel3": {
+            "rows": 954,
+            "persistence_mae": 0.001441474719737776,
+            "persistence_rmse": 0.0022388925773498256,
+            "trend_mae": 0.0017133782145778592,
+            "trend_rmse": 0.00263923631645647,
+            "model_mae": 0.004513224292268886,
+            "model_rmse": 0.005616880448975876,
+            "model_mae_skill_vs_persistence": -2.1309770684635407,
+            "model_rmse_skill_vs_persistence": -1.5087762163312766
+          },
+          "TyreLife": {
+            "rows": 1014,
+            "persistence_mae": 1.4102564102564104,
+            "persistence_rmse": 3.2071788311889975,
+            "ageing_mae": 0.46153846153846156,
+            "ageing_rmse": 3.1951639986554285,
+            "model_mae": 2.978397259402961,
+            "model_rmse": 3.6514015368227057,
+            "model_mae_skill_vs_persistence": -1.1119544203039178,
+            "model_rmse_skill_vs_persistence": -0.13850886683142072
+          },
+          "StopIncrement": {
+            "rows": 1014,
+            "event_rate": 0.027613412228796843,
+            "pit_flag_rule_precision": 1.0,
+            "pit_flag_rule_recall": 1.0,
+            "pit_flag_rule_flag_rate": 0.027613412228796843,
+            "pit_flag_rule_average_precision": 1.0,
+            "model_precision": 1.0,
+            "model_recall": 0.9285714285714286,
+            "model_flag_rate": 0.02564102564102564,
+            "model_average_precision": 0.9432716710845411
+          },
+          "PitEntry": {
+            "rows": 986,
+            "event_rate": 0.028397565922920892,
+            "persistence_recall": 0.0,
+            "model_precision": 0.0,
+            "model_recall": 0.0,
+            "model_flag_rate": 0.004056795131845842,
+            "model_average_precision": 0.0484969119263785
+          }
+        },
+        "pretrain_smalllr": {
+          "Position": {
+            "rows": 1014,
+            "persistence_mae": 0.26627218934911245,
+            "persistence_rmse": 0.8249080995972007,
+            "model_mae": 0.3661386057193448,
+            "model_rmse": 0.5875681607043409,
+            "model_mae_skill_vs_persistence": -0.3750538748126504,
+            "model_rmse_skill_vs_persistence": 0.2877168244665702,
+            "changed_rate": 0.17159763313609466
+          },
+          "GapToLeader": {
+            "rows": 1014,
+            "persistence_mae": 2.192631163708084,
+            "persistence_rmse": 5.364068522346293,
+            "trend_mae": 2.4418796844181063,
+            "trend_rmse": 6.654735708879109,
+            "model_mae": 2.2390776337190545,
+            "model_rmse": 3.9200185866139736,
+            "model_mae_skill_vs_persistence": -0.021182983613359907,
+            "model_rmse_skill_vs_persistence": 0.2692079584212095
+          },
+          "PaceRel3": {
+            "rows": 954,
+            "persistence_mae": 0.001441474719737776,
+            "persistence_rmse": 0.0022388925773498256,
+            "trend_mae": 0.0017133782145778592,
+            "trend_rmse": 0.00263923631645647,
+            "model_mae": 0.0020931825136676126,
+            "model_rmse": 0.0028201485362206336,
+            "model_mae_skill_vs_persistence": -0.4521118442149241,
+            "model_rmse_skill_vs_persistence": -0.2596176184383263
+          },
+          "TyreLife": {
+            "rows": 1014,
+            "persistence_mae": 1.4102564102564104,
+            "persistence_rmse": 3.2071788311889975,
+            "ageing_mae": 0.46153846153846156,
+            "ageing_rmse": 3.1951639986554285,
+            "model_mae": 0.9212020899029534,
+            "model_rmse": 1.740820706110216,
+            "model_mae_skill_vs_persistence": 0.3467839726142695,
+            "model_rmse_skill_vs_persistence": 0.4572112134249646
+          },
+          "StopIncrement": {
+            "rows": 1014,
+            "event_rate": 0.027613412228796843,
+            "pit_flag_rule_precision": 1.0,
+            "pit_flag_rule_recall": 1.0,
+            "pit_flag_rule_flag_rate": 0.027613412228796843,
+            "pit_flag_rule_average_precision": 1.0,
+            "model_precision": 1.0,
+            "model_recall": 1.0,
+            "model_flag_rate": 0.027613412228796843,
+            "model_average_precision": 1.0
+          },
+          "PitEntry": {
+            "rows": 986,
+            "event_rate": 0.028397565922920892,
+            "persistence_recall": 0.0,
+            "model_precision": null,
+            "model_recall": 0.0,
+            "model_flag_rate": 0.0,
+            "model_average_precision": 0.152658374964499
+          }
+        },
+        "pretrain_frozen": {
+          "Position": {
+            "rows": 1014,
+            "persistence_mae": 0.26627218934911245,
+            "persistence_rmse": 0.8249080995972007,
+            "model_mae": 0.3291518249551817,
+            "model_rmse": 0.5691161974123508,
+            "model_mae_skill_vs_persistence": -0.2361479648316822,
+            "model_rmse_skill_vs_persistence": 0.3100853323052012,
+            "changed_rate": 0.17159763313609466
+          },
+          "GapToLeader": {
+            "rows": 1014,
+            "persistence_mae": 2.192631163708084,
+            "persistence_rmse": 5.364068522346293,
+            "trend_mae": 2.4418796844181063,
+            "trend_rmse": 6.654735708879109,
+            "model_mae": 1.797680164586521,
+            "model_rmse": 3.7160600090189804,
+            "model_mae_skill_vs_persistence": 0.18012650994781942,
+            "model_rmse_skill_vs_persistence": 0.3072310703082627
+          },
+          "PaceRel3": {
+            "rows": 954,
+            "persistence_mae": 0.001441474719737776,
+            "persistence_rmse": 0.0022388925773498256,
+            "trend_mae": 0.0017133782145778592,
+            "trend_rmse": 0.00263923631645647,
+            "model_mae": 0.0014285547361271075,
+            "model_rmse": 0.001976772093514532,
+            "model_mae_skill_vs_persistence": 0.008963031702018953,
+            "model_rmse_skill_vs_persistence": 0.11707595374922608
+          },
+          "TyreLife": {
+            "rows": 1014,
+            "persistence_mae": 1.4102564102564104,
+            "persistence_rmse": 3.2071788311889975,
+            "ageing_mae": 0.46153846153846156,
+            "ageing_rmse": 3.1951639986554285,
+            "model_mae": 0.47650368875484067,
+            "model_rmse": 1.4091182409485117,
+            "model_mae_skill_vs_persistence": 0.6621155661556585,
+            "model_rmse_skill_vs_persistence": 0.5606362117243991
+          },
+          "StopIncrement": {
+            "rows": 1014,
+            "event_rate": 0.027613412228796843,
+            "pit_flag_rule_precision": 1.0,
+            "pit_flag_rule_recall": 1.0,
+            "pit_flag_rule_flag_rate": 0.027613412228796843,
+            "pit_flag_rule_average_precision": 1.0,
+            "model_precision": 1.0,
+            "model_recall": 1.0,
+            "model_flag_rate": 0.027613412228796843,
+            "model_average_precision": 1.0
+          },
+          "PitEntry": {
+            "rows": 986,
+            "event_rate": 0.028397565922920892,
+            "persistence_recall": 0.0,
+            "model_precision": null,
+            "model_recall": 0.0,
+            "model_flag_rate": 0.0,
+            "model_average_precision": 0.11849801479620796
+          }
+        },
+        "joint_multitask": {
+          "Position": {
+            "rows": 1014,
+            "persistence_mae": 0.26627218934911245,
+            "persistence_rmse": 0.8249080995972007,
+            "model_mae": 0.31331305386115593,
+            "model_rmse": 0.585728664022287,
+            "model_mae_skill_vs_persistence": -0.17666458005634111,
+            "model_rmse_skill_vs_persistence": 0.28994676581755485,
+            "changed_rate": 0.17159763313609466
+          },
+          "GapToLeader": {
+            "rows": 1014,
+            "persistence_mae": 2.192631163708084,
+            "persistence_rmse": 5.364068522346293,
+            "trend_mae": 2.4418796844181063,
+            "trend_rmse": 6.654735708879109,
+            "model_mae": 1.7476035638731726,
+            "model_rmse": 3.7817730846834463,
+            "model_mae_skill_vs_persistence": 0.2029650983717205,
+            "model_rmse_skill_vs_persistence": 0.294980466985298
+          },
+          "PaceRel3": {
+            "rows": 954,
+            "persistence_mae": 0.001441474719737776,
+            "persistence_rmse": 0.0022388925773498256,
+            "trend_mae": 0.0017133782145778592,
+            "trend_rmse": 0.00263923631645647,
+            "model_mae": 0.0015053039007005805,
+            "model_rmse": 0.002148548013619969,
+            "model_mae_skill_vs_persistence": -0.0442804719977441,
+            "model_rmse_skill_vs_persistence": 0.04035234412041211
+          },
+          "TyreLife": {
+            "rows": 1014,
+            "persistence_mae": 1.4102564102564104,
+            "persistence_rmse": 3.2071788311889975,
+            "ageing_mae": 0.46153846153846156,
+            "ageing_rmse": 3.1951639986554285,
+            "model_mae": 0.7615359883028572,
+            "model_rmse": 1.7843656049460408,
+            "model_mae_skill_vs_persistence": 0.4600017537488831,
+            "model_rmse_skill_vs_persistence": 0.44363389169523704
+          },
+          "StopIncrement": {
+            "rows": 1014,
+            "event_rate": 0.027613412228796843,
+            "pit_flag_rule_precision": 1.0,
+            "pit_flag_rule_recall": 1.0,
+            "pit_flag_rule_flag_rate": 0.027613412228796843,
+            "pit_flag_rule_average_precision": 1.0,
+            "model_precision": 1.0,
+            "model_recall": 1.0,
+            "model_flag_rate": 0.027613412228796843,
+            "model_average_precision": 1.0
+          },
+          "PitEntry": {
+            "rows": 986,
+            "event_rate": 0.028397565922920892,
+            "persistence_recall": 0.0,
+            "model_precision": null,
+            "model_recall": 0.0,
+            "model_flag_rate": 0.0,
+            "model_average_precision": 0.1396241890685882
+          }
+        }
+      },
+      "forecast_baselines": {
+        "Position": {
+          "rows": 1014,
+          "persistence_mae": 0.26627218934911245,
+          "persistence_rmse": 0.8249080995972007,
+          "changed_rate": 0.17159763313609466
+        },
+        "GapToLeader": {
+          "rows": 1014,
+          "persistence_mae": 2.192631163708084,
+          "persistence_rmse": 5.364068522346293,
+          "trend_mae": 2.4418796844181063,
+          "trend_rmse": 6.654735708879109
+        },
+        "PaceRel3": {
+          "rows": 954,
+          "persistence_mae": 0.001441474719737776,
+          "persistence_rmse": 0.0022388925773498256,
+          "trend_mae": 0.0017133782145778592,
+          "trend_rmse": 0.00263923631645647
+        },
+        "TyreLife": {
+          "rows": 1014,
+          "persistence_mae": 1.4102564102564104,
+          "persistence_rmse": 3.2071788311889975,
+          "ageing_mae": 0.46153846153846156,
+          "ageing_rmse": 3.1951639986554285
+        },
+        "StopIncrement": {
+          "rows": 1014,
+          "event_rate": 0.027613412228796843,
+          "pit_flag_rule_precision": 1.0,
+          "pit_flag_rule_recall": 1.0,
+          "pit_flag_rule_flag_rate": 0.027613412228796843,
+          "pit_flag_rule_average_precision": 1.0
+        },
+        "PitEntry": {
+          "rows": 986,
+          "event_rate": 0.028397565922920892,
+          "persistence_recall": 0.0
+        }
+      },
+      "seconds": 460.14137050000136,
+      "cached": true
+    }
+  ],
+  "metrics": {
+    "leader_rule": {
+      "rows": 3122,
+      "races": 3,
+      "row_brier": 0.02370275464445868,
+      "race_weighted_brier": 0.025191183085919926,
+      "top_pick": 0.7784431137724551,
+      "early_row_brier": 0.03278688524590164,
+      "early_race_weighted_brier": 0.035087719298245605,
+      "middle_row_brier": 0.030592734225621414,
+      "middle_race_weighted_brier": 0.03283850652271705,
+      "late_row_brier": 0.0,
+      "late_race_weighted_brier": 0.0
+    },
+    "condlogit": {
+      "rows": 3122,
+      "races": 3,
+      "row_brier": 0.01184095244420988,
+      "race_weighted_brier": 0.012019368336337231,
+      "top_pick": 0.9041916167664671,
+      "early_row_brier": 0.020376185076688723,
+      "early_race_weighted_brier": 0.020720629874622223,
+      "middle_row_brier": 0.012683275847288828,
+      "middle_race_weighted_brier": 0.013168060088721867,
+      "late_row_brier": 0.0011961565271222624,
+      "late_race_weighted_brier": 0.0013293453334983563
+    },
+    "lightgbm": {
+      "rows": 3122,
+      "races": 3,
+      "row_brier": 0.010036325587013612,
+      "race_weighted_brier": 0.010405101959313906,
+      "top_pick": 0.8323353293413174,
+      "early_row_brier": 0.015051606901730836,
+      "early_race_weighted_brier": 0.015540293379191548,
+      "middle_row_brier": 0.012235226780441453,
+      "middle_race_weighted_brier": 0.012985113953174305,
+      "late_row_brier": 0.00026370183035697835,
+      "late_race_weighted_brier": 0.0002456923949263747
+    },
+    "ebm": {
+      "rows": 3122,
+      "races": 3,
+      "row_brier": 0.012044499262836891,
+      "race_weighted_brier": 0.011847742305394343,
+      "top_pick": 0.8862275449101796,
+      "early_row_brier": 0.022315527064668057,
+      "early_race_weighted_brier": 0.022349053761156396,
+      "middle_row_brier": 0.012241057813640988,
+      "middle_race_weighted_brier": 0.012303042933015618,
+      "late_row_brier": 0.0009217026667003801,
+      "late_race_weighted_brier": 0.0007800906668372097
+    },
+    "lightgbm_f2": {
+      "rows": 3122,
+      "races": 3,
+      "row_brier": 0.009770184255131426,
+      "race_weighted_brier": 0.010240591992488895,
+      "top_pick": 0.844311377245509,
+      "early_row_brier": 0.015804750461760234,
+      "early_race_weighted_brier": 0.016618866530895306,
+      "middle_row_brier": 0.011326352400598856,
+      "middle_race_weighted_brier": 0.012086502078270283,
+      "late_row_brier": 0.0002609226471116357,
+      "late_race_weighted_brier": 0.00024848312347423954
+    },
+    "history1_lightgbm": {
+      "rows": 3122,
+      "races": 3,
+      "row_brier": 0.007497115870305922,
+      "race_weighted_brier": 0.00775392807581364,
+      "top_pick": 0.8383233532934131,
+      "early_row_brier": 0.012836890001977137,
+      "early_race_weighted_brier": 0.013463200333040728,
+      "middle_row_brier": 0.008370114846617371,
+      "middle_race_weighted_brier": 0.00876691844421411,
+      "late_row_brier": 0.0001231997120849484,
+      "late_race_weighted_brier": 0.00012216868420885976
+    },
+    "history_lightgbm": {
+      "rows": 3122,
+      "races": 3,
+      "row_brier": 0.007889984661636438,
+      "race_weighted_brier": 0.00817311841164211,
+      "top_pick": 0.8622754491017964,
+      "early_row_brier": 0.013246256806748144,
+      "early_race_weighted_brier": 0.01387014359507948,
+      "middle_row_brier": 0.008894897294997348,
+      "middle_race_weighted_brier": 0.009351894744464828,
+      "late_row_brier": 0.00022652185529847287,
+      "late_race_weighted_brier": 0.00023092409548240754
+    },
+    "scratch_winner": {
+      "rows": 3122,
+      "races": 3,
+      "row_brier": 0.010074913166539133,
+      "race_weighted_brier": 0.01038218655688357,
+      "top_pick": 0.8862275449101796,
+      "early_row_brier": 0.01598631719271388,
+      "early_race_weighted_brier": 0.016530750234456045,
+      "middle_row_brier": 0.011448426744759668,
+      "middle_race_weighted_brier": 0.012019407996901542,
+      "late_row_brier": 0.0010712471178751925,
+      "late_race_weighted_brier": 0.001176218257064704
+    },
+    "pretrain_finetune": {
+      "rows": 3122,
+      "races": 3,
+      "row_brier": 0.01214596825821423,
+      "race_weighted_brier": 0.012658867808391094,
+      "top_pick": 0.7844311377245509,
+      "early_row_brier": 0.01907911999019935,
+      "early_race_weighted_brier": 0.019932393650076454,
+      "middle_row_brier": 0.013982282895327547,
+      "middle_race_weighted_brier": 0.01482556138009218,
+      "late_row_brier": 0.0011207485357208123,
+      "late_race_weighted_brier": 0.0012091953438689263
+    },
+    "pretrain_smalllr": {
+      "rows": 3122,
+      "races": 3,
+      "row_brier": 0.016918418688375646,
+      "race_weighted_brier": 0.017617965306679983,
+      "top_pick": 0.7784431137724551,
+      "early_row_brier": 0.026132671939557584,
+      "early_race_weighted_brier": 0.02727476720049471,
+      "middle_row_brier": 0.019566465187788165,
+      "middle_race_weighted_brier": 0.020725124455460424,
+      "late_row_brier": 0.0018372505492104884,
+      "late_race_weighted_brier": 0.0019623399069288792
+    },
+    "pretrain_frozen": {
+      "rows": 3122,
+      "races": 3,
+      "row_brier": 0.024202975917155208,
+      "race_weighted_brier": 0.02491801406391798,
+      "top_pick": 0.7365269461077845,
+      "early_row_brier": 0.03373980366289584,
+      "early_race_weighted_brier": 0.034505580231078255,
+      "middle_row_brier": 0.025098850606686207,
+      "middle_race_weighted_brier": 0.026021619781356514,
+      "late_row_brier": 0.012402539351041422,
+      "late_race_weighted_brier": 0.013488604646396847
+    },
+    "joint_multitask": {
+      "rows": 3122,
+      "races": 3,
+      "row_brier": 0.009933137243916023,
+      "race_weighted_brier": 0.010224889434679939,
+      "top_pick": 0.8622754491017964,
+      "early_row_brier": 0.018627166075909845,
+      "early_race_weighted_brier": 0.019323045050614895,
+      "middle_row_brier": 0.009956905004057569,
+      "middle_race_weighted_brier": 0.010450037450450887,
+      "late_row_brier": 0.0008125366130828777,
+      "late_race_weighted_brier": 0.000891048850275981
+    }
+  },
+  "per_race": [
+    {
+      "model": "leader_rule",
+      "Season": 2024,
+      "Round": 1,
+      "race_weighted": 0.0,
+      "row": 0.0
+    },
+    {
+      "model": "leader_rule",
+      "Season": 2024,
+      "Round": 12,
+      "race_weighted": 0.07557354925775978,
+      "row": 0.07708333333333334
+    },
+    {
+      "model": "leader_rule",
+      "Season": 2024,
+      "Round": 24,
+      "race_weighted": 0.0,
+      "row": 0.0
+    },
+    {
+      "model": "condlogit",
+      "Season": 2024,
+      "Round": 1,
+      "race_weighted": 0.00336434248542696,
+      "row": 0.0033966872169527355
+    },
+    {
+      "model": "condlogit",
+      "Season": 2024,
+      "Round": 12,
+      "race_weighted": 0.0210964105770576,
+      "row": 0.02155458566556708
+    },
+    {
+      "model": "condlogit",
+      "Season": 2024,
+      "Round": 24,
+      "race_weighted": 0.011597351946527133,
+      "row": 0.012042779694036021
+    },
+    {
+      "model": "lightgbm",
+      "Season": 2024,
+      "Round": 1,
+      "race_weighted": 0.0037834776529991347,
+      "row": 0.003818273002520635
+    },
+    {
+      "model": "lightgbm",
+      "Season": 2024,
+      "Round": 12,
+      "race_weighted": 0.02499429860217,
+      "row": 0.025411219324750833
+    },
+    {
+      "model": "lightgbm",
+      "Season": 2024,
+      "Round": 24,
+      "race_weighted": 0.0024375296227725847,
+      "row": 0.002543860320474246
+    },
+    {
+      "model": "ebm",
+      "Season": 2024,
+      "Round": 1,
+      "race_weighted": 0.01654121369054339,
+      "row": 0.016701199428665013
+    },
+    {
+      "model": "ebm",
+      "Season": 2024,
+      "Round": 12,
+      "race_weighted": 0.01881763396107081,
+      "row": 0.019318463932217405
+    },
+    {
+      "model": "ebm",
+      "Season": 2024,
+      "Round": 24,
+      "race_weighted": 0.00018437926456882803,
+      "row": 0.00019510858536811877
+    },
+    {
+      "model": "lightgbm_f2",
+      "Season": 2024,
+      "Round": 1,
+      "race_weighted": 0.002637040121042186,
+      "row": 0.002661564295968839
+    },
+    {
+      "model": "lightgbm_f2",
+      "Season": 2024,
+      "Round": 12,
+      "race_weighted": 0.026962352533191434,
+      "row": 0.027377192377250784
+    },
+    {
+      "model": "lightgbm_f2",
+      "Season": 2024,
+      "Round": 24,
+      "race_weighted": 0.0011223833232330666,
+      "row": 0.0011766742228564754
+    },
+    {
+      "model": "history1_lightgbm",
+      "Season": 2024,
+      "Round": 1,
+      "race_weighted": 0.0005861442401913947,
+      "row": 0.0005913355112090439
+    },
+    {
+      "model": "history1_lightgbm",
+      "Season": 2024,
+      "Round": 12,
+      "race_weighted": 0.018888592137674184,
+      "row": 0.019397997155287446
+    },
+    {
+      "model": "history1_lightgbm",
+      "Season": 2024,
+      "Round": 24,
+      "race_weighted": 0.0037870478495753432,
+      "row": 0.003984802212840397
+    },
+    {
+      "model": "history_lightgbm",
+      "Season": 2024,
+      "Round": 1,
+      "race_weighted": 0.0006445677033237984,
+      "row": 0.0006496842744004496
+    },
+    {
+      "model": "history_lightgbm",
+      "Season": 2024,
+      "Round": 12,
+      "race_weighted": 0.01992907709016751,
+      "row": 0.020442585867774928
+    },
+    {
+      "model": "history_lightgbm",
+      "Season": 2024,
+      "Round": 24,
+      "race_weighted": 0.003945710441435024,
+      "row": 0.004137614844885693
+    },
+    {
+      "model": "scratch_winner",
+      "Season": 2024,
+      "Round": 1,
+      "race_weighted": 0.0016439316684158953,
+      "row": 0.0016522971105782033
+    },
+    {
+      "model": "scratch_winner",
+      "Season": 2024,
+      "Round": 12,
+      "race_weighted": 0.023594833066810154,
+      "row": 0.02413289228163107
+    },
+    {
+      "model": "scratch_winner",
+      "Season": 2024,
+      "Round": 24,
+      "race_weighted": 0.0059077949354246605,
+      "row": 0.006215739475049909
+    },
+    {
+      "model": "pretrain_finetune",
+      "Season": 2024,
+      "Round": 1,
+      "race_weighted": 0.0020824993292559314,
+      "row": 0.002101958432189379
+    },
+    {
+      "model": "pretrain_finetune",
+      "Season": 2024,
+      "Round": 12,
+      "race_weighted": 0.031720135639341576,
+      "row": 0.032333917746943226
+    },
+    {
+      "model": "pretrain_finetune",
+      "Season": 2024,
+      "Round": 24,
+      "race_weighted": 0.004173968456575777,
+      "row": 0.004362091766832059
+    },
+    {
+      "model": "pretrain_smalllr",
+      "Season": 2024,
+      "Round": 1,
+      "race_weighted": 0.0044218155509187255,
+      "row": 0.0044528970238811505
+    },
+    {
+      "model": "pretrain_smalllr",
+      "Season": 2024,
+      "Round": 12,
+      "race_weighted": 0.044207256536528045,
+      "row": 0.045033493895512505
+    },
+    {
+      "model": "pretrain_smalllr",
+      "Season": 2024,
+      "Round": 24,
+      "race_weighted": 0.0042248238325931844,
+      "row": 0.004414160953973801
+    },
+    {
+      "model": "pretrain_frozen",
+      "Season": 2024,
+      "Round": 1,
+      "race_weighted": 0.01354840174297099,
+      "row": 0.01340777410080218
+    },
+    {
+      "model": "pretrain_frozen",
+      "Season": 2024,
+      "Round": 12,
+      "race_weighted": 0.04724808377470792,
+      "row": 0.04764059478044251
+    },
+    {
+      "model": "pretrain_frozen",
+      "Season": 2024,
+      "Round": 24,
+      "race_weighted": 0.013957556674075023,
+      "row": 0.014220080217161733
+    },
+    {
+      "model": "joint_multitask",
+      "Season": 2024,
+      "Round": 1,
+      "race_weighted": 0.002339762981647783,
+      "row": 0.0023562970493878456
+    },
+    {
+      "model": "joint_multitask",
+      "Season": 2024,
+      "Round": 12,
+      "race_weighted": 0.02334463633082283,
+      "row": 0.023876623072172056
+    },
+    {
+      "model": "joint_multitask",
+      "Season": 2024,
+      "Round": 24,
+      "race_weighted": 0.004990268991569204,
+      "row": 0.00525598931022436
+    }
+  ],
+  "paired_race_bootstrap": {
+    "race_weighted": {
+      "history_lightgbm_vs_leader_rule": {
+        "races": 3,
+        "mean_candidate_minus_baseline": -0.017018064674277814,
+        "candidate_wins": 1,
+        "ci95": [
+          -0.05564447216759227,
+          0.003945710441435024
+        ],
+        "per_race_delta": {
+          "2024-01": 0.0006445677033237984,
+          "2024-12": -0.05564447216759227,
+          "2024-24": 0.003945710441435024
+        }
+      },
+      "history_lightgbm_vs_condlogit": {
+        "races": 3,
+        "mean_candidate_minus_baseline": -0.0038462499246951203,
+        "candidate_wins": 3,
+        "ci95": [
+          -0.00765164150509211,
+          -0.0011673334868900903
+        ],
+        "per_race_delta": {
+          "2024-01": -0.0027197747821031616,
+          "2024-12": -0.0011673334868900903,
+          "2024-24": -0.0076516415050921095
+        }
+      },
+      "history_lightgbm_vs_lightgbm": {
+        "races": 3,
+        "mean_candidate_minus_baseline": -0.0022319835476717963,
+        "candidate_wins": 2,
+        "ci95": [
+          -0.005065221512002491,
+          0.0015081808186624389
+        ],
+        "per_race_delta": {
+          "2024-01": -0.0031389099496753363,
+          "2024-12": -0.005065221512002491,
+          "2024-24": 0.001508180818662439
+        }
+      },
+      "history_lightgbm_vs_ebm": {
+        "races": 3,
+        "mean_candidate_minus_baseline": -0.0036746238937522325,
+        "candidate_wins": 1,
+        "ci95": [
+          -0.01589664598721959,
+          0.0037613311768661963
+        ],
+        "per_race_delta": {
+          "2024-01": -0.01589664598721959,
+          "2024-12": 0.0011114431290966988,
+          "2024-24": 0.003761331176866196
+        }
+      },
+      "history_lightgbm_vs_lightgbm_f2": {
+        "races": 3,
+        "mean_candidate_minus_baseline": -0.0020674735808467854,
+        "candidate_wins": 2,
+        "ci95": [
+          -0.007033275443023925,
+          0.0028233271182019574
+        ],
+        "per_race_delta": {
+          "2024-01": -0.0019924724177183876,
+          "2024-12": -0.007033275443023925,
+          "2024-24": 0.0028233271182019574
+        }
+      },
+      "history_lightgbm_vs_history1_lightgbm": {
+        "races": 3,
+        "mean_candidate_minus_baseline": 0.00041919033582846975,
+        "candidate_wins": 0,
+        "ci95": [
+          5.842346313240368e-05,
+          0.001040484952493325
+        ],
+        "per_race_delta": {
+          "2024-01": 5.842346313240368e-05,
+          "2024-12": 0.001040484952493325,
+          "2024-24": 0.00015866259185968058
+        }
+      },
+      "history_lightgbm_vs_scratch_winner": {
+        "races": 3,
+        "mean_candidate_minus_baseline": -0.0022090681452414597,
+        "candidate_wins": 3,
+        "ci95": [
+          -0.003665755976642645,
+          -0.000999363965092097
+        ],
+        "per_race_delta": {
+          "2024-01": -0.000999363965092097,
+          "2024-12": -0.003665755976642645,
+          "2024-24": -0.0019620844939896367
+        }
+      },
+      "scratch_winner_vs_leader_rule": {
+        "races": 3,
+        "mean_candidate_minus_baseline": -0.014808996529036356,
+        "candidate_wins": 1,
+        "ci95": [
+          -0.051978716190949625,
+          0.00590779493542466
+        ],
+        "per_race_delta": {
+          "2024-01": 0.0016439316684158953,
+          "2024-12": -0.051978716190949625,
+          "2024-24": 0.0059077949354246605
+        }
+      },
+      "scratch_winner_vs_condlogit": {
+        "races": 3,
+        "mean_candidate_minus_baseline": -0.001637181779453661,
+        "candidate_wins": 2,
+        "ci95": [
+          -0.005689557011102474,
+          0.0024984224897525546
+        ],
+        "per_race_delta": {
+          "2024-01": -0.0017204108170110648,
+          "2024-12": 0.0024984224897525546,
+          "2024-24": -0.005689557011102473
+        }
+      },
+      "scratch_winner_vs_lightgbm": {
+        "races": 3,
+        "mean_candidate_minus_baseline": -2.2915402430336393e-05,
+        "candidate_wins": 2,
+        "ci95": [
+          -0.0021395459845832392,
+          0.003470265312652076
+        ],
+        "per_race_delta": {
+          "2024-01": -0.0021395459845832392,
+          "2024-12": -0.0013994655353598458,
+          "2024-24": 0.003470265312652076
+        }
+      },
+      "scratch_winner_vs_ebm": {
+        "races": 3,
+        "mean_candidate_minus_baseline": -0.0014655557485107726,
+        "candidate_wins": 1,
+        "ci95": [
+          -0.014897282022127494,
+          0.005723415670855833
+        ],
+        "per_race_delta": {
+          "2024-01": -0.014897282022127494,
+          "2024-12": 0.004777199105739344,
+          "2024-24": 0.005723415670855833
+        }
+      },
+      "scratch_winner_vs_lightgbm_f2": {
+        "races": 3,
+        "mean_candidate_minus_baseline": 0.00014159456439467432,
+        "candidate_wins": 2,
+        "ci95": [
+          -0.00336751946638128,
+          0.004785411612191594
+        ],
+        "per_race_delta": {
+          "2024-01": -0.0009931084526262908,
+          "2024-12": -0.00336751946638128,
+          "2024-24": 0.004785411612191594
+        }
+      },
+      "scratch_winner_vs_history1_lightgbm": {
+        "races": 3,
+        "mean_candidate_minus_baseline": 0.0026282584810699296,
+        "candidate_wins": 0,
+        "ci95": [
+          0.0010577874282245007,
+          0.00470624092913597
+        ],
+        "per_race_delta": {
+          "2024-01": 0.0010577874282245007,
+          "2024-12": 0.00470624092913597,
+          "2024-24": 0.0021207470858493173
+        }
+      },
+      "scratch_winner_vs_history_lightgbm": {
+        "races": 3,
+        "mean_candidate_minus_baseline": 0.0022090681452414597,
+        "candidate_wins": 0,
+        "ci95": [
+          0.000999363965092097,
+          0.003665755976642645
+        ],
+        "per_race_delta": {
+          "2024-01": 0.000999363965092097,
+          "2024-12": 0.003665755976642645,
+          "2024-24": 0.0019620844939896367
+        }
+      },
+      "pretrain_finetune_vs_leader_rule": {
+        "races": 3,
+        "mean_candidate_minus_baseline": -0.01253231527752883,
+        "candidate_wins": 1,
+        "ci95": [
+          -0.04385341361841819,
+          0.004173968456575777
+        ],
+        "per_race_delta": {
+          "2024-01": 0.0020824993292559314,
+          "2024-12": -0.0438534136184182,
+          "2024-24": 0.004173968456575777
+        }
+      },
+      "pretrain_finetune_vs_condlogit": {
+        "races": 3,
+        "mean_candidate_minus_baseline": 0.0006394994720538642,
+        "candidate_wins": 2,
+        "ci95": [
+          -0.007423383489951356,
+          0.010623725062283977
+        ],
+        "per_race_delta": {
+          "2024-01": -0.0012818431561710288,
+          "2024-12": 0.010623725062283977,
+          "2024-24": -0.007423383489951356
+        }
+      },
+      "pretrain_finetune_vs_lightgbm": {
+        "races": 3,
+        "mean_candidate_minus_baseline": 0.002253765849077189,
+        "candidate_wins": 1,
+        "ci95": [
+          -0.0017009783237432036,
+          0.006725837037171577
+        ],
+        "per_race_delta": {
+          "2024-01": -0.0017009783237432034,
+          "2024-12": 0.006725837037171577,
+          "2024-24": 0.0017364388338031926
+        }
+      },
+      "pretrain_finetune_vs_ebm": {
+        "races": 3,
+        "mean_candidate_minus_baseline": 0.0008111255029967526,
+        "candidate_wins": 1,
+        "ci95": [
+          -0.014458714361287458,
+          0.012902501678270764
+        ],
+        "per_race_delta": {
+          "2024-01": -0.014458714361287458,
+          "2024-12": 0.012902501678270766,
+          "2024-24": 0.003989589192006949
+        }
+      },
+      "pretrain_finetune_vs_lightgbm_f2": {
+        "races": 3,
+        "mean_candidate_minus_baseline": 0.0024182758159021996,
+        "candidate_wins": 1,
+        "ci95": [
+          -0.0005545407917862547,
+          0.004757783106150142
+        ],
+        "per_race_delta": {
+          "2024-01": -0.0005545407917862547,
+          "2024-12": 0.004757783106150142,
+          "2024-24": 0.003051585133342711
+        }
+      },
+      "pretrain_finetune_vs_history1_lightgbm": {
+        "races": 3,
+        "mean_candidate_minus_baseline": 0.004904939732577454,
+        "candidate_wins": 0,
+        "ci95": [
+          0.0003869206070004341,
+          0.012831543501667394
+        ],
+        "per_race_delta": {
+          "2024-01": 0.0014963550890645366,
+          "2024-12": 0.012831543501667392,
+          "2024-24": 0.0003869206070004341
+        }
+      },
+      "pretrain_finetune_vs_history_lightgbm": {
+        "races": 3,
+        "mean_candidate_minus_baseline": 0.004485749396748984,
+        "candidate_wins": 0,
+        "ci95": [
+          0.00022825801514075351,
+          0.011791058549174067
+        ],
+        "per_race_delta": {
+          "2024-01": 0.0014379316259321329,
+          "2024-12": 0.011791058549174067,
+          "2024-24": 0.00022825801514075351
+        }
+      },
+      "pretrain_finetune_vs_scratch_winner": {
+        "races": 3,
+        "mean_candidate_minus_baseline": 0.0022766812515075253,
+        "candidate_wins": 1,
+        "ci95": [
+          -0.0017338264788488832,
+          0.008125302572531422
+        ],
+        "per_race_delta": {
+          "2024-01": 0.00043856766084003607,
+          "2024-12": 0.008125302572531422,
+          "2024-24": -0.0017338264788488832
+        }
+      },
+      "pretrain_smalllr_vs_leader_rule": {
+        "races": 3,
+        "mean_candidate_minus_baseline": -0.00757321777923994,
+        "candidate_wins": 1,
+        "ci95": [
+          -0.03136629272123173,
+          0.0044218155509187255
+        ],
+        "per_race_delta": {
+          "2024-01": 0.0044218155509187255,
+          "2024-12": -0.03136629272123173,
+          "2024-24": 0.0042248238325931844
+        }
+      },
+      "pretrain_smalllr_vs_condlogit": {
+        "races": 3,
+        "mean_candidate_minus_baseline": 0.005598596970342754,
+        "candidate_wins": 1,
+        "ci95": [
+          -0.007372528113933949,
+          0.02311084595947045
+        ],
+        "per_race_delta": {
+          "2024-01": 0.0010574730654917654,
+          "2024-12": 0.023110845959470445,
+          "2024-24": -0.007372528113933949
+        }
+      },
+      "pretrain_smalllr_vs_lightgbm": {
+        "races": 3,
+        "mean_candidate_minus_baseline": 0.007212863347366079,
+        "candidate_wins": 0,
+        "ci95": [
+          0.0006383378979195908,
+          0.019212957934358045
+        ],
+        "per_race_delta": {
+          "2024-01": 0.0006383378979195908,
+          "2024-12": 0.019212957934358045,
+          "2024-24": 0.0017872942098205997
+        }
+      },
+      "pretrain_smalllr_vs_ebm": {
+        "races": 3,
+        "mean_candidate_minus_baseline": 0.005770223001285643,
+        "candidate_wins": 1,
+        "ci95": [
+          -0.012119398139624663,
+          0.025389622575457235
+        ],
+        "per_race_delta": {
+          "2024-01": -0.012119398139624663,
+          "2024-12": 0.025389622575457235,
+          "2024-24": 0.0040404445680243565
+        }
+      },
+      "pretrain_smalllr_vs_lightgbm_f2": {
+        "races": 3,
+        "mean_candidate_minus_baseline": 0.007377373314191089,
+        "candidate_wins": 0,
+        "ci95": [
+          0.0017847754298765395,
+          0.01724490400333661
+        ],
+        "per_race_delta": {
+          "2024-01": 0.0017847754298765395,
+          "2024-12": 0.01724490400333661,
+          "2024-24": 0.003102440509360118
+        }
+      },
+      "pretrain_smalllr_vs_history1_lightgbm": {
+        "races": 3,
+        "mean_candidate_minus_baseline": 0.009864037230866344,
+        "candidate_wins": 0,
+        "ci95": [
+          0.00043777598301784123,
+          0.02531866439885386
+        ],
+        "per_race_delta": {
+          "2024-01": 0.0038356713107273307,
+          "2024-12": 0.02531866439885386,
+          "2024-24": 0.00043777598301784123
+        }
+      },
+      "pretrain_smalllr_vs_history_lightgbm": {
+        "races": 3,
+        "mean_candidate_minus_baseline": 0.009444846895037875,
+        "candidate_wins": 0,
+        "ci95": [
+          0.00027911339115816065,
+          0.024278179446360532
+        ],
+        "per_race_delta": {
+          "2024-01": 0.003777247847594927,
+          "2024-12": 0.024278179446360536,
+          "2024-24": 0.00027911339115816065
+        }
+      },
+      "pretrain_smalllr_vs_scratch_winner": {
+        "races": 3,
+        "mean_candidate_minus_baseline": 0.007235778749796415,
+        "candidate_wins": 1,
+        "ci95": [
+          -0.001682971102831476,
+          0.02061242346971789
+        ],
+        "per_race_delta": {
+          "2024-01": 0.0027778838825028304,
+          "2024-12": 0.02061242346971789,
+          "2024-24": -0.001682971102831476
+        }
+      },
+      "pretrain_frozen_vs_leader_rule": {
+        "races": 3,
+        "mean_candidate_minus_baseline": -0.0002731690220019479,
+        "candidate_wins": 1,
+        "ci95": [
+          -0.028325465483051857,
+          0.013957556674075023
+        ],
+        "per_race_delta": {
+          "2024-01": 0.01354840174297099,
+          "2024-12": -0.028325465483051857,
+          "2024-24": 0.013957556674075023
+        }
+      },
+      "pretrain_frozen_vs_condlogit": {
+        "races": 3,
+        "mean_candidate_minus_baseline": 0.012898645727580746,
+        "candidate_wins": 0,
+        "ci95": [
+          0.0023602047275478894,
+          0.026151673197650317
+        ],
+        "per_race_delta": {
+          "2024-01": 0.01018405925754403,
+          "2024-12": 0.02615167319765032,
+          "2024-24": 0.0023602047275478894
+        }
+      },
+      "pretrain_frozen_vs_lightgbm": {
+        "races": 3,
+        "mean_candidate_minus_baseline": 0.014512912104604071,
+        "candidate_wins": 0,
+        "ci95": [
+          0.009764924089971856,
+          0.022253785172537916
+        ],
+        "per_race_delta": {
+          "2024-01": 0.009764924089971856,
+          "2024-12": 0.02225378517253792,
+          "2024-24": 0.011520027051302438
+        }
+      },
+      "pretrain_frozen_vs_ebm": {
+        "races": 3,
+        "mean_candidate_minus_baseline": 0.013070271758523636,
+        "candidate_wins": 1,
+        "ci95": [
+          -0.0029928119475723988,
+          0.02843044981363711
+        ],
+        "per_race_delta": {
+          "2024-01": -0.0029928119475723988,
+          "2024-12": 0.02843044981363711,
+          "2024-24": 0.013773177409506194
+        }
+      },
+      "pretrain_frozen_vs_lightgbm_f2": {
+        "races": 3,
+        "mean_candidate_minus_baseline": 0.014677422071429082,
+        "candidate_wins": 0,
+        "ci95": [
+          0.010911361621928803,
+          0.020285731241516485
+        ],
+        "per_race_delta": {
+          "2024-01": 0.010911361621928805,
+          "2024-12": 0.020285731241516485,
+          "2024-24": 0.012835173350841956
+        }
+      },
+      "pretrain_frozen_vs_history1_lightgbm": {
+        "races": 3,
+        "mean_candidate_minus_baseline": 0.017164085988104337,
+        "candidate_wins": 0,
+        "ci95": [
+          0.010170508824499679,
+          0.028359491637033735
+        ],
+        "per_race_delta": {
+          "2024-01": 0.012962257502779595,
+          "2024-12": 0.028359491637033735,
+          "2024-24": 0.010170508824499679
+        }
+      },
+      "pretrain_frozen_vs_history_lightgbm": {
+        "races": 3,
+        "mean_candidate_minus_baseline": 0.016744895652275868,
+        "candidate_wins": 0,
+        "ci95": [
+          0.010011846232639999,
+          0.027319006684540414
+        ],
+        "per_race_delta": {
+          "2024-01": 0.012903834039647191,
+          "2024-12": 0.02731900668454041,
+          "2024-24": 0.010011846232639999
+        }
+      },
+      "pretrain_frozen_vs_scratch_winner": {
+        "races": 3,
+        "mean_candidate_minus_baseline": 0.014535827507034407,
+        "candidate_wins": 0,
+        "ci95": [
+          0.008049761738650362,
+          0.023653250707897765
+        ],
+        "per_race_delta": {
+          "2024-01": 0.011904470074555095,
+          "2024-12": 0.023653250707897765,
+          "2024-24": 0.008049761738650362
+        }
+      },
+      "joint_multitask_vs_leader_rule": {
+        "races": 3,
+        "mean_candidate_minus_baseline": -0.014966293651239984,
+        "candidate_wins": 1,
+        "ci95": [
+          -0.05222891292693695,
+          0.004990268991569204
+        ],
+        "per_race_delta": {
+          "2024-01": 0.002339762981647783,
+          "2024-12": -0.052228912926936946,
+          "2024-24": 0.004990268991569204
+        }
+      },
+      "joint_multitask_vs_condlogit": {
+        "races": 3,
+        "mean_candidate_minus_baseline": -0.001794478901657292,
+        "candidate_wins": 2,
+        "ci95": [
+          -0.006607082954957929,
+          0.0022482257537652303
+        ],
+        "per_race_delta": {
+          "2024-01": -0.001024579503779177,
+          "2024-12": 0.0022482257537652303,
+          "2024-24": -0.006607082954957929
+        }
+      },
+      "joint_multitask_vs_lightgbm": {
+        "races": 3,
+        "mean_candidate_minus_baseline": -0.0001802125246339674,
+        "candidate_wins": 2,
+        "ci95": [
+          -0.00164966227134717,
+          0.0025527393687966196
+        ],
+        "per_race_delta": {
+          "2024-01": -0.0014437146713513517,
+          "2024-12": -0.00164966227134717,
+          "2024-24": 0.0025527393687966196
+        }
+      },
+      "joint_multitask_vs_ebm": {
+        "races": 3,
+        "mean_candidate_minus_baseline": -0.0016228528707144035,
+        "candidate_wins": 1,
+        "ci95": [
+          -0.014201450708895606,
+          0.004805889727000376
+        ],
+        "per_race_delta": {
+          "2024-01": -0.014201450708895606,
+          "2024-12": 0.004527002369752019,
+          "2024-24": 0.004805889727000376
+        }
+      },
+      "joint_multitask_vs_lightgbm_f2": {
+        "races": 3,
+        "mean_candidate_minus_baseline": -1.5702557808956394e-05,
+        "candidate_wins": 2,
+        "ci95": [
+          -0.0036177162023686045,
+          0.003867885668336138
+        ],
+        "per_race_delta": {
+          "2024-01": -0.000297277139394403,
+          "2024-12": -0.0036177162023686045,
+          "2024-24": 0.003867885668336138
+        }
+      },
+      "joint_multitask_vs_history1_lightgbm": {
+        "races": 3,
+        "mean_candidate_minus_baseline": 0.002470961358866298,
+        "candidate_wins": 0,
+        "ci95": [
+          0.001203221141993861,
+          0.004456044193148646
+        ],
+        "per_race_delta": {
+          "2024-01": 0.0017536187414563882,
+          "2024-12": 0.004456044193148646,
+          "2024-24": 0.001203221141993861
+        }
+      },
+      "joint_multitask_vs_history_lightgbm": {
+        "races": 3,
+        "mean_candidate_minus_baseline": 0.0020517710230378286,
+        "candidate_wins": 0,
+        "ci95": [
+          0.0010445585501341805,
+          0.0034155592406553206
+        ],
+        "per_race_delta": {
+          "2024-01": 0.0016951952783239846,
+          "2024-12": 0.0034155592406553206,
+          "2024-24": 0.0010445585501341805
+        }
+      },
+      "joint_multitask_vs_scratch_winner": {
+        "races": 3,
+        "mean_candidate_minus_baseline": -0.00015729712220363093,
+        "candidate_wins": 2,
+        "ci95": [
+          -0.0009175259438554562,
+          0.0006958313132318879
+        ],
+        "per_race_delta": {
+          "2024-01": 0.0006958313132318877,
+          "2024-12": -0.0002501967359873243,
+          "2024-24": -0.0009175259438554562
+        }
+      }
+    },
+    "row": {
+      "history_lightgbm_vs_leader_rule": {
+        "races": 3,
+        "mean_candidate_minus_baseline": -0.017284482782090754,
+        "candidate_wins": 1,
+        "ci95": [
+          -0.05664074746555841,
+          0.004137614844885693
+        ],
+        "per_race_delta": {
+          "2024-01": 0.0006496842744004496,
+          "2024-12": -0.05664074746555841,
+          "2024-24": 0.004137614844885693
+        }
+      },
+      "history_lightgbm_vs_condlogit": {
+        "races": 3,
+        "mean_candidate_minus_baseline": -0.003921389196498257,
+        "candidate_wins": 3,
+        "ci95": [
+          -0.00790516484915033,
+          -0.0011119997977921542
+        ],
+        "per_race_delta": {
+          "2024-01": -0.002747002942552286,
+          "2024-12": -0.0011119997977921542,
+          "2024-24": -0.00790516484915033
+        }
+      },
+      "history_lightgbm_vs_lightgbm": {
+        "races": 3,
+        "mean_candidate_minus_baseline": -0.002181155886894881,
+        "candidate_wins": 2,
+        "ci95": [
+          -0.004968633456975905,
+          0.001593754524411447
+        ],
+        "per_race_delta": {
+          "2024-01": -0.003168588728120185,
+          "2024-12": -0.004968633456975905,
+          "2024-24": 0.0015937545244114472
+        }
+      },
+      "history_lightgbm_vs_ebm": {
+        "races": 3,
+        "mean_candidate_minus_baseline": -0.0036616289863964885,
+        "candidate_wins": 1,
+        "ci95": [
+          -0.016051515154264562,
+          0.003942506259517574
+        ],
+        "per_race_delta": {
+          "2024-01": -0.016051515154264562,
+          "2024-12": 0.0011241219355575226,
+          "2024-24": 0.003942506259517574
+        }
+      },
+      "history_lightgbm_vs_lightgbm_f2": {
+        "races": 3,
+        "mean_candidate_minus_baseline": -0.0019951819696716762,
+        "candidate_wins": 2,
+        "ci95": [
+          -0.006934606509475857,
+          0.002960940622029217
+        ],
+        "per_race_delta": {
+          "2024-01": -0.002011880021568389,
+          "2024-12": -0.006934606509475857,
+          "2024-24": 0.0029609406220292176
+        }
+      },
+      "history_lightgbm_vs_history1_lightgbm": {
+        "races": 3,
+        "mean_candidate_minus_baseline": 0.0004185833692413943,
+        "candidate_wins": 0,
+        "ci95": [
+          5.834876319140575e-05,
+          0.0010445887124874813
+        ],
+        "per_race_delta": {
+          "2024-01": 5.834876319140575e-05,
+          "2024-12": 0.0010445887124874813,
+          "2024-24": 0.00015281263204529588
+        }
+      },
+      "history_lightgbm_vs_scratch_winner": {
+        "races": 3,
+        "mean_candidate_minus_baseline": -0.0022570146267327034,
+        "candidate_wins": 3,
+        "ci95": [
+          -0.003690306413856141,
+          -0.0010026128361777537
+        ],
+        "per_race_delta": {
+          "2024-01": -0.0010026128361777537,
+          "2024-12": -0.003690306413856141,
+          "2024-24": -0.0020781246301642157
+        }
+      },
+      "scratch_winner_vs_leader_rule": {
+        "races": 3,
+        "mean_candidate_minus_baseline": -0.015027468155358053,
+        "candidate_wins": 1,
+        "ci95": [
+          -0.05295044105170227,
+          0.00621573947504991
+        ],
+        "per_race_delta": {
+          "2024-01": 0.0016522971105782033,
+          "2024-12": -0.05295044105170227,
+          "2024-24": 0.006215739475049909
+        }
+      },
+      "scratch_winner_vs_condlogit": {
+        "races": 3,
+        "mean_candidate_minus_baseline": -0.0016643745697655528,
+        "candidate_wins": 2,
+        "ci95": [
+          -0.005827040218986113,
+          0.002578306616063987
+        ],
+        "per_race_delta": {
+          "2024-01": -0.0017443901063745322,
+          "2024-12": 0.002578306616063987,
+          "2024-24": -0.005827040218986113
+        }
+      },
+      "scratch_winner_vs_lightgbm": {
+        "races": 3,
+        "mean_candidate_minus_baseline": 7.58587398378225e-05,
+        "candidate_wins": 2,
+        "ci95": [
+          -0.0021659758919424315,
+          0.003671879154575663
+        ],
+        "per_race_delta": {
+          "2024-01": -0.0021659758919424315,
+          "2024-12": -0.001278327043119764,
+          "2024-24": 0.003671879154575663
+        }
+      },
+      "scratch_winner_vs_ebm": {
+        "races": 3,
+        "mean_candidate_minus_baseline": -0.0014046143596637853,
+        "candidate_wins": 1,
+        "ci95": [
+          -0.01504890231808681,
+          0.00602063088968179
+        ],
+        "per_race_delta": {
+          "2024-01": -0.01504890231808681,
+          "2024-12": 0.004814428349413664,
+          "2024-24": 0.00602063088968179
+        }
+      },
+      "scratch_winner_vs_lightgbm_f2": {
+        "races": 3,
+        "mean_candidate_minus_baseline": 0.0002618326570610274,
+        "candidate_wins": 2,
+        "ci95": [
+          -0.0032443000956197156,
+          0.005039065252193433
+        ],
+        "per_race_delta": {
+          "2024-01": -0.0010092671853906355,
+          "2024-12": -0.0032443000956197156,
+          "2024-24": 0.005039065252193433
+        }
+      },
+      "scratch_winner_vs_history1_lightgbm": {
+        "races": 3,
+        "mean_candidate_minus_baseline": 0.002675597995974098,
+        "candidate_wins": 0,
+        "ci95": [
+          0.0010609615993691594,
+          0.0047348951263436224
+        ],
+        "per_race_delta": {
+          "2024-01": 0.0010609615993691594,
+          "2024-12": 0.0047348951263436224,
+          "2024-24": 0.0022309372622095116
+        }
+      },
+      "scratch_winner_vs_history_lightgbm": {
+        "races": 3,
+        "mean_candidate_minus_baseline": 0.0022570146267327034,
+        "candidate_wins": 0,
+        "ci95": [
+          0.0010026128361777537,
+          0.003690306413856141
+        ],
+        "per_race_delta": {
+          "2024-01": 0.0010026128361777537,
+          "2024-12": 0.003690306413856141,
+          "2024-24": 0.0020781246301642157
+        }
+      },
+      "pretrain_finetune_vs_leader_rule": {
+        "races": 3,
+        "mean_candidate_minus_baseline": -0.012761788462456224,
+        "candidate_wins": 1,
+        "ci95": [
+          -0.04474941558639011,
+          0.004362091766832059
+        ],
+        "per_race_delta": {
+          "2024-01": 0.002101958432189379,
+          "2024-12": -0.04474941558639011,
+          "2024-24": 0.004362091766832059
+        }
+      },
+      "pretrain_finetune_vs_condlogit": {
+        "races": 3,
+        "mean_candidate_minus_baseline": 0.000601305123136275,
+        "candidate_wins": 2,
+        "ci95": [
+          -0.007680687927203962,
+          0.010779332081376145
+        ],
+        "per_race_delta": {
+          "2024-01": -0.0012947287847633565,
+          "2024-12": 0.010779332081376145,
+          "2024-24": -0.007680687927203962
+        }
+      },
+      "pretrain_finetune_vs_lightgbm": {
+        "races": 3,
+        "mean_candidate_minus_baseline": 0.0023415384327396503,
+        "candidate_wins": 1,
+        "ci95": [
+          -0.0017163145703312556,
+          0.006922698422192394
+        ],
+        "per_race_delta": {
+          "2024-01": -0.0017163145703312558,
+          "2024-12": 0.006922698422192394,
+          "2024-24": 0.0018182314463578131
+        }
+      },
+      "pretrain_finetune_vs_ebm": {
+        "races": 3,
+        "mean_candidate_minus_baseline": 0.0008610653332380425,
+        "candidate_wins": 1,
+        "ci95": [
+          -0.014599240996475632,
+          0.01301545381472582
+        ],
+        "per_race_delta": {
+          "2024-01": -0.014599240996475634,
+          "2024-12": 0.013015453814725821,
+          "2024-24": 0.00416698318146394
+        }
+      },
+      "pretrain_finetune_vs_lightgbm_f2": {
+        "races": 3,
+        "mean_candidate_minus_baseline": 0.002527512349962855,
+        "candidate_wins": 1,
+        "ci95": [
+          -0.0005596058637794598,
+          0.004956725369692442
+        ],
+        "per_race_delta": {
+          "2024-01": -0.0005596058637794598,
+          "2024-12": 0.004956725369692442,
+          "2024-24": 0.0031854175439755836
+        }
+      },
+      "pretrain_finetune_vs_history1_lightgbm": {
+        "races": 3,
+        "mean_candidate_minus_baseline": 0.004941277688875926,
+        "candidate_wins": 0,
+        "ci95": [
+          0.00037728955399166184,
+          0.012935920591655778
+        ],
+        "per_race_delta": {
+          "2024-01": 0.001510622920980335,
+          "2024-12": 0.01293592059165578,
+          "2024-24": 0.00037728955399166184
+        }
+      },
+      "pretrain_finetune_vs_history_lightgbm": {
+        "races": 3,
+        "mean_candidate_minus_baseline": 0.004522694319634531,
+        "candidate_wins": 0,
+        "ci95": [
+          0.00022447692194636597,
+          0.011891331879168299
+        ],
+        "per_race_delta": {
+          "2024-01": 0.0014522741577889294,
+          "2024-12": 0.011891331879168299,
+          "2024-24": 0.00022447692194636597
+        }
+      },
+      "pretrain_finetune_vs_scratch_winner": {
+        "races": 3,
+        "mean_candidate_minus_baseline": 0.002265679692901828,
+        "candidate_wins": 1,
+        "ci95": [
+          -0.0018536477082178498,
+          0.008201025465312158
+        ],
+        "per_race_delta": {
+          "2024-01": 0.0004496613216111757,
+          "2024-12": 0.008201025465312158,
+          "2024-24": -0.0018536477082178498
+        }
+      },
+      "pretrain_smalllr_vs_leader_rule": {
+        "races": 3,
+        "mean_candidate_minus_baseline": -0.007727593819988626,
+        "candidate_wins": 1,
+        "ci95": [
+          -0.03204983943782083,
+          0.0044528970238811505
+        ],
+        "per_race_delta": {
+          "2024-01": 0.0044528970238811505,
+          "2024-12": -0.03204983943782083,
+          "2024-24": 0.004414160953973801
+        }
+      },
+      "pretrain_smalllr_vs_condlogit": {
+        "races": 3,
+        "mean_candidate_minus_baseline": 0.005635499765603873,
+        "candidate_wins": 1,
+        "ci95": [
+          -0.00762861874006222,
+          0.023478908229945427
+        ],
+        "per_race_delta": {
+          "2024-01": 0.001056209806928415,
+          "2024-12": 0.023478908229945424,
+          "2024-24": -0.00762861874006222
+        }
+      },
+      "pretrain_smalllr_vs_lightgbm": {
+        "races": 3,
+        "mean_candidate_minus_baseline": 0.007375733075207248,
+        "candidate_wins": 0,
+        "ci95": [
+          0.0006346240213605157,
+          0.019622274570761673
+        ],
+        "per_race_delta": {
+          "2024-01": 0.0006346240213605157,
+          "2024-12": 0.019622274570761673,
+          "2024-24": 0.0018703006334995554
+        }
+      },
+      "pretrain_smalllr_vs_ebm": {
+        "races": 3,
+        "mean_candidate_minus_baseline": 0.00589525997570564,
+        "candidate_wins": 1,
+        "ci95": [
+          -0.012248302404783862,
+          0.0257150299632951
+        ],
+        "per_race_delta": {
+          "2024-01": -0.012248302404783862,
+          "2024-12": 0.0257150299632951,
+          "2024-24": 0.0042190523686056825
+        }
+      },
+      "pretrain_smalllr_vs_lightgbm_f2": {
+        "races": 3,
+        "mean_candidate_minus_baseline": 0.007561706992430452,
+        "candidate_wins": 0,
+        "ci95": [
+          0.0017913327279123117,
+          0.01765630151826172
+        ],
+        "per_race_delta": {
+          "2024-01": 0.0017913327279123117,
+          "2024-12": 0.01765630151826172,
+          "2024-24": 0.003237486731117326
+        }
+      },
+      "pretrain_smalllr_vs_history1_lightgbm": {
+        "races": 3,
+        "mean_candidate_minus_baseline": 0.009975472331343523,
+        "candidate_wins": 0,
+        "ci95": [
+          0.0004293587411334041,
+          0.02563549674022506
+        ],
+        "per_race_delta": {
+          "2024-01": 0.0038615615126721065,
+          "2024-12": 0.02563549674022506,
+          "2024-24": 0.0004293587411334041
+        }
+      },
+      "pretrain_smalllr_vs_history_lightgbm": {
+        "races": 3,
+        "mean_candidate_minus_baseline": 0.009556888962102128,
+        "candidate_wins": 0,
+        "ci95": [
+          0.00027654610908810825,
+          0.024590908027737574
+        ],
+        "per_race_delta": {
+          "2024-01": 0.003803212749480701,
+          "2024-12": 0.024590908027737578,
+          "2024-24": 0.00027654610908810825
+        }
+      },
+      "pretrain_smalllr_vs_scratch_winner": {
+        "races": 3,
+        "mean_candidate_minus_baseline": 0.007299874335369425,
+        "candidate_wins": 1,
+        "ci95": [
+          -0.0018015785210761075,
+          0.020900601613881437
+        ],
+        "per_race_delta": {
+          "2024-01": 0.002800599913302947,
+          "2024-12": 0.020900601613881437,
+          "2024-24": -0.0018015785210761075
+        }
+      },
+      "pretrain_frozen_vs_leader_rule": {
+        "races": 3,
+        "mean_candidate_minus_baseline": -0.0006049614116423047,
+        "candidate_wins": 1,
+        "ci95": [
+          -0.029442738552890826,
+          0.014220080217161734
+        ],
+        "per_race_delta": {
+          "2024-01": 0.01340777410080218,
+          "2024-12": -0.029442738552890826,
+          "2024-24": 0.014220080217161733
+        }
+      },
+      "pretrain_frozen_vs_condlogit": {
+        "races": 3,
+        "mean_candidate_minus_baseline": 0.012758132173950195,
+        "candidate_wins": 0,
+        "ci95": [
+          0.0021773005231257112,
+          0.026086009114875425
+        ],
+        "per_race_delta": {
+          "2024-01": 0.010011086883849444,
+          "2024-12": 0.02608600911487543,
+          "2024-24": 0.0021773005231257112
+        }
+      },
+      "pretrain_frozen_vs_lightgbm": {
+        "races": 3,
+        "mean_candidate_minus_baseline": 0.014498365483553571,
+        "candidate_wins": 0,
+        "ci95": [
+          0.009589501098281545,
+          0.022229375455691678
+        ],
+        "per_race_delta": {
+          "2024-01": 0.009589501098281545,
+          "2024-12": 0.022229375455691678,
+          "2024-24": 0.011676219896687486
+        }
+      },
+      "pretrain_frozen_vs_ebm": {
+        "races": 3,
+        "mean_candidate_minus_baseline": 0.013017892384051962,
+        "candidate_wins": 1,
+        "ci95": [
+          -0.0032934253278628332,
+          0.028322130848225106
+        ],
+        "per_race_delta": {
+          "2024-01": -0.0032934253278628332,
+          "2024-12": 0.028322130848225106,
+          "2024-24": 0.014024971631793615
+        }
+      },
+      "pretrain_frozen_vs_lightgbm_f2": {
+        "races": 3,
+        "mean_candidate_minus_baseline": 0.014684339400776776,
+        "candidate_wins": 0,
+        "ci95": [
+          0.01074620980483334,
+          0.020263402403191726
+        ],
+        "per_race_delta": {
+          "2024-01": 0.010746209804833342,
+          "2024-12": 0.020263402403191726,
+          "2024-24": 0.013043405994305257
+        }
+      },
+      "pretrain_frozen_vs_history1_lightgbm": {
+        "races": 3,
+        "mean_candidate_minus_baseline": 0.017098104739689843,
+        "candidate_wins": 0,
+        "ci95": [
+          0.010235278004321335,
+          0.028242597625155064
+        ],
+        "per_race_delta": {
+          "2024-01": 0.012816438589593136,
+          "2024-12": 0.028242597625155064,
+          "2024-24": 0.010235278004321335
+        }
+      },
+      "pretrain_frozen_vs_history_lightgbm": {
+        "races": 3,
+        "mean_candidate_minus_baseline": 0.016679521370448452,
+        "candidate_wins": 0,
+        "ci95": [
+          0.010082465372276039,
+          0.027198008912667587
+        ],
+        "per_race_delta": {
+          "2024-01": 0.01275808982640173,
+          "2024-12": 0.027198008912667583,
+          "2024-24": 0.010082465372276039
+        }
+      },
+      "pretrain_frozen_vs_scratch_winner": {
+        "races": 3,
+        "mean_candidate_minus_baseline": 0.014422506743715745,
+        "candidate_wins": 0,
+        "ci95": [
+          0.008004340742111824,
+          0.023507702498811442
+        ],
+        "per_race_delta": {
+          "2024-01": 0.011755476990223977,
+          "2024-12": 0.023507702498811442,
+          "2024-24": 0.008004340742111824
+        }
+      },
+      "joint_multitask_vs_leader_rule": {
+        "races": 3,
+        "mean_candidate_minus_baseline": -0.015198141300516355,
+        "candidate_wins": 1,
+        "ci95": [
+          -0.05320671026116128,
+          0.00525598931022436
+        ],
+        "per_race_delta": {
+          "2024-01": 0.0023562970493878456,
+          "2024-12": -0.05320671026116128,
+          "2024-24": 0.00525598931022436
+        }
+      },
+      "joint_multitask_vs_condlogit": {
+        "races": 3,
+        "mean_candidate_minus_baseline": -0.001835047714923859,
+        "candidate_wins": 2,
+        "ci95": [
+          -0.006786790383811661,
+          0.0023220374066049744
+        ],
+        "per_race_delta": {
+          "2024-01": -0.00104039016756489,
+          "2024-12": 0.0023220374066049744,
+          "2024-24": -0.006786790383811661
+        }
+      },
+      "joint_multitask_vs_lightgbm": {
+        "races": 3,
+        "mean_candidate_minus_baseline": -9.481440532048385e-05,
+        "candidate_wins": 2,
+        "ci95": [
+          -0.0015345962525787765,
+          0.002712128989750114
+        ],
+        "per_race_delta": {
+          "2024-01": -0.0014619759531327892,
+          "2024-12": -0.0015345962525787765,
+          "2024-24": 0.002712128989750114
+        }
+      },
+      "joint_multitask_vs_ebm": {
+        "races": 3,
+        "mean_candidate_minus_baseline": -0.001575287504822092,
+        "candidate_wins": 1,
+        "ci95": [
+          -0.014344902379277167,
+          0.005060880724856241
+        ],
+        "per_race_delta": {
+          "2024-01": -0.014344902379277168,
+          "2024-12": 0.004558159139954651,
+          "2024-24": 0.005060880724856241
+        }
+      },
+      "joint_multitask_vs_lightgbm_f2": {
+        "races": 3,
+        "mean_candidate_minus_baseline": 9.115951190272111e-05,
+        "candidate_wins": 2,
+        "ci95": [
+          -0.003500569305078728,
+          0.004079315087367885
+        ],
+        "per_race_delta": {
+          "2024-01": -0.00030526724658099316,
+          "2024-12": -0.003500569305078728,
+          "2024-24": 0.004079315087367885
+        }
+      },
+      "joint_multitask_vs_history1_lightgbm": {
+        "races": 3,
+        "mean_candidate_minus_baseline": 0.0025049248508157915,
+        "candidate_wins": 0,
+        "ci95": [
+          0.0012711870973839629,
+          0.00447862591688461
+        ],
+        "per_race_delta": {
+          "2024-01": 0.0017649615381788017,
+          "2024-12": 0.00447862591688461,
+          "2024-24": 0.0012711870973839629
+        }
+      },
+      "joint_multitask_vs_history_lightgbm": {
+        "races": 3,
+        "mean_candidate_minus_baseline": 0.0020863414815743974,
+        "candidate_wins": 0,
+        "ci95": [
+          0.001118374465338667,
+          0.0034340372043971286
+        ],
+        "per_race_delta": {
+          "2024-01": 0.001706612774987396,
+          "2024-12": 0.0034340372043971286,
+          "2024-24": 0.001118374465338667
+        }
+      },
+      "joint_multitask_vs_scratch_winner": {
+        "races": 3,
+        "mean_candidate_minus_baseline": -0.00017067314515830634,
+        "candidate_wins": 2,
+        "ci95": [
+          -0.0009597501648255487,
+          0.0007039999388096423
+        ],
+        "per_race_delta": {
+          "2024-01": 0.0007039999388096423,
+          "2024-12": -0.0002562692094590126,
+          "2024-24": -0.0009597501648255487
+        }
+      }
+    }
+  },
+  "forecast_pooled": {
+    "baselines": {
+      "Position": {
+        "rows": 3064,
+        "persistence_mae": 0.28100522193211486,
+        "persistence_rmse": 0.8855895942838965,
+        "changed_rate": 0.17199738903394257
+      },
+      "GapToLeader": {
+        "rows": 3064,
+        "persistence_mae": 2.606187663185377,
+        "persistence_rmse": 5.894300043234466,
+        "trend_mae": 2.9748139686683626,
+        "trend_rmse": 7.693337754628299
+      },
+      "PaceRel3": {
+        "rows": 2964,
+        "persistence_mae": 0.002051649108573899,
+        "persistence_rmse": 0.004754272595486715,
+        "trend_mae": 0.0023749124299566426,
+        "trend_rmse": 0.004816874095860866
+      },
+      "TyreLife": {
+        "rows": 3064,
+        "persistence_mae": 1.547976501305483,
+        "persistence_rmse": 3.4802220000616044,
+        "ageing_mae": 0.6223890339425587,
+        "ageing_rmse": 3.5152131141081493
+      },
+      "StopIncrement": {
+        "rows": 3064,
+        "event_rate": 0.037859007832898174,
+        "pit_flag_rule_precision": 1.0,
+        "pit_flag_rule_recall": 1.0,
+        "pit_flag_rule_flag_rate": 0.037859007832898174,
+        "pit_flag_rule_average_precision": 1.0
+      },
+      "PitEntry": {
+        "rows": 2948,
+        "event_rate": 0.03934871099050204,
+        "persistence_recall": 0.0
+      }
+    },
+    "pretrain_only": {
+      "Position": {
+        "rows": 3064,
+        "persistence_mae": 0.28100522193211486,
+        "persistence_rmse": 0.8855895942838965,
+        "model_mae": 0.332117790513821,
+        "model_rmse": 0.6466739735195549,
+        "model_mae_skill_vs_persistence": -0.18189188168913772,
+        "model_rmse_skill_vs_persistence": 0.26978142280175843,
+        "changed_rate": 0.17199738903394257
+      },
+      "GapToLeader": {
+        "rows": 3064,
+        "persistence_mae": 2.606187663185377,
+        "persistence_rmse": 5.894300043234466,
+        "trend_mae": 2.9748139686683626,
+        "trend_rmse": 7.693337754628299,
+        "model_mae": 2.393991911341721,
+        "model_rmse": 4.38725526214669,
+        "model_mae_skill_vs_persistence": 0.08141998170012932,
+        "model_rmse_skill_vs_persistence": 0.25567832822110514
+      },
+      "PaceRel3": {
+        "rows": 2964,
+        "persistence_mae": 0.002051649108573899,
+        "persistence_rmse": 0.004754272595486715,
+        "trend_mae": 0.0023749124299566426,
+        "trend_rmse": 0.004816874095860866,
+        "model_mae": 0.001985798164988862,
+        "model_rmse": 0.004502297327466705,
+        "model_mae_skill_vs_persistence": 0.032096591619806825,
+        "model_rmse_skill_vs_persistence": 0.05299975189878947
+      },
+      "TyreLife": {
+        "rows": 3064,
+        "persistence_mae": 1.547976501305483,
+        "persistence_rmse": 3.4802220000616044,
+        "ageing_mae": 0.6223890339425587,
+        "ageing_rmse": 3.5152131141081493,
+        "model_mae": 0.5687608482770669,
+        "model_rmse": 1.3608393383931898,
+        "model_mae_skill_vs_persistence": 0.632577853864446,
+        "model_rmse_skill_vs_persistence": 0.6089791575453805
+      },
+      "StopIncrement": {
+        "rows": 3064,
+        "event_rate": 0.037859007832898174,
+        "pit_flag_rule_precision": 1.0,
+        "pit_flag_rule_recall": 1.0,
+        "pit_flag_rule_flag_rate": 0.037859007832898174,
+        "pit_flag_rule_average_precision": 1.0,
+        "model_precision": 1.0,
+        "model_recall": 1.0,
+        "model_flag_rate": 0.037859007832898174,
+        "model_average_precision": 1.0
+      },
+      "PitEntry": {
+        "rows": 2948,
+        "event_rate": 0.03934871099050204,
+        "persistence_recall": 0.0,
+        "model_precision": null,
+        "model_recall": 0.0,
+        "model_flag_rate": 0.0,
+        "model_average_precision": 0.27883155444794094
+      }
+    },
+    "pretrain_finetune": {
+      "Position": {
+        "rows": 3064,
+        "persistence_mae": 0.28100522193211486,
+        "persistence_rmse": 0.8855895942838965,
+        "model_mae": 0.7034290915248397,
+        "model_rmse": 0.9370649052190987,
+        "model_mae_skill_vs_persistence": -1.5032598564832855,
+        "model_rmse_skill_vs_persistence": -0.058125469480957426,
+        "changed_rate": 0.17199738903394257
+      },
+      "GapToLeader": {
+        "rows": 3064,
+        "persistence_mae": 2.606187663185377,
+        "persistence_rmse": 5.894300043234466,
+        "trend_mae": 2.9748139686683626,
+        "trend_rmse": 7.693337754628299,
+        "model_mae": 5.016295613210655,
+        "model_rmse": 6.894968755854813,
+        "model_mae_skill_vs_persistence": -0.924763778169204,
+        "model_rmse_skill_vs_persistence": -0.16976887930381546
+      },
+      "PaceRel3": {
+        "rows": 2964,
+        "persistence_mae": 0.002051649108573899,
+        "persistence_rmse": 0.004754272595486715,
+        "trend_mae": 0.0023749124299566426,
+        "trend_rmse": 0.004816874095860866,
+        "model_mae": 0.005812251635203349,
+        "model_rmse": 0.007626636247061854,
+        "model_mae_skill_vs_persistence": -1.8329657400545671,
+        "model_rmse_skill_vs_persistence": -0.6041646947846251
+      },
+      "TyreLife": {
+        "rows": 3064,
+        "persistence_mae": 1.547976501305483,
+        "persistence_rmse": 3.4802220000616044,
+        "ageing_mae": 0.6223890339425587,
+        "ageing_rmse": 3.5152131141081493,
+        "model_mae": 3.826264155322021,
+        "model_rmse": 4.583179036098834,
+        "model_mae_skill_vs_persistence": -1.4717843921371863,
+        "model_rmse_skill_vs_persistence": -0.316921459613124
+      },
+      "StopIncrement": {
+        "rows": 3064,
+        "event_rate": 0.037859007832898174,
+        "pit_flag_rule_precision": 1.0,
+        "pit_flag_rule_recall": 1.0,
+        "pit_flag_rule_flag_rate": 0.037859007832898174,
+        "pit_flag_rule_average_precision": 1.0,
+        "model_precision": 1.0,
+        "model_recall": 0.5086206896551724,
+        "model_flag_rate": 0.019255874673629242,
+        "model_average_precision": 0.8738023577859212
+      },
+      "PitEntry": {
+        "rows": 2948,
+        "event_rate": 0.03934871099050204,
+        "persistence_recall": 0.0,
+        "model_precision": 0.3088235294117647,
+        "model_recall": 0.1810344827586207,
+        "model_flag_rate": 0.023066485753052916,
+        "model_average_precision": 0.20046784999806813
+      }
+    },
+    "pretrain_smalllr": {
+      "Position": {
+        "rows": 3064,
+        "persistence_mae": 0.28100522193211486,
+        "persistence_rmse": 0.8855895942838965,
+        "model_mae": 0.3662030700326373,
+        "model_rmse": 0.6597311908384423,
+        "model_mae_skill_vs_persistence": -0.30318955468060493,
+        "model_rmse_skill_vs_persistence": 0.2550373275649058,
+        "changed_rate": 0.17199738903394257
+      },
+      "GapToLeader": {
+        "rows": 3064,
+        "persistence_mae": 2.606187663185377,
+        "persistence_rmse": 5.894300043234466,
+        "trend_mae": 2.9748139686683626,
+        "trend_rmse": 7.693337754628299,
+        "model_mae": 2.845321284899393,
+        "model_rmse": 4.706616386271864,
+        "model_mae_skill_vs_persistence": -0.09175610225310415,
+        "model_rmse_skill_vs_persistence": 0.20149697983661974
+      },
+      "PaceRel3": {
+        "rows": 2964,
+        "persistence_mae": 0.002051649108573899,
+        "persistence_rmse": 0.004754272595486715,
+        "trend_mae": 0.0023749124299566426,
+        "trend_rmse": 0.004816874095860866,
+        "model_mae": 0.0022767518128256063,
+        "model_rmse": 0.00474174410011561,
+        "model_mae_skill_vs_persistence": -0.10971793534820207,
+        "model_rmse_skill_vs_persistence": 0.0026352076199833707
+      },
+      "TyreLife": {
+        "rows": 3064,
+        "persistence_mae": 1.547976501305483,
+        "persistence_rmse": 3.4802220000616044,
+        "ageing_mae": 0.6223890339425587,
+        "ageing_rmse": 3.5152131141081493,
+        "model_mae": 0.8774723915036308,
+        "model_rmse": 1.7621349768409054,
+        "model_mae_skill_vs_persistence": 0.4331487650079855,
+        "model_rmse_skill_vs_persistence": 0.4936716747351999
+      },
+      "StopIncrement": {
+        "rows": 3064,
+        "event_rate": 0.037859007832898174,
+        "pit_flag_rule_precision": 1.0,
+        "pit_flag_rule_recall": 1.0,
+        "pit_flag_rule_flag_rate": 0.037859007832898174,
+        "pit_flag_rule_average_precision": 1.0,
+        "model_precision": 1.0,
+        "model_recall": 0.9913793103448276,
+        "model_flag_rate": 0.037532637075718016,
+        "model_average_precision": 1.0
+      },
+      "PitEntry": {
+        "rows": 2948,
+        "event_rate": 0.03934871099050204,
+        "persistence_recall": 0.0,
+        "model_precision": null,
+        "model_recall": 0.0,
+        "model_flag_rate": 0.0,
+        "model_average_precision": 0.227965382608701
+      }
+    },
+    "pretrain_frozen": {
+      "Position": {
+        "rows": 3064,
+        "persistence_mae": 0.28100522193211486,
+        "persistence_rmse": 0.8855895942838965,
+        "model_mae": 0.332117790513821,
+        "model_rmse": 0.6466739735195549,
+        "model_mae_skill_vs_persistence": -0.18189188168913772,
+        "model_rmse_skill_vs_persistence": 0.26978142280175843,
+        "changed_rate": 0.17199738903394257
+      },
+      "GapToLeader": {
+        "rows": 3064,
+        "persistence_mae": 2.606187663185377,
+        "persistence_rmse": 5.894300043234466,
+        "trend_mae": 2.9748139686683626,
+        "trend_rmse": 7.693337754628299,
+        "model_mae": 2.393991911341721,
+        "model_rmse": 4.38725526214669,
+        "model_mae_skill_vs_persistence": 0.08141998170012932,
+        "model_rmse_skill_vs_persistence": 0.25567832822110514
+      },
+      "PaceRel3": {
+        "rows": 2964,
+        "persistence_mae": 0.002051649108573899,
+        "persistence_rmse": 0.004754272595486715,
+        "trend_mae": 0.0023749124299566426,
+        "trend_rmse": 0.004816874095860866,
+        "model_mae": 0.001985798164988862,
+        "model_rmse": 0.004502297327466705,
+        "model_mae_skill_vs_persistence": 0.032096591619806825,
+        "model_rmse_skill_vs_persistence": 0.05299975189878947
+      },
+      "TyreLife": {
+        "rows": 3064,
+        "persistence_mae": 1.547976501305483,
+        "persistence_rmse": 3.4802220000616044,
+        "ageing_mae": 0.6223890339425587,
+        "ageing_rmse": 3.5152131141081493,
+        "model_mae": 0.5687608482770669,
+        "model_rmse": 1.3608393383931898,
+        "model_mae_skill_vs_persistence": 0.632577853864446,
+        "model_rmse_skill_vs_persistence": 0.6089791575453805
+      },
+      "StopIncrement": {
+        "rows": 3064,
+        "event_rate": 0.037859007832898174,
+        "pit_flag_rule_precision": 1.0,
+        "pit_flag_rule_recall": 1.0,
+        "pit_flag_rule_flag_rate": 0.037859007832898174,
+        "pit_flag_rule_average_precision": 1.0,
+        "model_precision": 1.0,
+        "model_recall": 1.0,
+        "model_flag_rate": 0.037859007832898174,
+        "model_average_precision": 1.0
+      },
+      "PitEntry": {
+        "rows": 2948,
+        "event_rate": 0.03934871099050204,
+        "persistence_recall": 0.0,
+        "model_precision": null,
+        "model_recall": 0.0,
+        "model_flag_rate": 0.0,
+        "model_average_precision": 0.27883155444794094
+      }
+    },
+    "joint_multitask": {
+      "Position": {
+        "rows": 3064,
+        "persistence_mae": 0.28100522193211486,
+        "persistence_rmse": 0.8855895942838965,
+        "model_mae": 0.34025119100296314,
+        "model_rmse": 0.6684256337941642,
+        "model_mae_skill_vs_persistence": -0.21083582953900026,
+        "model_rmse_skill_vs_persistence": 0.24521963886142417,
+        "changed_rate": 0.17199738903394257
+      },
+      "GapToLeader": {
+        "rows": 3064,
+        "persistence_mae": 2.606187663185377,
+        "persistence_rmse": 5.894300043234466,
+        "trend_mae": 2.9748139686683626,
+        "trend_rmse": 7.693337754628299,
+        "model_mae": 2.0524622473504057,
+        "model_rmse": 4.321789651042926,
+        "model_mae_skill_vs_persistence": 0.21246567300460173,
+        "model_rmse_skill_vs_persistence": 0.2667849245300097
+      },
+      "PaceRel3": {
+        "rows": 2964,
+        "persistence_mae": 0.002051649108573899,
+        "persistence_rmse": 0.004754272595486715,
+        "trend_mae": 0.0023749124299566426,
+        "trend_rmse": 0.004816874095860866,
+        "model_mae": 0.0020188435228252716,
+        "model_rmse": 0.004692103346019893,
+        "model_mae_skill_vs_persistence": 0.01598986181970985,
+        "model_rmse_skill_vs_persistence": 0.013076500814412695
+      },
+      "TyreLife": {
+        "rows": 3064,
+        "persistence_mae": 1.547976501305483,
+        "persistence_rmse": 3.4802220000616044,
+        "ageing_mae": 0.6223890339425587,
+        "ageing_rmse": 3.5152131141081493,
+        "model_mae": 0.9001041816022769,
+        "model_rmse": 1.8199279670036475,
+        "model_mae_skill_vs_persistence": 0.4185285236286366,
+        "model_rmse_skill_vs_persistence": 0.4770655530102872
+      },
+      "StopIncrement": {
+        "rows": 3064,
+        "event_rate": 0.037859007832898174,
+        "pit_flag_rule_precision": 1.0,
+        "pit_flag_rule_recall": 1.0,
+        "pit_flag_rule_flag_rate": 0.037859007832898174,
+        "pit_flag_rule_average_precision": 1.0,
+        "model_precision": 1.0,
+        "model_recall": 0.9482758620689655,
+        "model_flag_rate": 0.03590078328981723,
+        "model_average_precision": 0.9994438264738599
+      },
+      "PitEntry": {
+        "rows": 2948,
+        "event_rate": 0.03934871099050204,
+        "persistence_recall": 0.0,
+        "model_precision": null,
+        "model_recall": 0.0,
+        "model_flag_rate": 0.0,
+        "model_average_precision": 0.10392467887873319
+      }
+    }
+  },
+  "forecast_race_wins": {
+    "pretrain_only": {
+      "Position_mae_races_beating_persistence": 0,
+      "Position_rmse_races_beating_persistence": 3,
+      "Position_races": 3,
+      "GapToLeader_mae_races_beating_persistence": 2,
+      "GapToLeader_rmse_races_beating_persistence": 3,
+      "GapToLeader_races": 3,
+      "PaceRel3_mae_races_beating_persistence": 2,
+      "PaceRel3_rmse_races_beating_persistence": 3,
+      "PaceRel3_races": 3,
+      "TyreLife_mae_races_beating_persistence": 3,
+      "TyreLife_rmse_races_beating_persistence": 3,
+      "TyreLife_races": 3
+    },
+    "pretrain_finetune": {
+      "Position_mae_races_beating_persistence": 0,
+      "Position_rmse_races_beating_persistence": 1,
+      "Position_races": 3,
+      "GapToLeader_mae_races_beating_persistence": 0,
+      "GapToLeader_rmse_races_beating_persistence": 0,
+      "GapToLeader_races": 3,
+      "PaceRel3_mae_races_beating_persistence": 0,
+      "PaceRel3_rmse_races_beating_persistence": 0,
+      "PaceRel3_races": 3,
+      "TyreLife_mae_races_beating_persistence": 0,
+      "TyreLife_rmse_races_beating_persistence": 0,
+      "TyreLife_races": 3
+    },
+    "pretrain_smalllr": {
+      "Position_mae_races_beating_persistence": 0,
+      "Position_rmse_races_beating_persistence": 3,
+      "Position_races": 3,
+      "GapToLeader_mae_races_beating_persistence": 1,
+      "GapToLeader_rmse_races_beating_persistence": 3,
+      "GapToLeader_races": 3,
+      "PaceRel3_mae_races_beating_persistence": 1,
+      "PaceRel3_rmse_races_beating_persistence": 2,
+      "PaceRel3_races": 3,
+      "TyreLife_mae_races_beating_persistence": 3,
+      "TyreLife_rmse_races_beating_persistence": 3,
+      "TyreLife_races": 3
+    },
+    "pretrain_frozen": {
+      "Position_mae_races_beating_persistence": 0,
+      "Position_rmse_races_beating_persistence": 3,
+      "Position_races": 3,
+      "GapToLeader_mae_races_beating_persistence": 2,
+      "GapToLeader_rmse_races_beating_persistence": 3,
+      "GapToLeader_races": 3,
+      "PaceRel3_mae_races_beating_persistence": 2,
+      "PaceRel3_rmse_races_beating_persistence": 3,
+      "PaceRel3_races": 3,
+      "TyreLife_mae_races_beating_persistence": 3,
+      "TyreLife_rmse_races_beating_persistence": 3,
+      "TyreLife_races": 3
+    },
+    "joint_multitask": {
+      "Position_mae_races_beating_persistence": 0,
+      "Position_rmse_races_beating_persistence": 3,
+      "Position_races": 3,
+      "GapToLeader_mae_races_beating_persistence": 3,
+      "GapToLeader_rmse_races_beating_persistence": 3,
+      "GapToLeader_races": 3,
+      "PaceRel3_mae_races_beating_persistence": 1,
+      "PaceRel3_rmse_races_beating_persistence": 2,
+      "PaceRel3_races": 3,
+      "TyreLife_mae_races_beating_persistence": 3,
+      "TyreLife_rmse_races_beating_persistence": 3,
+      "TyreLife_races": 3
+    }
+  },
+  "outputs": {
+    "predictions_sha256": "d0b2aeb171eda690670e48fc645a253fd23a6549dd48f6448ea0d6624fb83c53",
+    "forecasts_sha256": "ed4d5f6f12513390565a0c20dabb5d717f8a2ed3aaf9b23fc0c314f39c3c19cf"
+  }
+}
