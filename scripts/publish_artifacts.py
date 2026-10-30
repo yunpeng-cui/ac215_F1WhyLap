@@ -72,18 +72,27 @@ def sha256(path: Path) -> str:
     return digest.hexdigest()
 
 
+def log_event(event: str, message: str, severity: str = "INFO", **fields) -> None:
+    """One JSON line, same shape as the containers' logs (see docs/monitoring.md)."""
+    print(json.dumps({"severity": severity, "message": message, "event": event, **fields}, default=str), flush=True)
+
+
 def publish(task: str, env: dict[str, str], use_dvc: bool) -> None:
     data_root = env["DATA_ROOT"].rstrip("/")
     version, data_version = env[VERSION_VAR[task]], env["DATA_VERSION"]
     target = ARTIFACTS / version
     target.mkdir(parents=True, exist_ok=True)
     manifest = {"artifactVersion": version, "dataVersion": data_version, "source": data_root, "files": {}}
+    log_event("step_start", f"[publish-{task}] {data_root}/models/{version} -> {target.relative_to(REPO)}",
+              step=f"publish-{task}", model_version=version, data_version=data_version)  # fmt: skip
 
     for folder, name in FILES[task]:
         source = f"{data_root}/{folder.format(v=version, d=data_version)}/{name}"
         fs, source_path = fsspec.core.url_to_fs(source)
         if not fs.exists(source_path):
-            sys.exit(f"missing {source}: run `make pipeline` first")
+            log_event("step_failed", f"[publish-{task}] missing {source}: run `make pipeline` first", severity="ERROR",
+                      step=f"publish-{task}", missing=source)  # fmt: skip
+            sys.exit(1)
         destination = target / name
         fs.get(source_path, str(destination))
         manifest["files"][name] = {"sha256": sha256(destination), "bytes": destination.stat().st_size}
@@ -93,7 +102,8 @@ def publish(task: str, env: dict[str, str], use_dvc: bool) -> None:
     if use_dvc:
         tracked = [str(target / name) for _, name in FILES[task] if Path(name).suffix in DVC_TRACKED]
         subprocess.run(["dvc", "add", *tracked], cwd=REPO, check=True)
-    print(f"published {task} {version} to {target.relative_to(REPO)}")
+    log_event("step_done", f"[publish-{task}] {len(manifest['files'])} files published to {target.relative_to(REPO)}",
+              step=f"publish-{task}", model_version=version, files=manifest["files"], dvc=use_dvc)  # fmt: skip
 
 
 def main() -> None:

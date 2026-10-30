@@ -79,6 +79,8 @@ If the service runs as the default compute service account, the `describe` comma
 
 ## Race Agent logs
 
+All other API and pipeline logs (requests, errors, predictions, step summaries) are described in [monitoring.md](monitoring.md).
+
 Every agent question writes one JSON line to stdout (`agent.py`, `log_question`): outcome (`ok`, `error`, `not_configured`, `rate_limited`), duration, race/lap context, each tool call with its endpoint, status and time, token usage, and the first 300 characters of the question and the answer. The API key and the full tool data are never logged. `message` holds a one-line summary such as `[agent] ok 2266ms 1 tool(s) 5027 tok 2025_24 lap 12 | Q: ...`.
 
 - Local `uv run uvicorn ...`: the lines appear in that terminal.

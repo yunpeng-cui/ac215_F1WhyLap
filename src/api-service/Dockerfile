@@ -18,5 +18,6 @@ ENV PATH="/app/.venv/bin:$PATH"
 
 # Copy the code (.dockerignore keeps out .venv and __pycache__)
 COPY . .
-# Serve main.py's FastAPI app; 0.0.0.0 = reachable from outside the container (port mapping, nginx)
-CMD ["uvicorn", "main:app", "--host", "0.0.0.0", "--port", "8000"]
+# Serve main.py's FastAPI app; 0.0.0.0 = reachable from outside the container (port mapping, nginx).
+# --no-access-log: monitoring.py logs every request as JSON, uvicorn's own access log would duplicate it
+CMD ["uvicorn", "main:app", "--host", "0.0.0.0", "--port", "8000", "--no-access-log"]

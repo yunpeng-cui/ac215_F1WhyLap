@@ -27,6 +27,7 @@ import numpy as np
 import pandas as pd
 import scipy
 import sklearn
+from pipeline_log import log_event, monitored_step
 from sklearn.impute import SimpleImputer
 from sklearn.linear_model import LinearRegression, LogisticRegression
 from sklearn.metrics import brier_score_loss, mean_absolute_error, mean_squared_error, r2_score, roc_auc_score
@@ -174,7 +175,19 @@ def run_checks(raw: pd.DataFrame, df: pd.DataFrame, train: pd.DataFrame, artifac
 
 
 def main() -> None:
-    raw = pd.read_parquet(f"{DATA_ROOT}/processed/{DATA_VERSION}/prerace.parquet")
+    out = f"{DATA_ROOT}/models/{MODEL_VERSION}"
+    with monitored_step("train-prerace", data_version=DATA_VERSION, model_version=MODEL_VERSION, output=out) as summary:
+        raw = pd.read_parquet(f"{DATA_ROOT}/processed/{DATA_VERSION}/prerace.parquet")
+        races = int(raw[["Season", "Round"]].drop_duplicates().shape[0])
+        log_event("input_loaded", f"[train-prerace] {len(raw)} rows, {races} races from processed/{DATA_VERSION}",
+                  step="train-prerace", rows=len(raw), races=races)  # fmt: skip
+        report = train(raw, out)
+        # Model performance: what reached the log is enough to compare versions without opening metrics.json
+        test = {n: {k: v for k, v in m.items() if k != "calibration"} for n, m in report["metrics"]["test"].items()}
+        summary.update(split_counts=report["split_counts"], test_metrics=test, checks=report["checks"])
+
+
+def train(raw: pd.DataFrame, out: str) -> dict:
     df = engineer(raw)
     train = df[df["Split"] == "train"]
     assert not train.empty and (train["Season"] <= TRAIN_THROUGH).all()
@@ -236,7 +249,6 @@ def main() -> None:
     report["checks"] = run_checks(raw, df, train, artifacts)
     report["correlations"] = train[FEATURES].corr().round(3).fillna(0).to_dict()
 
-    out = f"{DATA_ROOT}/models/{MODEL_VERSION}"
     if not out.startswith("gs://"):
         os.makedirs(out, exist_ok=True)
     df.to_parquet(f"{out}/features_and_predictions.parquet", index=False)
@@ -247,9 +259,8 @@ def main() -> None:
     with fsspec.open(f"{out}/metrics.json", "w") as f:
         json.dump(report, f, indent=2)
 
-    test = {n: {k: v for k, v in m.items() if k != "calibration"} for n, m in report["metrics"]["test"].items()}
-    print(json.dumps({"splits": report["split_counts"], "test": test}, indent=2))
     print(f"done: model saved to {out}")
+    return report
 
 
 if __name__ == "__main__":

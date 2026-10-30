@@ -1,4 +1,5 @@
 import base64
+import json
 
 import main
 import pandas as pd
@@ -143,3 +144,36 @@ def test_replay_allowlist_and_history_truncation(monkeypatch):
     assert history["throughLap"] == 1
     assert [row["lap"] for row in history["history"]] == [1]
     assert "FinishPosition" not in str(history)
+
+
+# --- Monitoring: one JSON log line per request, counters at /api/metrics, errors logged with a traceback ---
+def test_requests_are_logged_and_counted(capsys):
+    before = main.monitoring.metrics.snapshot()["requests_total"]
+    assert client.get("/api/models?task=preRace").status_code == 200
+    line = [json.loads(ln) for ln in capsys.readouterr().out.splitlines() if '"http_request"' in ln][-1]
+    assert line["severity"] == "INFO" and line["status"] == 200 and line["path"] == "/api/models"
+    assert line["query"] == "task=preRace" and line["duration_ms"] >= 0
+
+    snapshot = client.get("/api/metrics").json()
+    assert snapshot["requests_total"] == before + 1
+    assert snapshot["requests_by_route"]["GET /api/models"] >= 1
+    assert snapshot["latency_ms"]["p50"] is not None
+    assert "uptime_s" in snapshot and "artifacts" in snapshot
+
+
+def test_client_errors_are_logged_as_warnings(capsys):
+    assert client.get("/api/evaluation?task=preRace&model_id=unknown").status_code == 422
+    line = [json.loads(ln) for ln in capsys.readouterr().out.splitlines() if '"http_request"' in ln][-1]
+    assert line["severity"] == "WARNING" and line["status"] == 422
+
+
+def test_unhandled_errors_are_logged_with_traceback(capsys, monkeypatch):
+    def boom():
+        raise RuntimeError("kaboom")
+
+    monkeypatch.setattr(main.race_agent, "status", boom)
+    broken = TestClient(main.app, raise_server_exceptions=False)
+    assert broken.get("/api/agent/status").status_code == 500
+    line = [json.loads(ln) for ln in capsys.readouterr().out.splitlines() if '"http_error"' in ln][-1]
+    assert line["severity"] == "ERROR" and "kaboom" in line["error"] and "RuntimeError" in line["traceback"]
+    assert client.get("/api/metrics").json()["errors_by_route"]["/api/agent/status"] == 1

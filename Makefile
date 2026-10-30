@@ -1,24 +1,38 @@
 # Shortcuts for the commands we use most. Each one is just the command underneath.
 
-.PHONY: run app pipeline publish verify test data-pull data-push data-status down clean
+.PHONY: run app pipeline publish monitoring-setup logs-errors verify test data-pull data-push data-status down clean
 
-# Everything: pipeline (collect, process, train) and the app (api + frontend). Log saved in logs/
+# Every run, app and pipeline command saves its output to logs/<target>_<time>.log (see docs/monitoring.md)
 #   $$ is a literal $ for the shell. make sees tee's exit code, so a failed run is not a make error
+LOG = 2>&1 | tee logs/$@_$$(date +%Y%m%d_%H%M%S).log
+
+# Everything: pipeline (collect, process, train) and the app (api + frontend)
 run:
 	mkdir -p logs
-	docker compose up --build 2>&1 | tee logs/run_$$(date +%Y%m%d_%H%M%S).log
+	docker compose up --build $(LOG)
 
 # Only the app: api on :8000 and frontend on :8080, serving ./data/artifacts (run `make data-pull` first)
 app:
-	docker compose up --build api frontend
+	mkdir -p logs
+	docker compose up --build api frontend $(LOG)
 
 # Only the data and model steps (compose starts the collector and processors they depend on)
 pipeline:
-	docker compose up --build trainer-prerace trainer-inrace
+	mkdir -p logs
+	docker compose up --build trainer-prerace trainer-inrace $(LOG)
 
 # Copy the trained models from DATA_ROOT into ./data/artifacts and track the big files with DVC
 publish:
-	uv run python scripts/publish_artifacts.py
+	mkdir -p logs
+	uv run python scripts/publish_artifacts.py $(LOG)
+
+# Cloud Monitoring: log based metric + email alert on API errors (once per project)
+monitoring-setup:
+	bash scripts/setup_monitoring.sh
+
+# Last 20 API error / pipeline failure lines from Cloud Logging
+logs-errors:
+	gcloud logging read 'resource.type="cloud_run_revision" AND severity>=ERROR' --project ac215-f1whylap --limit 20 --format='value(timestamp,jsonPayload.message)'
 
 # Validate the resolved compose configuration
 verify:

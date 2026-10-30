@@ -16,6 +16,7 @@ import os
 import fsspec
 import numpy as np
 import pandas as pd
+from pipeline_log import log_event, monitored_step, null_share
 
 DATA_ROOT = os.getenv("DATA_ROOT", "/data")
 DATA_VERSION = os.getenv("DATA_VERSION", "v0.2")
@@ -109,7 +110,19 @@ def clean(results: pd.DataFrame, quali: pd.DataFrame) -> tuple[pd.DataFrame, pd.
 def main() -> None:
     raw = f"{DATA_ROOT}/raw/{DATA_VERSION}"
     out = f"{DATA_ROOT}/processed/{DATA_VERSION}"
-    df, excluded, report = clean(read_table(raw, "results"), read_table(raw, "quali"))
+    with monitored_step("process-prerace", data_version=DATA_VERSION, input=raw, output=out) as summary:
+        results, quali = read_table(raw, "results"), read_table(raw, "quali")
+        # Data quality: what was loaded, before any cleaning
+        log_event("raw_loaded", f"[process-prerace] raw results {len(results)} rows, quali {len(quali)} rows",
+                  step="process-prerace", results_rows=len(results), quali_rows=len(quali),
+                  races=int(results[["Season", "Round"]].drop_duplicates().shape[0]))  # fmt: skip
+        df, excluded, report = clean(results, quali)
+        summary.update(report)
+        summary["null_share"] = null_share(df, ["GridPosition", "QualiPosition", "Q1", "QualiGapPct", "FinishPosition"])
+        write_outputs(df, excluded, report, raw, out)
+
+
+def write_outputs(df: pd.DataFrame, excluded: pd.DataFrame, report: dict, raw: str, out: str) -> None:
 
     if not out.startswith("gs://"):
         os.makedirs(out, exist_ok=True)
@@ -123,7 +136,6 @@ def main() -> None:
             indent=2,
             default=int,
         )
-    print(json.dumps(report, indent=2, default=int))
     print(f"done: {len(df)} rows from {report['races']} races -> {out}/prerace.parquet")
 
 

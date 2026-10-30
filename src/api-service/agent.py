@@ -21,6 +21,7 @@ from pathlib import Path
 from typing import Any
 
 import httpx
+import monitoring
 from fastapi import HTTPException
 
 # ---------- settings (env vars override the defaults) ----------
@@ -280,6 +281,7 @@ def log_question(
     error: str | None = None,
 ) -> None:
     """Write one structured line per question. Cloud Logging parses it; `message` is the readable summary."""
+    monitoring.metrics.agent[outcome] += 1
     if not AGENT_LOG:
         return
     steps = (result or {}).get("steps", [])

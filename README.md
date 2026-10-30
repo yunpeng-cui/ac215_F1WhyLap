@@ -62,6 +62,7 @@ Older `v0.1` / `baseline-v0.1` runs (6 races of 2024) stay in the bucket. Their 
 | `make run` | pipeline then app, log saved in `logs/` |
 | `make test` | pytest in data-processor, model-trainer, api-service |
 | `make verify` | validate the compose configuration |
+| `make logs-errors` / `make monitoring-setup` | last ERROR lines from Cloud Logging / create the error alert once |
 | `make data-pull` / `data-push` / `data-status` | `dvc pull` / `dvc push` / compare with the bucket |
 | `make down` / `make clean` | stop containers / stop and delete the local data volume |
 
@@ -81,6 +82,10 @@ Older `v0.1` / `baseline-v0.1` runs (6 races of 2024) stay in the bucket. Their 
 | `src/api-service` | infra (Yunpeng) | REST on :8000, serves `data/artifacts/` |
 | `frontend/` | frontend lead | UI on :8080 |
 
+## Monitoring
+
+Every step and the API log one JSON line per event (requests, errors with traceback, artifact loads, predictions served, pipeline step summaries with row counts and metrics). Locally they are in `logs/<target>_<time>.log`; on Cloud Run they are in Cloud Logging. `GET /api/metrics` has the live counters. What is watched and the queries to read it: [docs/monitoring.md](docs/monitoring.md).
+
 ## Cloud costs
 
 50 USD of credits for the whole team. The bucket costs almost nothing; VMs and Cloud Run instances spend money. Don't create a VM without telling the team; `gcloud compute instances list` should be empty when nobody is working.
@@ -89,7 +94,8 @@ Older `v0.1` / `baseline-v0.1` runs (6 races of 2024) stay in the bucket. Their 
 
 * [docs/SETUP.md](docs/SETUP.md): tools, GCP project, bucket, service account key, running on a VM, common problems
 * [docs/data-versioning.md](docs/data-versioning.md): DVC and version rules, container lineage
-* [docs/deployment.md](docs/deployment.md): Cloud Run, Cloud Build trigger, Race Agent key and logs
+* [docs/deployment.md](docs/deployment.md): Cloud Run, Cloud Build trigger, Race Agent key
+* [docs/monitoring.md](docs/monitoring.md): what is logged, how to read logs and metrics, alerts
 * [docs/demo.md](docs/demo.md): demo flow through the app
 * [docs/frontend-data-contract.md](docs/frontend-data-contract.md): API endpoints and DTOs the frontend relies on
 * [frontend/README.md](frontend/README.md): frontend only

@@ -15,6 +15,7 @@ from functools import lru_cache
 from pathlib import Path
 from typing import Literal
 
+import monitoring
 import pandas as pd
 from agent import AgentNotConfigured, AgentUpstreamError, RaceAgent
 from fastapi import FastAPI, HTTPException, Query, Request
@@ -65,6 +66,8 @@ PRERACE_MODELS = {
 
 # === App and middleware ===
 app = FastAPI(title="F1 WhyLap historical predictions API", version="0.2")
+# Monitoring: JSON log line per request / error / prediction / artifact load, counters at GET /api/metrics
+monitoring.install(app)
 
 
 # Optional password for the public demo (HTTP Basic auth); off unless the env var is set
@@ -178,6 +181,12 @@ def load_prerace() -> pd.DataFrame:
     )
     if df.duplicated(["Season", "Round", "DriverId"]).any():
         raise HTTPException(503, "pre-race artifact contains duplicate race-driver keys")
+    monitoring.log_artifact(
+        "preRace",
+        df,
+        ["GridPosition", "original_WinProbability", "expanded_WinProbability", "FinishPosition"],
+        str(path),
+    )
     return df
 
 
@@ -205,6 +214,7 @@ def load_inrace() -> pd.DataFrame:
     )
     if df.duplicated(["Season", "Round", "LapNumber", "DriverId"]).any():
         raise HTTPException(503, "in-race artifact contains duplicate race-lap-driver keys")
+    monitoring.log_artifact("inRace", df, ["Position", "win_prob", "podium_prob", "GapToLeader", "Compound"], str(path))
     return df
 
 
@@ -307,13 +317,15 @@ def prerace(selected_race_id: str, model_id: str = "original"):
         for row in rows.itertuples(index=False)
     ]
     first = rows.iloc[0]
+    split = str(first["Split"]).lower()
+    monitoring.log_prediction("preRace", model_id, selected_race_id, split, drivers)
     return {
         "raceId": selected_race_id,
         "season": int(first["Season"]),
         "round": int(first["Round"]),
         "name": race_name(first["Season"], first["Round"]),
         "model": model,
-        "split": str(first["Split"]).lower(),
+        "split": split,
         "driverCount": len(drivers),
         "drivers": drivers,
     }
@@ -383,6 +395,9 @@ def lap_snapshot(selected_race_id: str, lap: int, model_id: str = "inrace-logreg
         }
         item.update({target: clean(getattr(row, source, None)) for target, source in fields})
         drivers.append(item)
+    # Top driver by probability (the list is sorted by track position)
+    top = max(drivers, key=lambda d: d["winProbability"] or 0)
+    monitoring.log_prediction("inRace", model_id, selected_race_id, str(snapshot.iloc[0]["split"]), [top], lap=lap)
     return {"raceId": selected_race_id, "lap": lap, "modelId": model_id, "drivers": drivers}
 
 

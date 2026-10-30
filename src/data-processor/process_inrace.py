@@ -17,6 +17,7 @@ import os
 import fsspec
 import numpy as np
 import pandas as pd
+from pipeline_log import log_event, monitored_step, null_share
 
 DATA_ROOT = os.getenv("DATA_ROOT", "/data")
 DATA_VERSION = os.getenv("DATA_VERSION", "v0.2")
@@ -450,6 +451,10 @@ def check_output(df: pd.DataFrame) -> None:
 def build(raw: str) -> tuple[pd.DataFrame, pd.DataFrame]:
     tables = {name: read_table(raw, name) for name in ["laps", "results", "quali", "weather", "track_status", "event"]}
     races = tables["results"][["Season", "Round"]].drop_duplicates().sort_values(["Season", "Round"])
+    # Data quality: which raw tables exist and how big they are (missing optional tables are logged, not fatal)
+    log_event("raw_loaded", f"[process-inrace] raw tables loaded for {len(races)} races", step="process-inrace",
+              races=len(races), rows={k: (len(v) if v is not None else None) for k, v in tables.items()},
+              missing_tables=[k for k, v in tables.items() if v is None])  # fmt: skip
 
     rows, reports = [], []
     for season, rnd in races.itertuples(index=False):
@@ -476,8 +481,18 @@ def build(raw: str) -> tuple[pd.DataFrame, pd.DataFrame]:
 def main() -> None:
     raw = f"{DATA_ROOT}/raw/{DATA_VERSION}"
     out = f"{DATA_ROOT}/processed/{DATA_VERSION}"
-    df, quality = build(raw)
+    with monitored_step("process-inrace", data_version=DATA_VERSION, input=raw, output=out) as summary:
+        df, quality = build(raw)
+        excluded = quality[quality["excluded"]]
+        summary.update(
+            rows=len(df), races_used=int((~quality["excluded"]).sum()), races_excluded=len(excluded),
+            excluded=excluded[["Season", "Round", "reason"]].to_dict(orient="records"),
+            null_share=null_share(df, FEATURES),
+        )  # fmt: skip
+        write_outputs(df, quality, raw, out)
 
+
+def write_outputs(df: pd.DataFrame, quality: pd.DataFrame, raw: str, out: str) -> None:
     if not out.startswith("gs://"):
         os.makedirs(out, exist_ok=True)
     df.to_parquet(f"{out}/inrace.parquet", index=False)
