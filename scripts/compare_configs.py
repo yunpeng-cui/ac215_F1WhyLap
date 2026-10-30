@@ -51,7 +51,12 @@ def pick(table: pd.DataFrame, selector: str) -> pd.DataFrame:
         raise SystemExit(f"nothing matches {selector!r}")
     configs = rows.config.unique()
     if len(configs) > 1:
-        raise SystemExit(f"{selector!r} matches {len(configs)}: {list(configs)}")
+        # "l2=0.0" is a prefix of "l2=0.0001", so an exact match wins over a containing one.
+        # "l2=0.0" is a prefix of "l2=0.0001", so an exact match wins over a containing one.
+        exact = [c for c in configs if c == fragment]
+        if len(exact) != 1:
+            raise SystemExit(f"{selector!r} matches {len(configs)}: {sorted(configs)}")
+        rows = rows[rows.config == exact[0]]
     # A configuration re-run later appears twice; the latest pass is the one that counts.
     latest = rows.run_started.max()
     return rows[rows.run_started == latest].set_index(["Season", "Round"]).sort_index()
