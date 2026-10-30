@@ -37,6 +37,12 @@ def describe(row: pd.Series) -> str:
 def main() -> int:
     folder = Path(sys.argv[1] if len(sys.argv) > 1 else "sweeps")
     table = load(folder)
+    # A configuration re-run later appears once per pass in the appended results file. Keeping
+    # both puts the same row in the leaderboard twice and inflates the count of how much was
+    # tried; the latest pass is the one that counts.
+    keys = ["model", "features"] + [c for c in PARAMS if c in table]
+    if "run_started" in table:
+        table = table.sort_values("run_started").drop_duplicates(subset=keys, keep="last")
     table["clears_gate"] = table["late_win_brier"] < table["late_baseline"]
     table["config"] = table.apply(describe, axis=1)
     ranked = table.sort_values("win_brier").reset_index(drop=True)
