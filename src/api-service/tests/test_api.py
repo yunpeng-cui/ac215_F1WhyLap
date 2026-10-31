@@ -34,7 +34,8 @@ def test_catalog_uses_real_prerace_artifact():
     assert len(body) == 172
     assert body[0]["raceId"] == "2025_24"
     assert body[0]["name"] == "Abu Dhabi Grand Prix"
-    assert body[0]["capabilities"] == {"preRace": True, "replay": True}
+    # `track` says whether an animated replay artifact is installed for that race.
+    assert body[0]["capabilities"] == {"preRace": True, "replay": True, "track": False}
 
 
 def test_prerace_and_results_are_separate():
@@ -125,7 +126,7 @@ def test_replay_allowlist_and_history_truncation(monkeypatch):
             },
         ]
     )
-    monkeypatch.setattr(main, "load_inrace", lambda: fake)
+    monkeypatch.setattr(main, "load_inrace", lambda model_id=main.DEFAULT_INRACE_MODEL: fake)
     snapshot = client.get("/api/races/2025_01/laps/1").json()
     driver = snapshot["drivers"][0]
     assert not {"won", "podium", "FinishPosition", "actual", "finalPosition"} & set(driver)

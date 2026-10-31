@@ -1,0 +1,48 @@
+{
+  "modelId": "inrace-logreg-f0f1-v0.4",
+  "builtAt": "2026-10-30T02:00:21.058608+00:00",
+  "source": "f0-f1",
+  "dataVersion": "v0.4",
+  "period": "validation",
+  "config": {
+    "model": "logreg",
+    "retrain_every": 1,
+    "weighting": "uniform",
+    "half_life_races": 60.0,
+    "era_from_season": 2022,
+    "normalise_per_lap": true,
+    "features": [
+      "F1"
+    ],
+    "use_extra": false,
+    "seed": 0,
+    "params": {}
+  },
+  "features": [
+    "Position",
+    "GapToLeader",
+    "GapToAhead",
+    "GapToBehind",
+    "PaceRel3",
+    "Compound",
+    "TyreLife",
+    "Stops",
+    "OwesStop",
+    "PitThisLap",
+    "OutLap",
+    "LapsRemaining",
+    "RaceProgress",
+    "is_sc",
+    "is_vsc",
+    "is_red",
+    "is_yellow",
+    "TrackTemp",
+    "Rainfall",
+    "GridPosition",
+    "PitLaneStart",
+    "QualiGapPct",
+    "TeamForm3"
+  ],
+  "rows": 26578,
+  "races": 24
+}
