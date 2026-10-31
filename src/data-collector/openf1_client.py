@@ -16,6 +16,65 @@ from urllib.parse import urlencode
 
 import httpx
 
+
+# The only names this module will take from `.env`. It is an allowlist and not a filter on
+# everything found there, because `.env` also carries `DATA_ROOT=/data` - a POSIX path that is
+# wrong on this laptop - and the scripts resolve their data roots from the environment. Loading
+# the file wholesale therefore silently moved every path the moment it was introduced, which is
+# a much larger change than supplying a password. Credentials are the problem being solved here.
+#
+# `ANTHROPIC_API_KEY` is on the list although this module never uses it: the API service loads
+# this file for its OpenF1 credentials, and without the key on the list the Race Agent reports
+# itself unconfigured even when the key is sitting in `.env` beside the others. One place to put
+# a secret beats two. (It replaced `DEEPSEEK_API_KEY` when the agent moved to Claude - an
+# allowlist that still names the old provider is a silent "not configured" nobody can explain.)
+ENV_KEYS = (
+    "OPENF1_USERNAME", "OPENF1_PASSWORD", "OPENF1_BASE_URL",
+    "ANTHROPIC_API_KEY", "WHYLAP_AGENT_MODEL",
+)  # fmt: skip
+
+
+def load_env(path: str | None = None, keys: tuple[str, ...] = ENV_KEYS) -> None:
+    """Put the OpenF1 credentials from the repository's `.env` into the environment.
+
+    This client reads its credentials from the environment and nothing was putting them there,
+    so every documented command worked only for whoever had exported them by hand. That stays
+    invisible all week, because OpenF1 serves past sessions anonymously - and then, from thirty
+    minutes before a session starts until it ends, it restricts *everything* to authenticated
+    callers. So the collector runs fine for days and returns 401 for every request at exactly
+    the moment it is needed. Found at 18:00 UTC with FP1 due at 18:30.
+
+    Loading it here rather than in each script means every entry point is covered: the entry
+    list, the live session, the replay track builder and the runner all go through this module.
+    The shell still wins over the file, and no value is ever printed.
+    """
+    if path is None:
+        path = os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))), ".env")
+    if not os.path.exists(path):
+        return
+    try:
+        with open(path, encoding="utf-8-sig") as handle:
+            for line in handle:
+                line = line.strip()
+                if not line or line.startswith("#") or "=" not in line:
+                    continue
+                name, value = line.split("=", 1)
+                name = name.strip()
+                # The shell wins only when it actually supplies a value. `setdefault` would treat
+                # a name that is present but **empty** as already set and silently skip the file -
+                # and an empty `ANTHROPIC_API_KEY` is exactly what some tooling exports into the
+                # environment. The symptom is the worst kind: the key is in `.env`, the file parses,
+                # and the agent still reports itself unconfigured with nothing to explain why.
+                if name in keys and not os.environ.get(name):
+                    os.environ[name] = value.strip().strip('"').strip("'")
+    except OSError:
+        # A missing or unreadable .env is not an error: the environment may already carry
+        # everything, which is how this runs anywhere other than a laptop.
+        pass
+
+
+load_env()
+
 BASE_URL = os.getenv("OPENF1_BASE_URL", "https://api.openf1.org").rstrip("/")
 TOKEN_URL = f"{BASE_URL}/token"
 API_URL = f"{BASE_URL}/v1"
@@ -109,8 +168,21 @@ class OpenF1Client:
             raise OpenF1Error(f"could not reach the token endpoint: {type(exc).__name__}") from exc
         if response.status_code != 200:
             # The body may echo the submitted form, so only the status code is reported.
+            #
+            # The status decides what to blame. 401/403 really is the credentials; 5xx is OpenF1
+            # being down and has nothing to do with them. Saying "check OPENF1_USERNAME /
+            # OPENF1_PASSWORD" on a 502 sends whoever is on call to re-issue a working password
+            # during an outage - seen on 2026-10-31, when every endpoint failed this way and the
+            # credentials were fine.
+            blame = (
+                "check OPENF1_USERNAME / OPENF1_PASSWORD"
+                if response.status_code in (400, 401, 403)
+                else "this is an OpenF1 server error, not a credential problem; it should clear on its own"
+                if response.status_code >= 500
+                else "unexpected response from the token endpoint"
+            )
             raise OpenF1Error(
-                f"token request failed with HTTP {response.status_code}; check OPENF1_USERNAME / OPENF1_PASSWORD"
+                f"token request failed with HTTP {response.status_code}; {blame}"
             )
         payload = response.json()
         self._token = payload.get("access_token", "")
