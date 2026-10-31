@@ -396,6 +396,43 @@ def add_results(laps: pd.DataFrame, results: pd.DataFrame, report: dict) -> pd.D
     return laps.drop(columns="ResultAbbreviation")
 
 
+def add_entry(laps: pd.DataFrame, entry: pd.DataFrame, report: dict) -> pd.DataFrame:
+    """Attach identity and the pre-race features from a frozen entry list, for a live race.
+
+    The live counterpart of `add_results`. It supplies the same join keys and the same pre-race
+    columns, and deliberately produces no `won`, `podium` or `FinishPosition`: those are the
+    answer the model is being asked for. Anything downstream that expects a label will fail
+    loudly here rather than quietly scoring against a placeholder.
+
+    The join is on the car number, which is what the lap rows carry and what the entry list was
+    built against for this one session. (ADR-007 warns against joining *across sources* on the
+    car number, because Ergast reports a driver's current number rather than the one they raced
+    under. That does not apply here: both sides come from the same session's driver list.)
+    """
+    frozen = entry.copy()
+    frozen["DriverNumber"] = frozen["DriverNumber"].astype("string").str.strip()
+    frozen = frozen.drop_duplicates("DriverNumber")
+
+    laps = laps.merge(
+        frozen.rename(columns={"Driver": "EntryAbbreviation"}),
+        on="DriverNumber",
+        how="left",
+        suffixes=("", "_entry"),
+    )
+    unmatched = laps["DriverId"].isna()
+    report["unmatched_share"] = round(float(unmatched.mean()), 3)
+    laps = laps[~unmatched].copy()
+
+    named = laps["Driver"].notna() & laps["EntryAbbreviation"].notna()
+    report["abbreviation_mismatch_rows"] = int(
+        (laps.loc[named, "Driver"] != laps.loc[named, "EntryAbbreviation"]).sum()
+    )
+    laps["Driver"] = laps["EntryAbbreviation"].fillna(laps["Driver"])
+    # Present but never set, so the column layout matches the training table exactly.
+    laps["FinishPosition"], laps["Status"] = pd.NA, pd.NA
+    return laps.drop(columns="EntryAbbreviation")
+
+
 def add_quali(laps: pd.DataFrame, quali: pd.DataFrame | None, report: dict) -> pd.DataFrame:
     """QualiGapPct: % slower than the fastest Q1 lap, capped at QUALI_GAP_CAP_PCT.
 
@@ -454,27 +491,46 @@ def process_race(
     track_status: pd.DataFrame | None = None,
     event: pd.DataFrame | None = None,
     race_control: pd.DataFrame | None = None,
+    live: bool = False,
+    entry: pd.DataFrame | None = None,
 ) -> tuple[pd.DataFrame | None, dict]:
-    """Clean one race. Returns (rows or None if excluded, quality report)."""
-    report = {"Season": season, "Round": rnd, "excluded": False, "reason": ""}
+    """Clean one race. Returns (rows or None if excluded, quality report).
+
+    `live=True` processes a race that is still running (ADR-012). Every per-lap feature is
+    computed by the same code as in a finished race - the prefix is recomputed each lap rather
+    than updated incrementally - and only three things change:
+
+      * The gates that ask whether the race is *complete enough to train on*
+        (`MIN_DISTANCE_SHARE`, `MIN_GREEN_LAPS`, "the result has a winner and a full podium") are
+        skipped. A race in progress has by definition not finished. The gates that catch corrupt
+        data - missing columns, no usable laps, no tyre data - still run.
+      * Identity, grid and the pre-race features come from `entry` instead of the official
+        classification, which does not exist yet.
+      * No labels are produced. `won` and `podium` are the answer, and live is the question.
+    """
+    report = {"Season": season, "Round": rnd, "excluded": False, "reason": "", "live": live}
+    if live and entry is None:
+        raise ValueError("live processing needs an entry list; see entry_list.py")
 
     def exclude(reason: str):
         report.update(excluded=True, reason=reason)
         return None, report
 
-    if laps is None or results is None:
+    if laps is None or (results is None and not live):
         return exclude("laps or results table missing")
-    missing = [c for c in LAPS_REQUIRED if c not in laps.columns] + [
-        c for c in RESULTS_REQUIRED if c not in results.columns
-    ]
+    missing = [c for c in LAPS_REQUIRED if c not in laps.columns]
+    if not live:
+        missing += [c for c in RESULTS_REQUIRED if c not in results.columns]
     if missing:
         return exclude(f"missing columns: {missing}")
     report["rows_raw"] = len(laps)
 
-    # Labels must be a valid official result
-    finish = pd.to_numeric(results["Position"], errors="coerce")
-    if (finish == 1).sum() != 1 or not {1, 2, 3} <= set(finish.dropna().astype(int)):
-        return exclude("official result has no single winner and full podium")
+    # Labels must be a valid official result. There is no result mid-race, and asking for one
+    # is what excludes every live lap.
+    if not live:
+        finish = pd.to_numeric(results["Position"], errors="coerce")
+        if (finish == 1).sum() != 1 or not {1, 2, 3} <= set(finish.dropna().astype(int)):
+            return exclude("official result has no single winner and full podium")
 
     laps = clean_laps(laps, report)
     if laps.empty:
@@ -482,14 +538,14 @@ def process_race(
     if report["tyre_missing_share"] > MAX_TYRE_MISSING_SHARE:
         return exclude(f"{report['tyre_missing_share']:.0%} of lap rows have no tyre data")
     total = scheduled_laps(event, results, laps, report)
-    if laps["LapNumber"].max() < MIN_DISTANCE_SHARE * total:
+    if not live and laps["LapNumber"].max() < MIN_DISTANCE_SHARE * total:
         return exclude(f"only {laps['LapNumber'].max()} of {total} laps run")
 
     laps = fix_positions(laps, report)
     status = lap_status(laps, track_status, report)
     green = int((~status[["is_sc", "is_vsc", "is_red"]].any(axis=1)).sum())
     report["green_laps"] = green
-    if green < MIN_GREEN_LAPS:
+    if not live and green < MIN_GREEN_LAPS:
         return exclude(f"only {green} green flag laps")
 
     laps = add_gaps(laps, report)
@@ -500,10 +556,12 @@ def process_race(
     laps = add_race_control(laps, race_control, report)
     laps = laps.join(status, on="LapNumber")
     laps = add_weather(laps, weather, report)
-    laps = add_results(laps, results, report)
+    laps = add_entry(laps, entry, report) if live else add_results(laps, results, report)
     if report["unmatched_share"] > MAX_UNMATCHED_SHARE:
         return exclude(f"{report['unmatched_share']:.0%} of lap rows have no matching driver in results")
-    laps = add_quali(laps, quali, report)
+    # The entry list already carries QualiGapPct, frozen from Saturday.
+    if not live:
+        laps = add_quali(laps, quali, report)
 
     laps["Season"], laps["Round"] = season, rnd
     laps["EventName"] = event["EventName"].iloc[0] if event is not None and "EventName" in event.columns else ""
