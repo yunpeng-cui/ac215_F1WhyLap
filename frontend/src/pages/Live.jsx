@@ -1,0 +1,643 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { Link } from 'react-router-dom'
+import { api } from '../data/api.js'
+import { Card, Loading, Notice } from '../components/ui.jsx'
+import TimingTower from '../components/TimingTower.jsx'
+import TrackMap from '../components/TrackMap.jsx'
+import RunningOrder from '../components/RunningOrder.jsx'
+import DriverCard from '../components/DriverCard.jsx'
+import ProbabilityChart from '../components/ProbabilityChart.jsx'
+import ModelSwitch, { modelName } from '../components/ModelSwitch.jsx'
+import Explanations from '../components/Explanations.jsx'
+import RaceCommentary from '../components/RaceCommentary.jsx'
+import RaceChat from '../components/RaceChat.jsx'
+import { ProgressBuffer } from '../data/replay.js'
+
+// How often each thing is asked for. Named rather than inline because the page states them: a
+// viewer watching cars move at 60 Hz deserves to know the model underneath speaks once a lap.
+const STATUS_EVERY_MS = 60_000
+const SNAPSHOT_EVERY_MS = 10_000
+const TRACK_EVERY_MS = 8_000
+const HISTORY_EVERY_MS = 20_000
+// How far behind the newest sample the playhead runs. Positions arrive in bursts - the collector
+// pulls a window every 15 s and this page picks it up every 8 s - so a playhead pinned to the
+// newest sample jumps and then sits still. Holding it a few seconds back leaves something to
+// interpolate through, which is what turns the bursts into motion.
+const FOLLOW_LAG_S = 6
+// Cars drawn on the probability chart. Beyond about five the lines stop being distinguishable
+// by team colour, and the ones below fifth place are all flat against the axis anyway.
+const CHART_CARS = 5
+// Team colours come from the track manifest's driver list, so a circuit with no track artifact
+// has none - and the runbook says that is an ordinary outcome, not a failure. Without a fallback
+// the chart would then draw five identical grey curves and the legend would be the only way to
+// tell the cars apart.
+const FALLBACK_COLOURS = ['#e8453c', '#2f6fde', '#f0a202', '#1f9d61', '#9b5de5', '#00a7b5']
+
+function countdown(seconds) {
+  if (seconds == null) return ''
+  const s = Math.max(0, seconds)
+  const d = Math.floor(s / 86400)
+  const h = Math.floor((s % 86400) / 3600)
+  const m = Math.floor((s % 3600) / 60)
+  if (d) return `${d}d ${h}h`
+  if (h) return `${h}h ${String(m).padStart(2, '0')}m`
+  return `${m}m`
+}
+
+function localTime(iso) {
+  if (!iso) return '—'
+  return new Date(iso).toLocaleString(undefined, {
+    weekday: 'short', month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit',
+  })
+}
+
+/**
+ * How fast the page is actually running, measured rather than claimed.
+ *
+ * It owns its own loop and its own second-by-second state so that reading it does not re-render
+ * the track, the tower or the chart. The numbers are worth showing because the page runs at four
+ * different speeds at once, and a viewer who is told only "live" will reasonably assume the
+ * model is re-deciding sixty times a second. It is not: it speaks once a lap.
+ */
+function LiveCadence({ bufferRef, nowRef }) {
+  const [reading, setReading] = useState({ fps: 0, behind: 0 })
+  const frames = useRef(0)
+
+  useEffect(() => {
+    let raf = 0
+    const count = () => { frames.current += 1; raf = requestAnimationFrame(count) }
+    raf = requestAnimationFrame(count)
+    const id = setInterval(() => {
+      const buffer = bufferRef.current
+      setReading({
+        fps: frames.current,
+        behind: buffer && buffer.loaded > 0 ? Math.max(0, buffer.loadedS - nowRef.current) : 0,
+      })
+      frames.current = 0
+    }, 1000)
+    return () => { cancelAnimationFrame(raf); clearInterval(id) }
+  }, [bufferRef, nowRef])
+
+  return (
+    <p className="small muted cadence">
+      <b>Refresh rates.</b>{' '}
+      Cars <b>{reading.fps || '—'} fps</b> (interpolated between 4 Hz samples) ·
+      positions fetched every {TRACK_EVERY_MS / 1000}s ·
+      probabilities every {SNAPSHOT_EVERY_MS / 1000}s ·
+      the chart every {HISTORY_EVERY_MS / 1000}s ·
+      calendar every {STATUS_EVERY_MS / 1000}s.
+      {' '}The model itself produces one number per car <b>per completed lap</b> — roughly every
+      80–100 seconds — so the curve genuinely has nothing to say in between. The animation is
+      smooth because positions are measured four times a second, not because the prediction is.
+      {reading.behind > 0 && <> Showing <b>{reading.behind.toFixed(0)}s</b> behind the newest
+        position received.</>}
+    </p>
+  )
+}
+
+/**
+ * Where a race weekend starts from.
+ *
+ * Separate from the replay because live and replay are different acts: a replay is a timeline you
+ * scrub, a live session is one moment you follow. What they share is the track, the running order
+ * and the model, so the live view reuses the replay's components rather than its controls.
+ *
+ * It is also the honest place to say what is and is not connected. A session being live on
+ * OpenF1's calendar is not the same as our collector recording it, and the page distinguishes the
+ * two rather than implying the pipeline is running.
+ */
+export default function Live() {
+  const [status, setStatus] = useState(null)
+  const [snapshot, setSnapshot] = useState(null)
+  const [selected, setSelected] = useState('')
+  const [error, setError] = useState('')
+  const [track, setTrack] = useState(null)
+  // Kept apart from `track` on purpose: this is the one thing about the track that changes while
+  // a session runs, and folding it back into the manifest object would churn it on every poll.
+  const [samples, setSamples] = useState(0)
+  const [order, setOrder] = useState([])
+  const [history, setHistory] = useState(null)
+  const [hovered, setHovered] = useState(null)
+  const [metric, setMetric] = useState('win')
+  // Which model is highlighted, and whether the chart is comparing cars or comparing models.
+  // Neither changes what runs: every tick scores all three, and all three are always drawn.
+  const [activeModel, setActiveModel] = useState('')
+  const [byModel, setByModel] = useState(false)
+  const buffer = useRef(null)
+  // Live playback has no scrubber: the playhead follows the newest sample that has arrived. It
+  // is advanced by its own clock rather than set from each fetch - see the effect below.
+  const nowRef = useRef(0)
+
+  useEffect(() => {
+    let cancelled = false
+    const load = () => api.liveStatus()
+      .then((value) => { if (!cancelled) { setStatus(value); setError('') } })
+      .catch((e) => { if (!cancelled) setError(e.message) })
+    load()
+    // The answer only changes when a session starts or ends.
+    const id = setInterval(load, STATUS_EVERY_MS)
+    return () => { cancelled = true; clearInterval(id) }
+  }, [])
+
+  // The snapshot only changes when a lap completes, so this is a slow poll, not a stream.
+  // It is fetched whether or not the collector is still ticking: a stale snapshot marked as
+  // stale is more use than an empty page, and hiding it would also hide that it went stale.
+  useEffect(() => {
+    let cancelled = false
+    const load = () => api.liveSnapshot()
+      .then((value) => { if (!cancelled) setSnapshot(value) })
+      .catch(() => { if (!cancelled) setSnapshot(null) })
+    load()
+    const id = setInterval(load, SNAPSHOT_EVERY_MS)
+    return () => { cancelled = true; clearInterval(id) }
+  }, [status?.collector?.connected, status?.collector?.updatedAt])
+
+  // The probability curve. Polled on its own, slower rhythm: it is twenty times the size of a
+  // snapshot and only grows when a lap settles, so there is nothing to gain from asking often.
+  useEffect(() => {
+    if (!snapshot) { setHistory(null); return undefined }
+    let cancelled = false
+    const load = () => api.liveHistory()
+      .then((value) => { if (!cancelled) setHistory(value) })
+      // A 404 is ordinary: no lap has been completed by the whole field yet.
+      .catch(() => { if (!cancelled) setHistory(null) })
+    load()
+    const id = setInterval(load, HISTORY_EVERY_MS)
+    return () => { cancelled = true; clearInterval(id) }
+  }, [snapshot?.sessionKey, snapshot?.lap])
+
+  // The geometry, fetched once per session. None of it changes while a session runs - the centre
+  // line is a thousand fixed points - so this object is never replaced on a timer. Replacing it
+  // re-ran the track layer's projection of all 1,070 points and tore down and restarted the
+  // animation loop, every eight seconds, which is what the cars were hitching on.
+  useEffect(() => {
+    if (!snapshot?.sessionKey) { setTrack(null); buffer.current = null; return undefined }
+    let cancelled = false
+    api.liveTrack()
+      .then((value) => {
+        if (cancelled) return
+        buffer.current = new ProgressBuffer(null, value)
+        setTrack(value)
+        setSamples(value.samples)
+      })
+      .catch((e) => {
+        // A session with no track artifact is normal; anything else is worth seeing.
+        if (cancelled) return
+        if (e?.status !== 404) console.error('live track failed', e)
+        setTrack(null)
+        buffer.current = null
+      })
+    return () => { cancelled = true }
+  }, [snapshot?.sessionKey])
+
+  // How much of it has been written. A few bytes on a timer rather than the whole manifest; the
+  // buffer is extended rather than rebuilt, so nothing already fetched is fetched again.
+  useEffect(() => {
+    if (!track) return undefined
+    let cancelled = false
+    const load = () => api.liveTrackHead()
+      .then((head) => {
+        if (cancelled || !buffer.current) return undefined
+        buffer.current.extend(head.samples)
+        buffer.current.limit = head.samples
+        setSamples(head.samples)
+        return buffer.current.ensure(head.samples / head.sampleHz, 0, 300)
+      })
+      .then(() => {
+        if (cancelled || !buffer.current) return
+        // Seed the playhead, and re-seed only if it has fallen hopelessly behind - a page left
+        // open through an outage should not play its way back minute by minute. The threshold is
+        // far past anything the clock below cannot close on its own, so the two do not fight.
+        const edge = Math.max(0, buffer.current.loadedS - FOLLOW_LAG_S)
+        if (nowRef.current === 0 || edge - nowRef.current > 900) nowRef.current = edge
+      })
+      .catch(() => { /* the session ending mid-poll is ordinary */ })
+    load()
+    const id = setInterval(load, TRACK_EVERY_MS)
+    return () => { cancelled = true; clearInterval(id) }
+  }, [track])
+
+  // The playhead's own clock.
+  //
+  // Positions arrive in bursts - a window every 15 s from the collector, picked up every 8 s by
+  // this page - so setting the playhead from each fetch moved every car a long way about eight
+  // times a minute and froze them in between. Running a clock instead means the track map
+  // interpolates between two real 4 Hz samples on every frame, which is what makes the motion
+  // continuous. Nothing is invented: the playhead is hard-clamped to what has actually arrived,
+  // so when the data stops the cars stop with it rather than coasting on a guess.
+  useEffect(() => {
+    let raf = 0
+    let previous = performance.now()
+    // The playhead's speed is itself eased. A batch landing moves the live edge in one step, so
+    // the speed *needed* to follow it jumps too - and a speed that jumps is as visible as a
+    // position that jumps, just as a lurch instead of a teleport.
+    let rate = 1
+    const step = (stamp) => {
+      // Clamped: a backgrounded tab resumes with a huge delta, which would otherwise teleport
+      // the field forward in a single frame.
+      const elapsed = Math.min(0.25, (stamp - previous) / 1000)
+      previous = stamp
+      const current = buffer.current
+      if (current && current.loaded > 0) {
+        const behind = (current.loadedS - FOLLOW_LAG_S) - nowRef.current
+        // Proportional, not a jump: at the live edge it runs at real speed, and the further
+        // behind it has fallen the faster it closes - so a gap is covered by a second or two of
+        // quick motion rather than a teleport. Following a real session it sits at about 1x,
+        // since positions arrive roughly as fast as they are consumed. A rehearsal at 45x is
+        // the extreme case: data lands in ten-minute bursts, and this settles into running
+        // them off at 45x rather than snapping forward once every tick.
+        const target = Math.max(0.5, Math.min(60, 1 + behind / 8))
+        // Ease toward it over about half a second, so the field accelerates rather than lurches.
+        rate += (target - rate) * Math.min(1, elapsed * 2)
+        // Never past what has arrived, and never backwards: a car stepping back down the road
+        // reads as a crash.
+        nowRef.current = Math.min(current.loadedS, nowRef.current + elapsed * rate)
+      }
+      raf = requestAnimationFrame(step)
+    }
+    raf = requestAnimationFrame(step)
+    return () => cancelAnimationFrame(raf)
+  }, [])
+
+  const selectByCar = useCallback((car) => {
+    const row = snapshot?.drivers.find((d) => d.code === car.code)
+    if (row) setSelected(row.driverId)
+  }, [snapshot])
+
+  const selectedNumber = track && snapshot
+    ? track.drivers.find((d) => d.code === snapshot.drivers.find((x) => x.driverId === selected)?.code)?.driverNumber
+    : null
+
+  // Which models the collector is actually publishing. The page never assumes the three it was
+  // built for: an artifact fitted before they existed serves one model, and labelling a logistic
+  // regression's number "LightGBM" is the kind of error nothing downstream could ever catch.
+  // Joined to a string first so that a fresh poll of identical ids does not churn the chart.
+  const modelKey = (snapshot?.models || []).join(',')
+  const podiumKey = (snapshot?.podiumModels || []).join(',')
+  const models = useMemo(() => (modelKey ? modelKey.split(',') : []), [modelKey])
+  const podiumModels = useMemo(() => (podiumKey ? podiumKey.split(',') : []), [podiumKey])
+  // Win and podium do not have to come from the same set: a model that can rank a winner is not
+  // automatically one that was fitted to rank a podium, and the payload says which did.
+  const metricModels = metric === 'win' ? models : podiumModels
+
+  useEffect(() => {
+    if (models.length && !models.includes(activeModel)) setActiveModel(snapshot?.primaryModel || models[0])
+  }, [models, activeModel, snapshot?.primaryModel])
+
+  // Who the chart draws: whoever the highlighted model currently rates highest, plus the selected
+  // driver even when they are nowhere near the front - picking a car and then not finding it on
+  // the chart is worse than a sixth line.
+  const series = useMemo(() => {
+    if (!history?.drivers?.length) return []
+    const colours = new Map((track?.drivers || []).map((d) => [d.code, d.colour]))
+    const now = new Map((snapshot?.drivers || []).map((d) => [
+      d.driverId, d.winProbabilityBy?.[activeModel] ?? d.winProbability ?? 0,
+    ]))
+    const ranked = [...history.drivers].sort((a, b) => (now.get(b.driverId) ?? 0) - (now.get(a.driverId) ?? 0))
+    const shown = ranked.slice(0, CHART_CARS)
+    if (selected && !shown.some((d) => d.driverId === selected)) {
+      const extra = ranked.find((d) => d.driverId === selected)
+      if (extra) shown.push(extra)
+    }
+    return shown.map((d, i) => ({ ...d, colour: colours.get(d.code) || FALLBACK_COLOURS[i % FALLBACK_COLOURS.length] }))
+  }, [history, snapshot, track, selected, activeModel])
+
+  // Comparing models means comparing them on one car, so the by-model view narrows to a single
+  // line's worth of cars: the selected one, or failing that the one the models are explaining.
+  // It only applies where there is more than one model to compare - switching to a metric that
+  // only one model produces has to fall back to the ordinary view rather than silently showing
+  // one car and calling it a comparison.
+  const compare = byModel && metricModels.length > 1
+  const focusId = selected || snapshot?.explainedDriver || ''
+  const chartSeries = useMemo(() => {
+    if (!compare) return series
+    const one = series.find((d) => d.driverId === focusId)
+    return one ? [one] : series.slice(0, 1)
+  }, [compare, series, focusId])
+
+  // Hover wins over selection: the pointer is a question being asked right now.
+  const shownDriver = hovered
+    || (track && selectedNumber ? track.drivers.find((d) => d.driverNumber === selectedNumber) : null)
+  const shownRow = snapshot?.drivers.find((d) => d.code === shownDriver?.code) || null
+  const shownOrder = order.find((c) => c.driverNumber === shownDriver?.driverNumber) || null
+  const leaderOnTrack = order[0] || null
+
+  if (error) return <div className="stack"><Notice kind="error">{error}</Notice></div>
+  if (!status) return <Loading label="Checking the calendar…" />
+
+  const { live, next, collector } = status
+  // A practice session is not what any of this was fitted for. `GapToLeader`, `RaceProgress` and
+  // `LapsRemaining` are race quantities, and a practice session has no finishing order for a
+  // "win probability" to be about at all. Running the pipeline against one is a worthwhile test
+  // of the plumbing; the numbers it puts on screen are not a prediction of anything, and a
+  // screenshot of them would otherwise travel without that attached.
+  const practice = Boolean(live) && !/race|sprint/i.test(live.name || '')
+  // Whether what is on screen is the session that is on the calendar. They come apart more often
+  // than you would think: a rehearsal's snapshot stays on disk, so during a real session the page
+  // can be showing a finished race from a different weekend. Any sentence about "these numbers"
+  // has to check this first, or it labels one session's figures with another session's caveat.
+  const showingLive = Boolean(live && snapshot && String(snapshot.sessionKey) === String(live.sessionKey))
+
+  return <div className="stack live-page">
+    <div className="page-head">
+      <h1>Live</h1>
+      <div className="status-pills">
+        <span className={`pill ${live ? 'on-air' : ''}`}>{live ? 'Session in progress' : 'No session'}</span>
+      </div>
+    </div>
+
+    {live ? (
+      <Card title={live.meeting || live.circuit}>
+        <div className="live-now">
+          <div>
+            <div className="live-name">{live.name}</div>
+            <div className="small muted">{live.circuit}{live.country ? ` · ${live.country}` : ''}</div>
+            <div className="small muted">Runs until {localTime(live.endsAt)}</div>
+          </div>
+          <span className="live-dot" aria-hidden="true" />
+        </div>
+        {collector?.connected ? (
+          <Notice><b>Collecting.</b> Lap {collector.lap} of {collector.totalLaps}.</Notice>
+        ) : collector?.collecting ? (
+          // The collector is running and has nothing to show yet. Saying "not recording" here
+          // was wrong for the whole of Mexico FP3, where OpenF1 published no laps at all and the
+          // page blamed us for an hour while the runner polled happily every fifteen seconds.
+          <Notice>
+            <b>Collecting {collector.collecting.eventName || `session ${collector.collecting.sessionKey}`}.</b>{' '}
+            Nothing can be scored yet: {collector.collecting.reason}. The models need a completed
+            timed lap; until one exists there is nothing to put on the page. So far this session
+            has produced{' '}
+            {collector.collecting.rows?.laps ?? 0} lap rows and{' '}
+            {collector.collecting.rows?.position ?? 0} position rows.
+            {' '}Last checked {new Date(collector.collecting.updatedAt).toLocaleTimeString()}.
+          </Notice>
+        ) : (
+          <Notice kind="warning">
+            <b>A session is running, but WhyLap is not recording it.</b> The live collector runs on a
+            laptop, not in the cloud (ADR-004), and has to be started by hand:
+            <code className="live-cmd">python live_session.py --interval 15</code>
+            Until then this page only knows the calendar.
+          </Notice>
+        )}
+      </Card>
+    ) : (
+      <Card title="Nothing running right now">
+        <p className="small muted">
+          When a session is live this page follows it. In the meantime every finished race is in
+          the replay, where the same model runs against the same track view.
+        </p>
+        <div className="row-actions">
+          <Link className="btn primary" to="/live/simulated">Watch a past race as if live</Link>
+          <Link className="btn" to="/replay">Open Race Replay</Link>
+        </div>
+      </Card>
+    )}
+
+    {snapshot && (
+      <>
+        <div className="live-head">
+          <div>
+            {/* The calendar and the collector are different claims. When nothing is live but a
+                snapshot exists, it came from a rehearsal on a finished session - say so rather
+                than letting it read as a race in progress. */}
+            {/* Not the session on the calendar - either nothing is live, or what is on disk is
+                from somewhere else entirely. Both are rehearsals as far as a viewer is concerned,
+                and the second is the more misleading of the two if it goes unsaid. */}
+            {!showingLive && <span className="pill rehearsal">Rehearsal</span>}
+            {!snapshot.fresh && <span className="pill stale">Not updating</span>}
+            <b>{snapshot.eventName || `Session ${snapshot.sessionKey}`}</b>
+            <span className="small muted"> · lap {snapshot.lap} / {snapshot.totalLaps}</span>
+          </div>
+          <span className="small muted">
+            updated {new Date(snapshot.updatedAt).toLocaleTimeString()}
+            {snapshot.fresh ? '' : ' · stale'}
+          </span>
+        </div>
+        {snapshot.degraded && (
+          <Notice kind="warning">
+            <b>Running on one model, not three.</b>{' '}
+            {snapshot.degradedReason || 'The three-model bundle is not loaded.'}{' '}
+            Everything on this page still comes from a real model and a
+            real feed — but the model switch and the side-by-side explanations are not available,
+            and the single curve below is <b>{modelName(snapshot.primaryModel || models[0])}</b>.
+            Run <code className="live-cmd">live_runner.py fit</code> to build the bundle.
+          </Notice>
+        )}
+        {practice && showingLive && (
+          <Notice kind="warning">
+            <b>This is {live.name}, and these numbers are a pipeline test — not a prediction.</b>{' '}
+            The models are fitted on races. Three of their inputs — gap to the leader, how far
+            through the race it is, and how many laps remain — have no meaning in a practice
+            session, and a practice session has no finishing order for a win probability to be
+            about.
+            {' '}<b>Two of the inputs are not just meaningless but invented.</b> A practice session
+            has no starting grid, because qualifying has not run, and no scheduled lap count,
+            because it is run to a clock. Every number in the GRID column below and the
+            {' '}<b>{snapshot.totalLaps}</b>-lap total were supplied by hand when the entry list
+            was built — the grid borrowed from an earlier race so the values at least fall in a
+            range the models were trained on. They are not this weekend's.
+            {' '}What is being checked here is that the collector, the features, all
+            {' '}{models.length || 1} models and the page work end to end against a live feed.
+          </Notice>
+        )}
+        {track && buffer.current && (
+          <div className="track-stage">
+            <div className="track-wrap">
+              <div className="track-head">
+                <b>On track</b>
+                <span className="small muted mono">
+                  {track.circuit} · {samples} samples
+                </span>
+              </div>
+              <div className="track-overlay">
+                {leaderOnTrack && (
+                  <div className="race-status">
+                    <span className="rs-label">Leader</span>
+                    <span className="rs-leader" style={{ '--team': leaderOnTrack.colour }}>
+                      {leaderOnTrack.code}
+                    </span>
+                    <span className="rs-sep" />
+                    <span className="rs-label">Lap</span>
+                    <b>{snapshot.lap} / {snapshot.totalLaps}</b>
+                    <span className="rs-sep" />
+                    <span className="rs-label">Running</span>
+                    <b>{order.length}</b>
+                  </div>
+                )}
+                {/* No legend here. The overlay is anchored to the bottom of the panel and the
+                    live track map is shorter than the replay's, so one lands on top of the
+                    caption - and with the running order sitting alongside, the leader's ring
+                    needs no key anyway. */}
+                <DriverCard
+                  driver={shownDriver}
+                  row={shownRow}
+                  position={shownOrder?.position}
+                  lap={shownOrder?.lap}
+                  lapsDown={leaderOnTrack && shownOrder ? Math.max(0, leaderOnTrack.lap - shownOrder.lap) : 0}
+                />
+              </div>
+              <TrackMap
+                manifest={track}
+                bufferRef={buffer}
+                nowRef={nowRef}
+                selectedNumber={selectedNumber}
+                onSelect={selectByCar}
+                onOrder={setOrder}
+                pitFlashes={null}
+                onHover={setHovered}
+              />
+              <p className="small muted track-caption">
+                Position along the track is measured. Which side a car is drawn on is not: OpenF1
+                does not report it. The circuit outline is reused from an earlier race here, since
+                fitting one needs a clean fast lap.
+              </p>
+            </div>
+            <aside className="order-panel">
+              <div className="track-head"><b>Running order</b><span className="small muted">live</span></div>
+              <RunningOrder order={order} count={5} selectedNumber={selectedNumber}
+                onSelect={selectByCar} lap={snapshot.lap} />
+              {/* The commentary belongs next to the race, not in a card further down: it
+                  describes what the cars just did, and a reader should not have to scroll away
+                  from them to read it. Asking a question is a different act and has its own
+                  card below. */}
+              <RaceCommentary snapshot={snapshot} activeModel={activeModel}
+                enabled={Boolean(snapshot.fresh)} />
+            </aside>
+          </div>
+        )}
+        <Card
+          title={metric === 'win' ? 'Win probability through the race' : 'Podium probability through the race'}
+          right={<div className="seg small" aria-label="Select probability chart">
+            <button className={metric === 'win' ? 'on' : ''} onClick={() => setMetric('win')}>Win</button>
+            <button className={metric === 'podium' ? 'on' : ''} onClick={() => setMetric('podium')}>Podium</button>
+          </div>}
+        >
+          {metricModels.length > 1 && (
+            <div className="chart-controls">
+              <ModelSwitch models={metricModels} active={activeModel} onSelect={setActiveModel} />
+              <button
+                className={`btn ghost small${byModel ? ' on' : ''}`}
+                onClick={() => setByModel((on) => !on)}
+                disabled={!chartSeries.length}
+              >
+                {byModel ? 'Compare cars' : 'Compare models'}
+              </button>
+            </div>
+          )}
+          <ProbabilityChart
+            series={chartSeries}
+            metric={metric}
+            models={metricModels}
+            activeModel={activeModel}
+            byModel={compare}
+            totalLaps={snapshot.totalLaps}
+            throughLap={history?.settledThroughLap || 0}
+            selectedId={selected}
+            onSelect={setSelected}
+          />
+          <p className="small muted track-caption">
+            {metricModels.length > 1 ? (
+              compare ? (
+                <><b>{chartSeries[0]?.code || '—'}</b>, scored by all {metricModels.length} models.
+                  One car, one line per model: where the lines separate, the models disagree about
+                  this car by that much. </>
+              ) : (
+                <>The leading cars by <b>{modelName(activeModel)}</b>, plus whoever is selected.
+                  Each car is drawn once per model — the highlighted one solid, the other two thin
+                  — so the band around a line is the disagreement between the three. Switching
+                  models moves the emphasis; all three are computed on every tick either way. </>
+              )
+            ) : (
+              <>The leading cars by current win probability, plus whoever is selected. </>
+            )}
+            {metric === 'podium' && models.length > 1 && podiumModels.length <= 1 && (
+              <><b>Podium comes from one model only</b> — the switch above applies to win
+                probability. </>
+            )}
+            Click a line to follow that car. Each step is one completed lap — the model produces
+            nothing between laps, so the line is flat rather than sloped.
+            {history?.settledThroughLap > 0 && history.settledThroughLap < snapshot.lap && (
+              <> The curve stops at lap <b>{history.settledThroughLap}</b> while the leader is on
+                lap <b>{snapshot.lap}</b>: a lap is only drawn once the field has finished it,
+                because the back of the grid crosses the line up to two minutes after the front
+                and a half-finished lap would normalise to a spike nobody drove.</>
+            )}
+          </p>
+        </Card>
+        <Card
+          title="Why, according to each model"
+          right={<ModelSwitch models={models} active={activeModel} onSelect={setActiveModel} />}
+        >
+          {metric === 'podium' ? (
+            // Deliberately not the win explanation with a different heading. A reader on the
+            // podium tab would take it for an explanation of the podium number in front of them,
+            // and it is not one.
+            <Notice>
+              <b>Podium probability is not decomposed, and this panel does not fall back to the
+              win explanation.</b> The win explanation rests on an identity: within a lap the
+              scores go through a softmax, so a car's probability is a function of its score minus
+              the rest of the field's, and that difference splits exactly into named parts that
+              add back up. The podium number is not built that way — the conditional logit draws
+              it by Gumbel top-k sampling from those same scores, and the two tree models fit a
+              separate classifier for it. Neither has the identity, so a split would produce parts
+              that look right and do not add up. Switch to <b>Win</b> for the explanations; the
+              three podium curves above are real either way.
+            </Notice>
+          ) : (
+            <Explanations
+              explanations={snapshot.explanations}
+              models={models}
+              active={activeModel}
+              driverCode={snapshot.drivers.find((d) => d.driverId === snapshot.explainedDriver)?.code}
+              lap={snapshot.explainedLap}
+            />
+          )}
+        </Card>
+        <Card title="Ask the Race Agent" right={<span className="small muted">same data, same limits</span>}>
+          <RaceChat snapshot={snapshot} activeModel={activeModel} />
+        </Card>
+        <TimingTower
+          drivers={snapshot.drivers}
+          lap={snapshot.lap}
+          selectedId={selected}
+          onSelect={setSelected}
+        />
+        <p className="small muted live-note">
+          Each car is shown at its own most recent completed lap, so a lapped car is not dropped
+          from the page. Probabilities are normalised within a lap, so across mixed laps they sum
+          to {snapshot.probabilitySum?.toFixed(2)} rather than exactly 1.
+          {/* Early in a practice session the field arrives a car at a time, and the probabilities
+              are normalised across whoever has a timed lap - so every arrival redistributes all of
+              them. A number that triples in ten seconds looks like the race moving; it is the
+              denominator moving. A race has the whole field from lap one and never shows this. */}
+          {snapshot.coverage?.drivers > snapshot.drivers.length && (
+            <> <b>Only {snapshot.drivers.length} of {snapshot.coverage.drivers} cars have set a
+              timed lap.</b> The percentages are shares of those {snapshot.drivers.length}, so
+              they will move sharply as the rest arrive — that is the field filling up, not the
+              session changing.</>
+          )}
+        </p>
+        <LiveCadence bufferRef={buffer} nowRef={nowRef} />
+      </>
+    )}
+
+    <Card title="Next sessions" right={<span className="small muted">from OpenF1</span>}>
+      {!next?.length ? <div className="empty">No upcoming sessions on the calendar.</div> : (
+        <ul className="session-list">
+          {next.map((session) => (
+            <li key={session.sessionKey}>
+              <span className="sl-when">{localTime(session.startsAt)}</span>
+              <span className="sl-name">{session.name}</span>
+              <span className="sl-where small muted">{session.circuit}</span>
+              <span className="sl-in">in {countdown(session.secondsUntilStart)}</span>
+            </li>
+          ))}
+        </ul>
+      )}
+      <p className="small muted live-note">
+        Times are shown in your own timezone. A session counts as live from 30 minutes before it
+        starts until 30 minutes after it ends, which is the window OpenF1 serves.
+      </p>
+    </Card>
+  </div>
+}

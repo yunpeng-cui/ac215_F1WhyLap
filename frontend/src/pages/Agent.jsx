@@ -67,7 +67,7 @@ function PendingFlow() {
 }
 
 export default function Agent() {
-  const { race, raceId, lap, driverId, preRaceModelId } = useApp()
+  const { race, raceId, lap, driverId, preRaceModelId, inRaceModelId } = useApp()
   const [prefs] = useAgentPrefs()
   const [status, setStatus] = useState(null)
   const [statusError, setStatusError] = useState('')
@@ -106,6 +106,14 @@ export default function Agent() {
     lap: lap > 0 ? lap : undefined,
     driverId: driverId || undefined,
     preRaceModelId,
+    // Which in-race model the page is drawing. Without it the agent answered about whichever one
+    // it had been compiled with, so the chart and the chat could disagree about the same car in
+    // the same lap and nothing on screen would show it.
+    inRaceModelId,
+    // Asking *about* a race on this page is studying a finished one, so there is nothing to
+    // withhold. The gated modes are set by the pages that follow a race as it unfolds; the limit
+    // itself is enforced in the API's tool layer, not here.
+    mode: 'analysis',
   }
 
   const send = async (text) => {

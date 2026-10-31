@@ -4,6 +4,8 @@ import { api } from './data/api.js'
 import Overview from './pages/Overview.jsx'
 import PreRace from './pages/PreRace.jsx'
 import Replay from './pages/Replay.jsx'
+import Live from './pages/Live.jsx'
+import SimulatedLive from './pages/SimulatedLive.jsx'
 import Evaluation from './pages/Evaluation.jsx'
 import DataPage from './pages/DataPage.jsx'
 import Agent from './pages/Agent.jsx'
@@ -12,9 +14,28 @@ import Settings from './pages/Settings.jsx'
 const AppCtx = createContext(null)
 export const useApp = () => useContext(AppCtx)
 
+/**
+ * A single-seater in side profile, for the pre-race forecast.
+ *
+ * Drawn rather than set as an emoji: the rest of the navigation is monochrome glyphs, and an
+ * emoji would arrive in whatever colour and weight the platform felt like. This inherits
+ * `currentColor`, so it darkens with the active state and follows the theme like its neighbours.
+ */
+const CarIcon = () => (
+  <svg viewBox="0 0 24 14" width="1em" height="1em" fill="currentColor" focusable="false">
+    {/* rear wing, body with cockpit, nose */}
+    <path d="M1 3h3.2v1.5H2.4L1 3Z" />
+    <path d="M4.6 8.2c0-1.5.9-2.6 2.3-2.9l3.4-.7c.7-.15 1-.5 1.6-.5h1.5c.7 0 1 .5 1.2 1l.4 1 3.6.6c1.4.25 2.4.9 2.9 1.6l.6.9h-2.1a2.6 2.6 0 0 0-5 0h-4.8a2.6 2.6 0 0 0-5 0H4.1l.5-1Z" />
+    {/* wheels */}
+    <circle cx="7.6" cy="10.4" r="2.4" />
+    <circle cx="18.4" cy="10.4" r="2.4" />
+  </svg>
+)
+
 const NAV = [
   { to: '/', label: 'Home', icon: '⌂', end: true },
-  { to: '/pre-race', label: 'Pre-Race', icon: '◉' },
+  { to: '/pre-race', label: 'Pre-Race', icon: <CarIcon /> },
+  { to: '/live', label: 'Live', icon: '◎' },
   { to: '/replay', label: 'Race Replay', icon: '↻' },
   { to: '/agent', label: 'Race Agent', icon: '✦' },
   { to: '/settings', label: 'Settings', icon: '⚙' },
@@ -25,7 +46,9 @@ export default function App() {
   const [catalogError, setCatalogError] = useState('')
   const [raceId, setRaceId] = useState('')
   const [preRaceModelId, setPreRaceModelId] = useState('original')
-  const [inRaceModelId] = useState('inrace-logreg-v0.2')
+  // One of the three release candidates, not a logistic baseline: those stay available in the
+  // Developer Center for comparison but are not what the product offers.
+  const [inRaceModelId, setInRaceModelId] = useState('inrace-condlogit-f0f1-v0.4')
   const [driverId, setDriverId] = useState('')
   const [lap, setLap] = useState(0)
   const [playbackSpeed, setPlaybackSpeed] = useState(() => Number(localStorage.getItem('whylap-playback-speed')) || 1)
@@ -54,7 +77,7 @@ export default function App() {
     setLap(0)
   }
   const ctx = {
-    races, race, raceId, changeRace, preRaceModelId, setPreRaceModelId, inRaceModelId,
+    races, race, raceId, changeRace, preRaceModelId, setPreRaceModelId, inRaceModelId, setInRaceModelId,
     driverId, setDriverId, lap, setLap, catalogError,
     playbackSpeed, setPlaybackSpeed,
   }
@@ -83,6 +106,11 @@ export default function App() {
         <Routes>
           <Route path="/" element={<Overview />} />
           <Route path="/pre-race" element={<PreRace />} />
+          <Route path="/live" element={<Live />} />
+          {/* A finished race played forward at the live page's pace. Its own route
+              rather than a mode inside Live, so the page that follows a real
+              session keeps working while this one is being changed. */}
+          <Route path="/live/simulated" element={<SimulatedLive />} />
           <Route path="/replay" element={<Replay />} />
           <Route path="/agent" element={<Agent />} />
           <Route path="/settings" element={<Settings />} />

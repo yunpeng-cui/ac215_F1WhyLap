@@ -4,7 +4,31 @@ const TEAM_COLORS = {
   'Haas F1 Team': '#b6babd', Sauber: '#52e252', Renault: '#fff500', 'Racing Point': '#f596c8',
 }
 
-export const pct = (value, digits = 1) => (value == null ? 'Unavailable' : `${(value * 100).toFixed(digits)}%`)
+/**
+ * A probability as a percentage, reporting a bound rather than rounding through 0% or 100%.
+ *
+ * At one decimal place 0.99998 formats as "100.0%" and 0.00001 as "0.0%". Neither is what the
+ * model said, and both read as claims it is not entitled to make: that a car still running
+ * cannot win, or that another has already won. Measured on São Paulo 2024, lap 69 - the EBM had
+ * Verstappen at 0.99998 and Ocon at 0.000004, and the page showed 100.0% and 0.0%.
+ *
+ * The two ends are treated differently, because in this pipeline they are produced differently.
+ * An exact 1.0 is real: ADR-005's normalisation deliberately caps a car there, and it has to be
+ * shown as 100.0% or a column of podium figures stops visibly adding to three. An exact 0.0 is
+ * not real - it is a softmax underflowing, `exp(a very negative number)` reaching the bottom of
+ * a float. The same São Paulo snapshot has the conditional logit and the EBM at exactly 0.0 for
+ * Colapinto and Hulkenberg while LightGBM has them at 0.0006, and all three cars were circling
+ * the track. No model earned the right to say a running car cannot win, so a zero is reported
+ * as a bound like any other number too small to print.
+ */
+export const pct = (value, digits = 1) => {
+  if (value == null) return 'Unavailable'
+  const smallest = 10 ** -digits
+  const shown = (value * 100).toFixed(digits)
+  if (Number(shown) >= 100 && value < 1) return `>${(100 - smallest).toFixed(digits)}%`
+  if (Number(shown) <= 0) return `<${smallest.toFixed(digits)}%`
+  return `${shown}%`
+}
 export const position = (value) => (value == null ? '—' : Number(value).toFixed(1))
 
 export function teamColor(team = '') {
