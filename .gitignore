@@ -237,3 +237,14 @@ frontend/%USERPROFILE%/
 
 # Weights & Biases offline runs (synced with `wandb sync`, never committed)
 wandb/
+
+# Live session runtime: the SQLite accumulator, the frozen entry list and the published
+# snapshots are per-session working state, rewritten every tick.
+#
+# The fitted bundles belong here too. `live_runner.py fit` rebuilds them on the laptop before
+# every session, so they are working state and not a release. The `model.joblib` rule above does
+# not reach them: the three-model bundle is `models.joblib`, which misses that rule by one
+# character and would otherwise land in a diff as 2.6 MB of regenerated binary.
+data/live/
+data/artifacts/live/
+data/artifacts/inrace-live/
