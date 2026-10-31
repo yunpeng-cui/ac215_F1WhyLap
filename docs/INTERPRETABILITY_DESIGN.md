@@ -212,8 +212,9 @@ t = -0.51 and t = -0.11, with both bootstrap intervals containing zero. On the c
 it is **better on 16 of 24 races**. It is not measurably worse than the best model we have.
 
 It carried a handicap while scoring that: it was refitted every fourth race rather than every
-race, because one fit costs 59s. A run at every race is queued; until it lands, the comparison
-above understates it rather than flattering it.
+race, because one fit costs 59s. **That run has since landed** (2026-10-30 01:10), and the
+handicap was real: refitted at every race the EBM scores 0.01876 over all laps and 0.00940 in
+the closing quarter, which makes it the best configuration on the board rather than the fourth.
 
 This is the third time a single-fold probe exaggerated a difference tonight — F4's damage read
 18-40% on one fold and 7-13% in the expanding window, and this read 38% against 1.7%. The
@@ -250,10 +251,24 @@ there is no gap between the model and its explanation to bridge, because the sha
 *are* the model. The normalisation still has to be handled, but only once, rather than once for
 the model and again for the attribution method layered over it.
 
-Pending: the EBM refitted at every race, and a paired comparison of it against LightGBM rather
-than only against the conditional logit. If it holds up, the first version should be built on
-the EBM and the question in this document becomes much smaller — normalisation only, with no
-post-hoc attribution to validate.
+**Both pending items are now closed, and they close in the EBM's favour.** Paired race by race
+against the best LightGBM (F0+F1+F2, 100 trees), over the 24 validation races:
+
+| | LightGBM | EBM | paired difference | t | EBM better on |
+|---|---|---|---|---|---|
+| all laps | 0.01818 | 0.01819 | -0.00000 | -0.00 | 15/24 |
+| closing quarter | 0.00933 | 0.00867 | +0.00066 | +0.60 | 16/24 |
+
+Both bootstrap intervals contain zero in both stages, so the honest statement is **no measurable
+difference in either direction** — not that the EBM wins. But that is the statement the choice
+needed: the accuracy cost of the inherently additive model is zero as far as 24 races can see,
+so the first version should be built on the EBM, and the question in this document becomes much
+smaller — normalisation only, with no post-hoc attribution to validate.
+
+One caveat to carry forward, since it is the same caveat as everywhere else tonight: in the
+closing quarter 56% of the total movement sits in three races, and the largest single one is
+2024 round 14, the Belgian GP that was decided in scrutineering. The difference is not just
+small, it is concentrated.
 
 ---
 
@@ -269,3 +284,163 @@ post-hoc attribution to validate.
 That answers "why did the model change its mind this lap" reliably. "What if he had not pitted"
 is explicitly out of scope: it needs assumptions and a state simulator, and belongs to
 counterfactual analysis rather than to explanation.
+
+---
+
+## 6. What is implemented (2026-10-30)
+
+All three of the shortlisted models are covered, in `src/model-trainer/explain/`:
+
+```
+scores.py     one adapter per model: the additive score and the parts it is made of
+decompose.py  the exact arithmetic of the normalisation, shared by all three
+pack.py       the two publishable objects, and the evidence pack
+render.py     deterministic sentences, built from a pack and nothing else
+```
+
+`scripts/explain_race.py` runs the whole thing over one race, fitting on strictly earlier races
+through the backtest's own factories, walking the race forwards one lap at a time.
+
+### The device that made all three exact
+
+Section 2 forbids subtracting one lap's TreeSHAP values from another's and calling the
+difference a contribution in probability points. That prohibition stands, and the implementation
+does not violate it - but it turned out there is an exact route to the same place, which the
+design did not have.
+
+Write the model's additive score as `m` (the linear score, the tree margin, the sum of shape
+functions) and `z = log q` as before. `z` is a function of `m` alone, so for any two states
+
+    delta z = c * delta m          with     c = (z1 - z0) / (m1 - m0)
+
+and `c` is a single scalar per driver, computable in closed form. The whole non-linearity of the
+link collapses into it. Because every model's `delta m` splits exactly into per-feature parts -
+`w_j delta x_j`, `delta phi_j` from TreeSHAP, `delta f_j(x_j)` from the shape functions - the
+rescaled parts `c * delta phi_j` still sum to `delta z` exactly. The difference is taken in
+margin space, where it is exact, and only then carried into score space.
+
+The same device works across *drivers* rather than across time, which is what makes the pairwise
+margin against a named rival decompose exactly for the two models with a link function:
+`c_ik = (z_i - z_k) / (m_i - m_k)`.
+
+So the exact chain, end to end and for all three models:
+
+| step | what guarantees it |
+|---|---|
+| `delta p = C_driver + C_field` | two-player Shapley on `sigmoid(a - b)`, four evaluations |
+| `C_field` into departures / movement / arrivals | a telescoping sum over the eligible set |
+| movement across rivals | integrated gradients on a log-sum-exp, then rescaled to the exact total |
+| `delta a` and each rival's `delta z` into features | additivity of the score, carried by `c` |
+
+One step is **not** a value but an allocation, and is labelled as such in every pack
+(`"allocation": "proportional-within-block"`): turning a feature's share of `delta a` into
+percentage points divides `C_driver` in proportion to it. There is no division of the points
+that is both exact per feature and additive, because `sigmoid` is not linear. The block totals
+are exact; the split inside a block is proportional. When the parts largely cancel, the
+proportions are meaningless and `Allocation.cancelled` is set, the points are zeroed, and the
+sentence layer says so instead of printing a large number.
+
+### What the three cost, in practice
+
+This is the clearest form the EBM-versus-LightGBM argument has taken:
+
+| model | where the parts come from | needs a method validating |
+|---|---|---|
+| conditional logit | `w_j * x_ij`, off the coefficients | no |
+| EBM | `f_j(x_ij)`, off the shape functions | no |
+| LightGBM | TreeSHAP over the fitted trees | yes |
+
+Only the third has a step that could be wrong while the model is right. It is cheap - LightGBM
+computes exact tree SHAP itself, so no extra dependency and no sampling - but it is still a
+layer with its own assumptions sitting between the model and the sentence.
+
+### Tests
+
+`tests/test_explain_decompose.py` (18) holds the arithmetic to floating point, including the
+worked safety-car case from section 2 and the check that the field term is a log-sum-exp rather
+than a mean. `tests/test_explain_models.py` (28) runs the same assertions through all three
+fitted models. `tests/test_explain_render.py` (19) guards the three mistakes that read well and
+are false: the wrong unit, a causal claim, and a confident sentence built on cancelled parts.
+`tests/test_explain_boundary.py` (4) is prefix invariance: two futures that agree before the
+cutoff produce byte-identical packs for every snapshot at or before it, with a canary name
+planted in the future and asserted absent.
+
+### Not implemented
+
+The point-in-time join on `event_time` and `available_at` (section 4) is not here. This package
+is deterministic given its inputs, which is the property that makes the join worth doing, but
+the join itself belongs to whatever feeds snapshots in and is still to be built. Nor is there a
+language model, by the ordering in section 3.
+
+---
+
+## 7. Evidence pack v2 (2026-10-30, afternoon)
+
+The first version answered "which features moved the number". Read on a real race it turned out
+to answer only that, and a reader cannot check it: nobody can verify "position and gap were the
+largest negative contributions". They can verify "P2 to P5, gap 2.1s to 18.4s".
+
+So a pack now carries four layers, and the sentence layer renders them in this order:
+
+| layer | answers | source |
+|---|---|---|
+| observed | what the raw inputs did | `observed`: before, after, delta, missing |
+| model response | what this model's displayed probability did | `probability`, `blocks` |
+| main signals | which inputs carried it | `driver_features`, `rival_features` |
+| what to watch | which named variable to follow | derived from the signals, never generated |
+
+**Output is English by default.** Not a frontend choice: the agent's context, the cached packs
+and the downloaded results all read the same strings, so translating in the page would leave
+three other surfaces in another language.
+
+### What v2 fixed that v1 got wrong
+
+**A rival's share is not his win probability.** A driver on 70% with a rival on 20% gives that
+rival a 67% share of the probability the leader does not hold. Published alone it reads as "he
+has a 67% chance" - wrong by a factor of three. Both numbers are now in the pack
+(`threats[].share` and `threats[].probability`) and the sentence says which is which, with the
+qualifier stated once rather than repeated after every rival.
+
+**"His own situation" was not accurate.** That block contains gaps to other cars and the field's
+strategy, so it is not purely his own doing. It is now "changes in this driver's own input
+signals".
+
+**A truncated list that still adds up is a lie of omission.** Five features shown out of
+thirty-seven, summing to the block total, reads as though those five are the move.
+`driver_features.other` carries the remainder and the sentence states it.
+
+**A small net change is not a quiet lap.** v1 returned early below half a point, which hid the
+most interesting lap of a race: a pit stop and a safety car cancelling out. The pack now carries
+`offsetting` - the sum of the absolute signal moves - and a lap with a near-zero net move but a
+large gross one is explained rather than reported as steady.
+
+**`verify()` passed NaN.** It compared a reconstruction error against a tolerance, and
+`nan > tolerance` is False, so a model that produced nothing at all was certified correct. The
+first sign would have been a blank number on screen. Finiteness is now checked first.
+
+**The observed line is ordered by the model's ranking, not by raw size.** Raw sizes are not
+comparable across units: a tyre twenty-three laps younger is a bigger number than a gap sixteen
+seconds wider, and says much less about the move.
+
+### Same model, shown rather than claimed
+
+The replay explanations are regenerated by refitting with the same configuration and training
+cut - `backtest.py` does not persist its per-race models, so there is no file to reuse. That
+would be "same configuration", which is not checkable. So `explain_race.py --verify-against`
+compares every regenerated probability against the published artifact and **refuses to write**
+on any mismatch:
+
+```
+2024 round 20, condlogit   1213 of 1213 probabilities reproduced to 1e-6
+2024 round 20, lightgbm    1213 of 1213 probabilities reproduced to 1e-6
+```
+
+This is an empirical check, not a provenance guarantee, and the page should say so in those
+words. True provenance needs the backtest to save each race's model; that is a re-run of all
+three backtests and is not done.
+
+`data/artifacts/release.json` is the one list of what is published: feature set, hyperparameters,
+seed, training cut, data version, a sha256 for every published file, whether a replay artifact
+exists at all, and the verification counts above. It exists because "which three models" had
+been living in four places at once - and within a day they disagreed, with the registry offering
+an EBM that had no artifact to draw.

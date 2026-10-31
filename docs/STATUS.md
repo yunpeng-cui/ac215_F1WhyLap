@@ -81,9 +81,21 @@ Candidates tested and their verdicts are in `docs/EXPERIMENTS.md`; the reasons a
 
 ## In progress
 
-An EBM and the full hierarchical correction layer are still running. Neither is expected to
-change the ranking: the EBM measured 38% worse than LightGBM late and five times slower to fit,
-and the single-offset version of the correction layer was worth +0.00010 at t = +1.6.
+Nothing is running. The overnight queue finished at 01:10 on 2026-10-30 and both expectations
+in the previous version of this paragraph turned out to be wrong, which is recorded here rather
+than quietly overwritten:
+
+* the EBM was **not** 38% worse. That figure came from a single-fold probe. Refitted at every
+  race it scores 0.01876 all-laps and 0.00940 in the closing quarter, which is the best
+  configuration on the board, and paired against the best LightGBM the difference is t = -0.00
+  over all laps and t = +0.60 late, with every bootstrap interval containing zero.
+* the full hierarchical correction layer was worth **less** than the simple one (+0.00010 at
+  t = +1.4, against +0.00010 at t = +1.6). Both are negligible. The largest driver effect the
+  data supports is a 3.4% change in win odds.
+
+The explanation layer for the three shortlisted models is implemented; see
+`docs/INTERPRETABILITY_DESIGN.md` section 6 and `src/model-trainer/explain/`. The time-gated
+evidence service and the language model layer are not built.
 
 ## Verified this session
 

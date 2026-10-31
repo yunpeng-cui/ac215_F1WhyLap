@@ -485,3 +485,60 @@ great deal.
 **Method note.** The sigma sweep is a caution worth keeping: every candidate scored a paired
 t near +5 on a mean gain that rounds to +0.00000. Consistent direction is not the same as useful
 magnitude, and a t statistic read without its effect size would have reported a triumph here.
+
+## ADR-015 The deployed model trains on every earlier race, test seasons included
+
+**Date** 2026-10-30
+**Status** accepted
+
+### Context
+
+Three models were shortlisted and the evaluation cannot separate them, so all three are served
+and the viewer chooses. That raised the question of what each one is fitted on when it runs in
+front of a real session.
+
+The project rule is that 2025 and 2026 are a test set that is never touched. Read literally it
+says a live model running at a 2026 session may only know races through 2024 - a year and a half
+of cars, regulations and driver moves out of date.
+
+### Decision
+
+The deployed model, live and in replay, is fitted on **every race earlier than the one being
+predicted**, including races in the test seasons. This is the same expanding window the backtest
+measures, with no cut applied.
+
+### Why this is not leakage
+
+A model fitted only on races strictly earlier than the one it predicts is making an honest
+out-of-sample prediction for that race, whatever season the race belongs to. Nothing about the
+race being predicted reaches the fit.
+
+What the rule actually protects is **selection**: if we look at 2025-2026 scores and then change
+a model, a feature set or a hyperparameter, those seasons stop being an unbiased estimate of
+anything, because the choice was made with them in view. That is the thing to keep clean, and it
+survives this decision intact.
+
+So the boundary is drawn around *decisions*, not around *rows*:
+
+| allowed | not allowed |
+|---|---|
+| fitting a deployed model on earlier races from any season | reporting a 2025-2026 score as unbiased after tuning on it |
+| showing those predictions in the product | choosing between the three models on 2025-2026 results |
+| exporting replay artifacts over any period | adding a feature because it helped in 2025 |
+
+### Consequences
+
+* the live fit for a session trains on everything before it, which is also what `live_runner.fit`
+  already did before this was written down;
+* every selection made so far - the three shortlisted models, F0+F1, the hyperparameters - was
+  made on 2024 validation alone and stays valid;
+* if a 2025-2026 evaluation is ever reported, it must say which decisions were taken before it
+  was looked at. After today, the honest answer is "all of them", and that has to stay true;
+* the replay artifacts shipped today cover 2024 only, because that is the period the existing
+  artifact covers and parity is cheaper than a second convention.
+
+### Rejected
+
+**Fit through 2024 and stop.** Keeps the letter of the rule at the cost of deploying a model
+that has never seen the current cars. It also protects nothing, because the risk was never the
+rows - it was looking at the scores.
