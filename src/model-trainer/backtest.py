@@ -564,6 +564,10 @@ def main() -> int:
     parser.add_argument("--seed", type=int, default=0)
     parser.add_argument("--features", default="", help="comma separated extra sets, e.g. F1,F2,F3")
     parser.add_argument("--use-extra", action="store_true", help="also use meta['extra'] columns")
+    # Without this the CLI can only run a model on its library defaults, which are not the
+    # configurations the sweep selected. An artifact exported from a run of the wrong
+    # configuration is worse than no artifact: it carries the chosen model's name.
+    parser.add_argument("--params", default=None, help='JSON, e.g. {"n_estimators": 100}')
     parser.add_argument("--wandb", action="store_true", help="also log this run to Weights & Biases")
     parser.add_argument("--wandb-project", default=None)
     parser.add_argument("--out", type=Path, default=None, help="write predictions and metrics here")
@@ -578,6 +582,7 @@ def main() -> int:
         seed=args.seed,
         features=tuple(s.strip() for s in args.features.split(",") if s.strip()),
         use_extra=args.use_extra,
+        params=json.loads(args.params) if args.params else {},
     )
     meta = json.loads((args.data / "_meta_inrace.json").read_text(encoding="utf-8"))
     df = pd.read_parquet(args.data / "inrace.parquet")
