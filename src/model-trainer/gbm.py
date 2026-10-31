@@ -178,6 +178,26 @@ class LightGBMModel:
     def predict_proba(self, X):
         return self.model.predict_proba(self._frame(X, fitting=False))
 
+    # ---------- what the explanation layer needs ----------
+
+    def decision_function(self, X) -> np.ndarray:
+        """The raw margin, before the logistic link. `predict_proba` is sigma of this."""
+        return np.asarray(self.model.predict(self._frame(X, fitting=False), raw_score=True), dtype=float)
+
+    def contributions(self, X) -> tuple[np.ndarray, list[str]]:
+        """TreeSHAP contributions to the raw margin, from LightGBM's own implementation.
+
+        Returned as (n_rows, n_features + 1) where the last column is the expected value, so the
+        row sums reproduce `decision_function` exactly. That exactness is the whole reason this
+        is usable downstream: the explanation layer rescales these into score space, and a
+        decomposition that only approximately reconstructed the margin would make the rescaled
+        parts only approximately add up to the probability change on screen.
+        """
+        raw = np.asarray(
+            self.model.predict(self._frame(X, fitting=False), pred_contrib=True), dtype=float
+        )
+        return raw, [*self.columns, "_baseline"]
+
     @property
     def feature_importances_(self):
         return dict(zip(self.columns, self.model.feature_importances_, strict=True))

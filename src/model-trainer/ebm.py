@@ -95,6 +95,25 @@ class EBMModel:
     def predict_proba(self, X) -> np.ndarray:
         return self.model.predict_proba(self._frame(X, fitting=False))
 
+    # ---------- what the explanation layer needs ----------
+
+    def decision_function(self, X) -> np.ndarray:
+        """The raw score, before the logistic link: beta_0 + sum_j f_j(x_j) + interaction terms."""
+        return np.asarray(self.model.decision_function(self._frame(X, fitting=False)), dtype=float)
+
+    def contributions(self, X) -> tuple[np.ndarray, list[str]]:
+        """Per-term contributions to the raw score, read straight off the shape functions.
+
+        Nothing is attributed here and nothing is approximated: for an EBM these numbers *are*
+        the model, so the row sums reproduce `decision_function` to floating-point. The other
+        two candidates need an attribution method to reach the same place; this one does not,
+        which is the concrete form of the argument for choosing it.
+        """
+        terms = np.asarray(self.model.eval_terms(self._frame(X, fitting=False)), dtype=float)
+        intercept = float(np.ravel(self.model.intercept_)[0])
+        baseline = np.full((terms.shape[0], 1), intercept)
+        return np.hstack([terms, baseline]), [*list(self.model.term_names_), "_baseline"]
+
     # ---------- reading the model ----------
 
     def shapes(self) -> pd.DataFrame:
