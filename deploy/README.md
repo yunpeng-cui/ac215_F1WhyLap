@@ -40,7 +40,7 @@ gcloud scheduler jobs update http whylap-retrain-weekly \
   --schedule="0 9 * * MON" --time-zone=UTC \
   --uri="https://us-east1-aiplatform.googleapis.com/v1/projects/ac215-f1whylap/locations/us-east1/customJobs" \
   --http-method=POST \
-  --headers=Content-Type=application/json \
+  --update-headers=Content-Type=application/json \
   --message-body-from-file=deploy/weekly-retrain.json \
   --oauth-service-account-email=533259670870-compute@developer.gserviceaccount.com
 ```
