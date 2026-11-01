@@ -97,6 +97,7 @@ export default function Replay() {
   const [manifest, setManifest] = useState(null)
   const [lapManifest, setLapManifest] = useState(null)
   const [snapshot, setSnapshot] = useState(null)
+  const [previousSnapshot, setPreviousSnapshot] = useState(null)
   // One revealed history per model, not one for the selected model. All of them are fetched for
   // the same driver and the same lap, so the chart can draw the disagreement rather than making
   // a viewer switch and remember.
@@ -135,24 +136,42 @@ export default function Replay() {
   const comparableKey = releaseModels.filter((m) => m.available).map((m) => m.id).join(',')
   const comparable = useMemo(() => (comparableKey ? comparableKey.split(',') : []), [comparableKey])
 
+  // Replay is a release-model surface, not the archive of every model ever deployed. Keep only
+  // 2024+ races scored by every current candidate. This removes training races and prevents the
+  // old v0.2 catalog union from offering a race for which the selected v0.4 model has no rows.
+  const [replayRaces, setReplayRaces] = useState([])
+  useEffect(() => {
+    if (!comparable.length) return undefined
+    const controller = new AbortController()
+    Promise.all(comparable.map((id) => api.racesForModel(id, { signal: controller.signal })))
+      .then((lists) => {
+        const shared = lists.reduce(
+          (ids, items) => new Set([...ids].filter((id) => items.some((item) => item.raceId === id))),
+          new Set(lists[0]?.map((item) => item.raceId) || []),
+        )
+        setReplayRaces((lists[0] || []).filter((item) => item.season >= 2024 && shared.has(item.raceId)))
+      })
+      .catch((e) => e.name !== 'AbortError' && setError(e.message))
+    return () => controller.abort()
+  }, [comparable])
+
   // The app opens on the newest race, which the chosen model may not have been backtested over.
   // Rather than greet the viewer with a warning, move once to the newest race this model can
   // actually replay, preferring one that has track geometry.
   useEffect(() => {
-    if (!notCovered || !races.length) return
+    if (!replayRaces.length) return
     const key = `${inRaceModelId}:${raceId}`
-    if (redirected.current === key) return
-    const fallback = races.find((item) => item.capabilities.replay && item.capabilities.track)
-      || races.find((item) => item.capabilities.replay)
+    if (replayRaces.some((item) => item.raceId === raceId) || redirected.current === key) return
+    const fallback = replayRaces.find((item) => item.capabilities.track) || replayRaces[0]
     if (!fallback || fallback.raceId === raceId) return
     redirected.current = key
     changeRace(fallback.raceId)
-  }, [notCovered, races, raceId, inRaceModelId, changeRace])
+  }, [replayRaces, raceId, inRaceModelId, changeRace])
 
   // ---------- load a race ----------
 
   useEffect(() => {
-    setPlaying(false); setManifest(null); setLapManifest(null); setSnapshot(null)
+    setPlaying(false); setManifest(null); setLapManifest(null); setSnapshot(null); setPreviousSnapshot(null)
     setHistories({}); setError(''); setNotCovered(false); setOrder([]); setLeaderLap(0)
     setUiNow(0); setBuffered(0); setPitFlashes(new Set())
     nowRef.current = 0
@@ -254,6 +273,18 @@ export default function Replay() {
     return () => controller.abort()
   }, [raceId, cappedLap, inRaceModelId, lapManifest, setDriverId])
 
+  // One adjacent snapshot supplies the small +/- change shown beside the top three. It is kept
+  // separate from the selected driver's chart history because the running order needs all cars.
+  useEffect(() => {
+    setPreviousSnapshot(null)
+    if (!raceId || !cappedLap || cappedLap <= 1 || !lapManifest?.availableLaps.includes(cappedLap - 1)) return undefined
+    const controller = new AbortController()
+    api.lap(raceId, cappedLap - 1, inRaceModelId, { signal: controller.signal })
+      .then(setPreviousSnapshot)
+      .catch((e) => e.name !== 'AbortError' && setPreviousSnapshot(null))
+    return () => controller.abort()
+  }, [raceId, cappedLap, inRaceModelId, lapManifest])
+
   useEffect(() => {
     if (!driverId || !cappedLap) return
     const controller = new AbortController()
@@ -335,8 +366,17 @@ export default function Replay() {
   const orderWithProb = useMemo(() => {
     if (!order.length) return order
     const byCode = new Map((snapshot?.drivers || []).map((d) => [d.code, d]))
-    return order.map((car) => ({ ...car, winProbability: byCode.get(car.code)?.winProbability ?? null }))
-  }, [order, snapshot])
+    const previousByCode = new Map((previousSnapshot?.drivers || []).map((d) => [d.code, d]))
+    return order.map((car) => {
+      const current = byCode.get(car.code)?.winProbability
+      const previous = previousByCode.get(car.code)?.winProbability
+      return {
+        ...car,
+        winProbability: current ?? null,
+        winDelta: current != null && previous != null ? current - previous : null,
+      }
+    })
+  }, [order, snapshot, previousSnapshot])
 
   const shownDriver = useMemo(() => {
     if (hovered) return hovered
@@ -383,33 +423,37 @@ export default function Replay() {
   // arrives. Showing the previous lap's reasons beside this lap's probabilities is the one
   // failure this panel must not have: both halves look current and only one of them is.
   const [explanations, setExplanations] = useState({})
+  const [explainNote, setExplainNote] = useState('')
   const [provenance, setProvenance] = useState(null)
 
   useEffect(() => {
     setExplanations({})
+    setExplainNote('')
     setProvenance(null)
     if (!driverId || !cappedLap || !comparable.length) return undefined
     const controller = new AbortController()
     Promise.all(comparable.map((id) => api.raceExplanation(raceId, cappedLap, driverId, id, { signal: controller.signal })
-      .then((value) => [id, value])
+      .then((value) => [id, value, null])
       .catch((e) => {
         if (e.name === 'AbortError') throw e
-        // A model with no explanation file installed is one fewer column, not an error.
-        return [id, null]
+        return [id, null, e]
       })))
       .then((pairs) => {
         setExplanations(Object.fromEntries(pairs.filter(([, v]) => v?.lines?.length)))
         setProvenance(pairs.find(([, v]) => v)?.[1]?.provenance || null)
+        if (!pairs.some(([, v]) => v?.lines?.length)) {
+          const errors = pairs.map(([, , e]) => e).filter(Boolean)
+          setExplainNote(errors.some((e) => e.status === 503)
+            ? 'Explanation packs have not been generated for this race yet.'
+            : errors.some((e) => e.status === 404)
+              ? 'This explanation pack has no entry for the selected driver at this lap.'
+              : errors[0]?.message || 'No explanation was returned for this lap.')
+        }
       })
       .catch(() => { /* aborted by the next lap */ })
     return () => controller.abort()
   }, [raceId, cappedLap, driverId, comparable])
 
-  // "Latest change" is about the model the viewer has selected, not about all of them at once.
-  const history = histories[inRaceModelId] || []
-  const previousRow = history.length > 1 ? history[history.length - 2] : null
-  const currentRow = history.at(-1)
-  const delta = previousRow && currentRow ? currentRow.winProbability - previousRow.winProbability : null
   const bufferedS = buffered / (manifest?.sampleHz || 4)
 
   // Seeking is not limited to what is already fetched. The lap view has always let you jump to
@@ -441,10 +485,10 @@ export default function Replay() {
         <span className="small muted">Race</span>
         <select value={raceId} onChange={(event) => changeRace(event.target.value)} disabled={!races.length}>
           {!races.length && <option>Loading races…</option>}
-          {races.map((item) => (
-            <option key={item.raceId} value={item.raceId} disabled={!item.capabilities.replay}>
+          {replayRaces.map((item) => (
+            <option key={item.raceId} value={item.raceId}>
               {item.season} R{item.round} · {item.name}
-              {item.capabilities.track ? ' · animated' : item.capabilities.replay ? '' : ' · unavailable'}
+              {item.capabilities.track ? ' · animated' : ' · lap replay'}
             </option>
           ))}
         </select>
@@ -588,14 +632,14 @@ export default function Replay() {
     </div>
 
     {snapshot && (
-      <div className="grid-2-1 replay-snapshot">
-        <TimingTower
-          drivers={snapshot.drivers}
-          lap={cappedLap}
-          selectedId={driverId}
-          onSelect={setDriverId}
-        />
-        <div className="stack">
+      <div className="stack replay-snapshot">
+        <div className="grid-2">
+          <TimingTower
+            drivers={snapshot.drivers}
+            lap={cappedLap}
+            selectedId={driverId}
+            onSelect={setDriverId}
+          />
           <Card
             title={`${selected?.code || 'Driver'} probability`}
             right={<div className="seg small" aria-label="Select probability chart">
@@ -622,24 +666,26 @@ export default function Replay() {
               </p>
             )}
           </Card>
-          <Card
-            title={`Why, at lap ${cappedLap}`}
-            right={comparable.length > 1
-              ? <ModelSwitch models={comparable} active={inRaceModelId} onSelect={setInRaceModelId} />
-              : null}
-          >
-            <Explanations
-              explanations={explanations}
-              models={comparable}
-              active={inRaceModelId}
-              driverCode={selected?.code}
-              lap={cappedLap}
-            />
-            {provenance && (
-              <p className="small muted track-caption">
-                <b>How these were produced.</b> The model was refit on {provenance.refitFrom}; the
-                backtest does not keep the fitted object that produced each published probability,
-                so this is <b>not</b> that same object.
+        </div>
+        <Card
+          title={`Why, at lap ${cappedLap}`}
+          right={comparable.length > 1
+            ? <ModelSwitch models={comparable} active={inRaceModelId} onSelect={setInRaceModelId} />
+            : null}
+        >
+          <Explanations
+            explanations={explanations}
+            models={comparable}
+            active={inRaceModelId}
+            driverCode={selected?.code}
+            lap={cappedLap}
+            note={explainNote}
+          />
+          {provenance && (
+            <p className="small muted track-caption">
+              <b>How these were produced.</b> The model was refit on {provenance.refitFrom}; the
+              backtest does not keep the fitted object that produced each published probability,
+              so this is <b>not</b> that same object.
                 {/* "Not checked" and "checked" are different states, so this asks how many
                     probabilities were compared rather than whether the field exists. */}
                 {provenance.verification?.checked > 0
@@ -653,18 +699,9 @@ export default function Replay() {
                       : ''}.</>
                   : <> No reproduction check has been run against the published probabilities, so
                     the agreement between these reasons and the numbers beside them is unverified.</>}
-              </p>
-            )}
-          </Card>
-          <Card title="Latest change">
-            {delta == null
-              ? <span className="muted small">No adjacent earlier snapshot.</span>
-              : <>
-                <b className={delta >= 0 ? 'pos-t' : 'neg-t'}>{delta >= 0 ? '+' : ''}{(delta * 100).toFixed(1)} percentage points</b>
-                <p className="small muted">Descriptive probability delta from the previous lap; not a causal explanation.</p>
-              </>}
-          </Card>
-        </div>
+            </p>
+          )}
+        </Card>
       </div>
     )}
     {!snapshot && !error && !notCovered && race?.capabilities.replay && !loadingTrack

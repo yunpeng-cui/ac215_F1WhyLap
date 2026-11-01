@@ -365,7 +365,11 @@ def build_tools(endpoints: dict[str, Callable]) -> dict[str, Tool]:
         Tool("get_model_evaluation", "Held-out test metrics for a model (Brier score, winner pick accuracy, "
              "podium metrics; in-race also by race stage) against baselines.",
              _obj({"task": {"type": "string", "enum": ["preRace", "inRace"]},
-                   "model_id": {"type": "string", "description": "original | expanded | inrace-logreg-v0.2"},
+                   "model_id": {"type": "string", "description": (
+                       "Pre-race: original or expanded. In-race release: "
+                       "inrace-condlogit-f0f1-v0.4, inrace-lightgbm-f0f1-v0.4, or "
+                       "inrace-ebm-f0f1-v0.4. Use the model id from app context when present."
+                   )},
                    "split": {"type": "string", "enum": ["train", "validation", "test"]}}, ["task"]),
              "GET /api/evaluation", evaluation),
         Tool("get_project_docs", "Project documentation: how data was collected and cleaned, model features and "
@@ -493,7 +497,10 @@ def log_question(
         "answer": _clip(result["answer"]) if result else None,
         "error": error,
     }
-    log.info(json.dumps(record, ensure_ascii=False, default=str))
+    # Keep the log stream ASCII-safe.  Windows terminals commonly use a legacy
+    # code page, so names such as Sao Paulo can otherwise make logging itself
+    # raise UnicodeEncodeError after an otherwise successful agent request.
+    log.info(json.dumps(record, ensure_ascii=True, default=str))
 
 
 # App context (race, replay lap, driver, model) as one sentence appended to the system prompt

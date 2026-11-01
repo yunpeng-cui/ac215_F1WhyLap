@@ -71,6 +71,12 @@ COPY scripts/ ./scripts/
 COPY .dvc/ ./.dvc/
 COPY data/processed.dvc data/raw.dvc ./data/
 COPY data/artifacts/inrace-live.dvc ./data/artifacts/inrace-live.dvc
+# The same image can run the historical replay backfill command. It needs the release manifests
+# and DVC pointers so each regenerated explanation can be checked against the exact published
+# probability artifact rather than merely using a similarly configured model.
+COPY data/artifacts/inrace-condlogit-f0f1-v0.4/ ./data/artifacts/inrace-condlogit-f0f1-v0.4/
+COPY data/artifacts/inrace-lightgbm-f0f1-v0.4/ ./data/artifacts/inrace-lightgbm-f0f1-v0.4/
+COPY data/artifacts/inrace-ebm-f0f1-v0.4/ ./data/artifacts/inrace-ebm-f0f1-v0.4/
 
 # DVC assumes it is inside a git working copy and refuses to run without one:
 #     ERROR: /app is not a git repository

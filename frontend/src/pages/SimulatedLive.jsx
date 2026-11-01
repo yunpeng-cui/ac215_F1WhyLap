@@ -48,6 +48,7 @@ export default function SimulatedLive() {
   const [playing, setPlaying] = useState(false)
   const [speed, setSpeed] = useState(SPEEDS[0])
   const [snapshot, setSnapshot] = useState(null)
+  const [preRace, setPreRace] = useState(null)
   const [laps, setLaps] = useState([])
   const [explanations, setExplanations] = useState({})
   const [explainNote, setExplainNote] = useState('')
@@ -90,6 +91,18 @@ export default function SimulatedLive() {
   }, [playable, raceId, changeRace])
 
   const race = playable.find((r) => r.raceId === raceId) || races.find((r) => r.raceId === raceId) || null
+
+  // Before lap one settles, use the genuinely pre-race export rather than showing an empty race
+  // page. It is labelled separately because these are not the in-race model's probabilities.
+  useEffect(() => {
+    setPreRace(null)
+    if (!raceId) return undefined
+    const controller = new AbortController()
+    api.prerace(raceId, 'expanded', { signal: controller.signal })
+      .then(setPreRace)
+      .catch((e) => { if (e.name !== 'AbortError') setPreRace(null) })
+    return () => controller.abort()
+  }, [raceId])
 
   // Which laps this race has predictions for. Also the end of the session.
   useEffect(() => {
@@ -355,6 +368,24 @@ export default function SimulatedLive() {
   const shownRow = snapshot?.drivers.find((driver) => driver.code === shownDriver?.code) || null
   const shownOrder = order.find((car) => car.driverNumber === shownDriver?.driverNumber) || null
   const leaderOnTrack = order[0] || null
+  const displayOrder = useMemo(() => {
+    const current = new Map((snapshot?.drivers || []).map((driver) => [driver.code, driver]))
+    const previous = new Map((history.current.at(-2)?.drivers || []).map((driver) => [driver.code, driver]))
+    const before = new Map((preRace?.drivers || []).map((driver) => [driver.code, driver]))
+    return order.map((car) => {
+      const now = current.get(car.code)
+      const earlier = previous.get(car.code)
+      const forecast = before.get(car.code)
+      const probability = now?.winProbability ?? (!lap ? forecast?.winProbability : null)
+      return {
+        ...car,
+        winProbability: probability ?? null,
+        winDelta: now?.winProbability != null && earlier?.winProbability != null
+          ? now.winProbability - earlier.winProbability
+          : null,
+      }
+    })
+  }, [order, snapshot, preRace, lap])
 
   if (!races.length) return <Loading label="Loading races…" />
 
@@ -467,18 +498,45 @@ export default function SimulatedLive() {
             </div>
             <aside className="order-panel">
               <div className="track-head"><b>Running order</b><span className="small muted">on track</span></div>
-              <RunningOrder order={order} count={5} selectedNumber={selectedNumber}
+              <RunningOrder order={displayOrder} count={5} selectedNumber={selectedNumber}
                 onSelect={selectByCar} lap={lap} />
-              <RaceCommentary snapshot={snapshot} activeModel={inRaceModelId}
-                mode="simulatedLive" raceId={raceId} />
+              {snapshot ? (
+                <RaceCommentary snapshot={snapshot} activeModel={inRaceModelId}
+                  mode="simulatedLive" raceId={raceId} />
+              ) : (
+                <div className="commentary">
+                  <div className="commentary-head"><b>Commentary</b><span className="small muted">pre-race</span></div>
+                  <div className="feed">
+                    <article className="commentary-row">
+                      <span className="commentary-lap">GRID</span>
+                      <p>{preRace?.drivers?.length
+                        ? `${preRace.drivers.slice().sort((a, b) => a.grid - b.grid).slice(0, 3).map((d) => d.code).join(', ')} start at the front. The expanded pre-race model gives ${preRace.drivers[0].code} the highest win probability at ${(preRace.drivers[0].winProbability * 100).toFixed(1)}%.`
+                        : 'The field is forming on the grid. Pre-race probabilities are loading.'}</p>
+                    </article>
+                  </div>
+                </div>
+              )}
             </aside>
           </div>
     )}
 
     {!snapshot ? (
-      <Card title="Predictions"><div className="empty">
-        {playing ? 'The race is under way. The first prediction appears when lap 1 is complete.' : 'Press play to start the race. No lap prediction is revealed before lights out.'}
-      </div></Card>
+      <Card title="Pre-race outlook" right={<span className="small muted">Expanded pre-race model</span>}>
+        {preRace?.drivers?.length ? (
+          <div className="prestart-grid">
+            {preRace.drivers.slice(0, 5).map((driver) => (
+              <div key={driver.driverId} className="prestart-driver">
+                <b>{driver.code}</b><span>Grid P{driver.grid}</span>
+                <strong>{(driver.winProbability * 100).toFixed(1)}%</strong><small>win</small>
+              </div>
+            ))}
+          </div>
+        ) : <div className="empty">Loading the starting grid and pre-race forecast…</div>}
+        <p className="small muted track-caption">
+          These values were produced before lights out. The in-race models take over after the
+          first completed lap, so the two stages are not presented as one continuous model.
+        </p>
+      </Card>
     ) : (
       <>
 

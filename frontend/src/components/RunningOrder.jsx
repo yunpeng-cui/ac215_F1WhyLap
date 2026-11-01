@@ -61,6 +61,11 @@ function RunningOrder({ order, count = 5, selectedNumber, onSelect, lap }) {
             <span className="order-team">{car.team}</span>
             <span className="order-prob">
               {car.winProbability == null ? '' : pct(car.winProbability, 0)}
+              {car.position <= 3 && car.winDelta != null && (
+                <small className={car.winDelta >= 0 ? 'up' : 'down'}>
+                  {car.winDelta >= 0 ? '+' : ''}{(car.winDelta * 100).toFixed(1)}pp
+                </small>
+              )}
             </span>
             {move ? (
               <span className={`order-move ${move > 0 ? 'up' : 'down'}`}>

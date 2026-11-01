@@ -50,3 +50,7 @@ data/artifacts/live/
 # Delete the directory and this can go.
 frontend/%USERPROFILE%/
 %USERPROFILE%/
+# Local coding-agent and interrupted tool environments.
+.claude/
+.task-temp-dvc/
+pytest-cache-files-*/

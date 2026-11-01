@@ -9,10 +9,12 @@ WhyLap is an AC215 project (Kyle Wang, Leo Li, Sia Sheng, Yunpeng Cui) that expl
 Formula 1 race and why, before the race and lap by lap during it.
 - Pre-Race: forecasts each driver's finishing position, win probability and podium probability from
   information known before lights out (grid, qualifying, recent form).
-- Race Replay: replays 170 historical races (2018-2025) lap by lap with the in-race model's win and podium
-  probability for every driver after every completed lap.
+- Race Replay: compares three v0.4 in-race candidates lap by lap on the 2024 expanding-window validation races.
+- Live and Simulated Live: the live path consumes incremental snapshots; Simulated Live exercises the same UI
+  and spoiler gate using completed historical races with track artifacts.
 - Race Agent: answers questions by calling the same read-only API the app uses, and shows each step.
-All predictions are historical exports (frozen model artifacts). There is no live race feed yet.
+Historical pages use frozen exports. The live runner is implemented, but it is only active while a supported
+race session is being collected; otherwise the Live page explicitly reports that no session is connected.
 Predictions are for fan analysis, not betting advice. Probabilities describe the model's belief, not causes.
 
 ## architecture
@@ -53,21 +55,22 @@ Driver and team histories use only earlier completed races and reset every seaso
 Baselines: grid order, and historical win/podium rates per grid slot (training years only, Beta(1,1) prior).
 
 ## inrace-model
-Owner: Kyle Wang. Version inrace-logreg-v0.2, data version v0.2.
-One row = one driver at the end of one completed lap ("lap snapshot"). Labels: won (official finish = 1) and
-podium (official finish <= 3).
-Model: two logistic regressions (win, podium) in scikit-learn pipelines: median imputation and scaling for
-numbers, one-hot encoding for the tyre compound. After prediction, probabilities are normalized within each lap
-snapshot so win probabilities add up to 1 and podium probabilities add up to 3 (no driver above 100%).
-Split: chronological by race; 124 training races (2018 round 1 - 2024 round 1) and 46 held-out test races
-(2024 round 2 - 2025 round 24). All laps of a race stay on the same side. No validation split was exported.
-Baselines: "the current leader wins" and "the current top three finish on the podium".
-Known limits: the model is linear, so in the last quarter of a race it is less confident than the simple
-leader baseline; win probabilities around 10-30% are too high and above 50% too low (calibration).
-Planned next version: gradient boosted trees (LightGBM) with calibration and SHAP attributions per lap.
+Current release: data/model version v0.4, feature families F0+F1, with three candidates:
+- Conditional logit: within-lap softmax; L2 = 1e-5. Coefficient decomposition is exact.
+- LightGBM: 100 estimators, 31 leaves, min_child_samples = 1120, reg_lambda = 1.0. Explanations use TreeSHAP.
+- EBM: 10 interactions, 1 outer bag, learning rate 0.1, 200 maximum rounds, 64 bins and 20-round early stopping.
+  Its additive shape-function decomposition is exact by construction.
+Win probabilities are normalized to sum to one within each completed-lap snapshot; podium probabilities sum
+to three and are clipped at one.
+Protocol: expanding-window validation over 24 races in 2024. Before every validation race the model is refit
+using strictly earlier races only; all laps from a race stay together. The candidates use uniform weighting and
+are retrained every race. Use get_model_evaluation with the full model id and split=validation for exact metrics;
+do not quote the archived v0.2 result as evidence for a v0.4 candidate.
+The archived `inrace-logreg-v0.2` remains installed for broad historical coverage but is not one of the three
+release candidates shown in the current model switch.
 
 ## inrace-features
-23 features, all known at the end of the lap (no future information):
+The release F0+F1 path has 37 exported columns, all known at the end of the lap. The original F0 features are:
 - Position: position at the end of the lap.
 - GapToLeader, GapToAhead, GapToBehind: seconds, from line-crossing times of the same lap number, capped at 180 s.
 - PaceRel3: mean of the last 3 clean laps, each divided by the field median of that lap (<1 means faster than
@@ -82,6 +85,9 @@ Planned next version: gradient boosted trees (LightGBM) with calibration and SHA
   average finish over its previous 3 races this season).
 Strongest effects (standardized coefficients): Position and GapToLeader by far, then GapToAhead, GridPosition,
 TeamForm3, OwesStop and PaceRel3. Safety car and weather features have small effects.
+F1 adds neutralisation state and recovery, measured pit cost, laps since pit, field strategy counts, tyre-age
+comparisons and local traffic density. Driver/team identity features are excluded because they degraded held-out
+performance despite containing real but sparse signal.
 
 ## evaluation
 Metrics used across the app:

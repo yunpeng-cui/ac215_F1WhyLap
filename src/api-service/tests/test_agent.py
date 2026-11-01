@@ -129,7 +129,8 @@ def test_project_docs_tool_answers_engineering_questions(fake_llm):
     llm = fake_llm(reply(calls=[tool_call("get_project_docs", {"section": "inrace-model"})]), reply("Logistic."))
     body = client.post("/api/agent/query", json={"question": "How was the in-race model trained?"}).json()
     assert body["steps"][2]["endpoint"] == "agent_knowledge.md#inrace-model"
-    assert "logistic regression" in llm.requests[1]["messages"][-1]["content"]
+    content = llm.requests[1]["messages"][-1]["content"]
+    assert "Conditional logit" in content and "LightGBM" in content and "EBM" in content
 
 
 # Unknown tool names and invalid JSON arguments become error results

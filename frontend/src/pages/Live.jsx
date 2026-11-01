@@ -564,7 +564,7 @@ export default function Live() {
           </p>
         </Card>
         <Card
-          title="Why, according to each model"
+          title={`Why, at lap ${snapshot.explainedLap || snapshot.lap}`}
           right={<ModelSwitch models={models} active={activeModel} onSelect={setActiveModel} />}
         >
           {metric === 'podium' ? (

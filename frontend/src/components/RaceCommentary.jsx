@@ -166,8 +166,8 @@ export default function RaceCommentary({ snapshot, activeModel, enabled = true, 
       <div className="feed">
         {!feed.length && (
           <p className="small muted">
-            A line appears when a lap completes and something changed — a stop, a place gained, a
-            car that stopped appearing, or a model moving by more than eight percentage points.
+            A line appears after every completed lap. Major changes — a stop, a place gained, a car
+            that stopped appearing, or a large model move — receive a more detailed explanation.
           </p>
         )}
         {feed.map((row) => (
@@ -183,7 +183,7 @@ export default function RaceCommentary({ snapshot, activeModel, enabled = true, 
       </div>
       <p className="small muted">
         Lines the agent wrote are marked, and are discarded if they name a driver or a lap that is
-        not in the session; the rest are written from the snapshot difference directly. A lap
+        not in the session; the rest are grounded in the current snapshot and its change. A lap
         already described is reused rather than asked for again.
       </p>
     </div>

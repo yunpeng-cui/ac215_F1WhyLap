@@ -601,6 +601,9 @@ select, input[type='text'], .chat-input input { font: inherit; font-size: 13px; 
 .order-code { font-weight: 800; letter-spacing: .03em; }
 .order-team { font-size: 11px; opacity: .6; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .order-prob { font-size: 12px; font-weight: 700; text-align: right; font-variant-numeric: tabular-nums; }
+.order-prob small { display: block; font-size: 9px; line-height: 1.1; font-weight: 700; }
+.order-prob small.up { color: #1a9e52; }
+.order-prob small.down { color: #d0342c; }
 .order-move { font-size: 11px; font-weight: 700; text-align: right; }
 .order-move.up { color: #1a9e52; }
 .order-move.down { color: #d0342c; }
@@ -720,6 +723,7 @@ select, input[type='text'], .chat-input input { font: inherit; font-size: 13px; 
    order far more than about the level, so the interesting part is usually where they differ -
    which is only visible with all three answers in front of you at once. */
 .explain-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 12px; }
+.explain-grid.single { grid-template-columns: minmax(0, 1fr); }
 .explain-card { border: 1px solid var(--line); border-radius: 8px; padding: 12px 14px; background: #fafaf7; min-width: 0; }
 .explain-card.on { background: #fff; border-color: var(--ink-3); box-shadow: 0 1px 6px rgba(0, 0, 0, .06); }
 .explain-card h4 { margin: 0 0 8px; font-size: 12px; text-transform: uppercase; letter-spacing: .04em; color: var(--ink-2); display: flex; align-items: center; gap: 7px; }
@@ -767,6 +771,12 @@ select, input[type='text'], .chat-input input { font: inherit; font-size: 13px; 
    the running order rather than growing the page. */
 .order-panel .commentary { margin-top: 14px; border-top: 1px solid var(--line); padding-top: 12px; }
 .order-panel .commentary .feed { max-height: 260px; }
+.prestart-grid { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 10px; }
+.prestart-driver { border: 1px solid var(--line); border-radius: 8px; padding: 12px; display: grid; grid-template-columns: 1fr auto; align-items: baseline; background: #fafaf7; }
+.prestart-driver b { font-size: 18px; }
+.prestart-driver span, .prestart-driver small { color: var(--muted); font-size: 11px; }
+.prestart-driver strong { font-size: 20px; margin-top: 8px; }
+@media (max-width: 760px) { .prestart-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 
 /* The chat is its own card. Separate log and input, so a long answer scrolls while the box
    stays put. */

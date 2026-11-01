@@ -15,7 +15,7 @@ export function countdown(seconds) {
 
 export function localTime(iso) {
   if (!iso) return '—'
-  return new Date(iso).toLocaleString(undefined, {
+  return new Date(iso).toLocaleString('en-US', {
     weekday: 'short', month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit',
   })
 }
