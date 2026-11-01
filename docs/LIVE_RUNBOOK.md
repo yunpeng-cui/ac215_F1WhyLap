@@ -252,6 +252,40 @@ will be dropped; `noGridPosition` means a car has no grid and will score badly f
 **The scheduled lap count is not optional.** Without it `RaceProgress` sits at 1.0 and
 `LapsRemaining` at 0 for the entire race — silently, with plausible-looking numbers.
 
+**The entry list cannot be built the night before.** `entry_list.py` reads OpenF1's `drivers`
+endpoint for the session it is given, and for a race that has not started that endpoint is empty:
+
+```
+openf1_client.OpenF1Error: session 11404 has no driver list yet
+```
+
+Measured 2026-11-01 at 02:40 UTC, about 17 hours before lights out. So this step belongs to race
+day, close to the session - which puts it on the critical path, with OpenF1 as a dependency, at
+the least convenient moment. Rehearse it against the **qualifying** session key, which is
+populated, to prove the grid string and the identity resolution before the day:
+
+```bash
+DATA_ROOT="$PWD/data" src/data-collector/.venv/Scripts/python.exe src/data-collector/entry_list.py   --session-key 11400 --season 2026 --round 19 --total-laps 71   --event-name "Mexico City Grand Prix" --grid "HAM=1,RUS=2,..." --out /tmp/dryrun_entry.json
+```
+
+That dry run on 2026-11-01 gave **22 cars, 71 laps**, every car with a grid position, and one
+warning:
+
+```
+WARNING noErgastIdentity: HIR
+```
+
+HIR (#50, Haas) has no `DriverId`, no `TeamId`, and therefore no `QualiGapPct` or `TeamForm3`.
+His lap rows will match nobody and be dropped. That is **one car in twenty-two, 4.5%**, under
+`MAX_UNMATCHED_SHARE` of 10%, so the race still scores - but it is the same mechanism that
+excluded FP1 entirely at 43%, and it is worth knowing which car is missing before someone asks
+why the tower shows 21.
+
+LAW has no qualifying time, so his `QualiGapPct` is null too. He is entered here at grid 22
+rather than 0: **0 means a pit lane start and that is a stewards' decision, not something to
+assume from an empty qualifying row.** Check the official grid and regenerate - it takes seconds.
+
+
 ## During the session
 
 ```bash
