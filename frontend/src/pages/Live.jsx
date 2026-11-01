@@ -109,6 +109,10 @@ export default function Live() {
   const [activeModel, setActiveModel] = useState('')
   const [byModel, setByModel] = useState(false)
   const buffer = useRef(null)
+  // The first progress request fills the buffer from the start of the race. Do not let the
+  // animation consume those partial chunks: it would race from lights-out at up to 60x before
+  // the request can place the playhead at the live edge, then appear to freeze when it catches up.
+  const playheadReady = useRef(false)
   // Live playback has no scrubber: the playhead follows the newest sample that has arrived. It
   // is advanced by its own clock rather than set from each fetch - see the effect below.
   const nowRef = useRef(0)
@@ -156,12 +160,20 @@ export default function Live() {
   // re-ran the track layer's projection of all 1,070 points and tore down and restarted the
   // animation loop, every eight seconds, which is what the cars were hitching on.
   useEffect(() => {
-    if (!snapshot?.sessionKey) { setTrack(null); buffer.current = null; return undefined }
+    if (!snapshot?.sessionKey) {
+      setTrack(null)
+      buffer.current = null
+      playheadReady.current = false
+      nowRef.current = 0
+      return undefined
+    }
     let cancelled = false
     api.liveTrack()
       .then((value) => {
         if (cancelled) return
         buffer.current = new ProgressBuffer(null, value)
+        playheadReady.current = false
+        nowRef.current = 0
         setTrack(value)
         setSamples(value.samples)
       })
@@ -194,7 +206,8 @@ export default function Live() {
         // open through an outage should not play its way back minute by minute. The threshold is
         // far past anything the clock below cannot close on its own, so the two do not fight.
         const edge = Math.max(0, buffer.current.loadedS - FOLLOW_LAG_S)
-        if (nowRef.current === 0 || edge - nowRef.current > 900) nowRef.current = edge
+        if (!playheadReady.current || edge - nowRef.current > 900) nowRef.current = edge
+        playheadReady.current = true
       })
       .catch(() => { /* the session ending mid-poll is ordinary */ })
     load()
@@ -223,7 +236,7 @@ export default function Live() {
       const elapsed = Math.min(0.25, (stamp - previous) / 1000)
       previous = stamp
       const current = buffer.current
-      if (current && current.loaded > 0) {
+      if (playheadReady.current && current && current.loaded > 0) {
         const behind = (current.loadedS - FOLLOW_LAG_S) - nowRef.current
         // Proportional, not a jump: at the live edge it runs at real speed, and the further
         // behind it has fallen the faster it closes - so a gap is covered by a second or two of
