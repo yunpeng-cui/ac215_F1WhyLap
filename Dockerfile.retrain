@@ -1,0 +1,48 @@
+# The retrain job's image: the three model-trainer candidates, fitted in a Vertex AI custom job.
+#
+# Build from the repository root, because this image needs four directories and the per-service
+# Dockerfiles each copy only their own:
+#
+#     docker build -f Dockerfile.retrain -t <registry>/whylap/retrain:<tag> .
+#
+# `scripts/retrain_job.py` calls `live_runner.fit`, and `live_runner` imports from all three
+# source packages - the collector (`entry_list`, `openf1_client`), the processor
+# (`process_inrace`, `live_track`) and the trainer (`features`, `train_inrace`, `pipeline_log`).
+# That is the point rather than an accident: the job runs the same fit as the laptop, so it needs
+# the same code. Copying a subset would mean a second, smaller implementation, which is the thing
+# ADR-012 exists to prevent.
+#
+# The dependency set is the model-trainer's alone, and that is measured rather than assumed: the
+# dry run on 2026-11-01 ran the whole job under `src/model-trainer/.venv` and imported every one
+# of those modules without a missing package.
+
+FROM python:3.12-slim
+
+COPY --from=ghcr.io/astral-sh/uv:0.11.32 /uv /bin/uv
+
+WORKDIR /app
+
+# Dependencies first, so editing the job does not re-resolve them.
+COPY src/model-trainer/pyproject.toml src/model-trainer/uv.lock ./
+RUN uv sync --frozen --no-dev
+ENV PATH="/app/.venv/bin:$PATH"
+
+# DVC with GCS support, to fetch the training table. `dvc[gs]` - `dvc-gs` is a plugin and not an
+# entry point, so installing that name alone leaves no `dvc` command.
+RUN uv pip install "dvc[gs]"
+
+# The code, as four directories rather than one.
+COPY src/model-trainer/ ./src/model-trainer/
+COPY src/data-collector/ ./src/data-collector/
+COPY src/data-processor/ ./src/data-processor/
+COPY scripts/ ./scripts/
+
+# The DVC pointers and config, so `--pull` can materialise the training table from the bucket.
+# The data itself is not baked in: it changes every race weekend and the image does not.
+COPY .dvc/ ./.dvc/
+COPY data/processed.dvc ./data/processed.dvc
+
+# No CMD with baked-in arguments. The cut to train up to is a property of the run, not of the
+# image, and an image that defaults to some particular race would eventually train the wrong one
+# quietly. Vertex AI passes the arguments.
+ENTRYPOINT ["python", "scripts/retrain_job.py"]

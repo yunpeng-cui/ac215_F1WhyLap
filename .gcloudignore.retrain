@@ -1,0 +1,31 @@
+# Upload list for the retrain image only (gcloud builds submit --ignore-file=.gcloudignore.retrain).
+#
+# The default .gcloudignore keeps `data/` because the demo image copies data/artifacts into
+# itself. The retrain image does not: it ships the DVC pointers and fetches the training table at
+# run time, because the table changes every race weekend and the image does not. Excluding the
+# rest takes the upload from 250 MB to a few.
+.git
+.gitignore
+.venv
+**/.venv
+.dvc/cache
+**/node_modules
+frontend
+research
+logs
+secrets
+__pycache__
+*.pyc
+# Everything under data/ except the one pointer the image needs.
+data/artifacts
+data/live
+data/processed
+data/experiments
+
+# A Windows shell that does not expand %USERPROFILE% writes a real directory of that name
+# instead of a home directory. It held npm cache: 1589 files, 46 MB. `gcloud builds submit`
+# does not merely upload that - it crashes walking it, on the literal percent sign in the
+# path, and then exits 0, so the build looks like it succeeded and no image is pushed.
+# The directories were deleted on 2026-11-01; these rules stay so a recurrence is harmless.
+%USERPROFILE%
+frontend/%USERPROFILE%

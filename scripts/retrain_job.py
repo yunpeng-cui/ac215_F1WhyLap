@@ -44,8 +44,6 @@ from __future__ import annotations
 
 import argparse
 import json
-import os
-import shutil
 import subprocess
 import sys
 import tempfile
@@ -138,10 +136,33 @@ def main() -> int:
         help="directory holding the bundle this would replace, for the tripwire. Without it the "
         "comparison is skipped and the run says so rather than inventing a baseline.",
     )
+    parser.add_argument(
+        "--pull",
+        action="store_true",
+        help="run `dvc pull` first. The container ships the pointers, not the data: the training "
+        "table changes every race weekend and the image does not.",
+    )
     args = parser.parse_args()
 
     started = time.perf_counter()
     with monitored_step("retrain", beforeSeason=args.before_season, beforeRound=args.before_round) as step:
+        if args.pull:
+            # Failing here must stop the run. A job that trains on whatever happened to be in the
+            # image would produce a plausible bundle from stale data and say nothing about it.
+            result = subprocess.run(
+                ["dvc", "pull", "data/processed.dvc"], cwd=REPO, capture_output=True, text=True
+            )
+            output = (result.stdout or result.stderr).strip()
+            last = output.splitlines()[-1] if output else "no output"
+            log_event(
+                "data_pulled" if result.returncode == 0 else "data_pull_failed",
+                f"[retrain] dvc pull: {last}",
+                severity="INFO" if result.returncode == 0 else "ERROR",
+                returncode=result.returncode,
+            )
+            if result.returncode != 0:
+                raise SystemExit(f"dvc pull failed: {result.stderr[-500:]}")
+
         meta_path = Path(args.processed) / "_meta_inrace.json"
         table_path = Path(args.processed) / "inrace.parquet"
         for path in (meta_path, table_path):
@@ -151,12 +172,14 @@ def main() -> int:
         frame = pd.read_parquet(table_path)
         history = earlier(frame, args.before_season, args.before_round)
         races = history.groupby(["Season", "Round"]).ngroups
+        newest_season = int(history.Season.max())
+        newest_round = int(history[history.Season == newest_season].Round.max())
         log_event(
             "input_loaded",
             f"[retrain] {len(history):,} rows, {races} races before {args.before_season} round {args.before_round}",
             rows=len(history),
             races=races,
-            newest=f"{int(history.Season.max())} round {int(history[history.Season == history.Season.max()].Round.max())}",
+            newest=f"{newest_season} round {newest_round}",
         )
         if history.empty:
             raise ValueError(f"no races before {args.before_season} round {args.before_round}")
@@ -188,7 +211,8 @@ def main() -> int:
             # tripwire for a broken pipeline, never a measure of the model.
             log_event(
                 "gate_done",
-                f"[retrain] tripwire {'passed' if ok else 'FAILED'} on {GATE_SEASON} (in-sample, not a performance estimate)",
+                f"[retrain] tripwire {'passed' if ok else 'FAILED'} on {GATE_SEASON}"
+                " (in-sample, not a performance estimate)",
                 severity="INFO" if ok else "ERROR",
                 passed=ok,
                 period=GATE_SEASON,
