@@ -44,6 +44,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import re
 import subprocess
 import sys
 import tempfile
@@ -125,16 +126,124 @@ def upload(local: Path, destination: str) -> None:
     subprocess.run(["gcloud", "storage", "cp", "-r", f"{local}/*", destination], check=True, shell=False)
 
 
+def pull_processed() -> None:
+    """Fetch the training table named by the DVC pointer the image ships.
+
+    A failure here stops the run. A job that trained on whatever happened to be in the image
+    would produce a plausible bundle from stale data and say nothing about it.
+    """
+    result = subprocess.run(["dvc", "pull", "data/processed.dvc"], cwd=REPO, capture_output=True, text=True)
+    output = (result.stdout or result.stderr).strip()
+    last = output.splitlines()[-1] if output else "no output"
+    log_event(
+        "data_pulled" if result.returncode == 0 else "data_pull_failed",
+        f"[retrain] dvc pull: {last}",
+        severity="INFO" if result.returncode == 0 else "ERROR",
+        returncode=result.returncode,
+    )
+    if result.returncode != 0:
+        raise SystemExit(f"dvc pull failed: {result.stderr[-500:]}")
+
+
+def resolve_auto(args) -> tuple[int, int, str] | None:
+    """Work out the cut from the table, or decide there is nothing to do.
+
+    The rule is simply "train on everything that is in the table", which keeps a schedule honest
+    without anyone editing a round number every fortnight. Two things are checked first.
+
+    The newest race in the table must have **settled** - `race_ready` compares two independent
+    classifications, see its docstring - because a race collected minutes after the flag can
+    still have its result changed by the stewards, and a bundle fitted on the provisional order
+    is wrong in a way nothing downstream would reveal.
+
+    And if that race is already the one the published bundle was fitted before, there is nothing
+    to do. Saying so and exiting 0 is the expected answer most weeks; a schedule that treated a
+    quiet week as a failure would page somebody every Monday.
+    """
+    import race_ready
+
+    table = Path(args.processed) / "inrace.parquet"
+    if not table.exists():
+        raise FileNotFoundError(f"{table} is missing; the job has no input")
+    frame = pd.read_parquet(table, columns=["Season", "Round"])
+    rows = frame[frame["Season"] == args.auto]
+    if rows.empty:
+        log_event("nothing_to_do", f"[retrain] the table holds no {args.auto} race yet", season=args.auto)
+        return None
+    newest = int(rows["Round"].max())
+
+    verdict = race_ready.check(args.auto, newest)
+    log_event(
+        "race_ready" if verdict.ready else "race_not_ready",
+        f"[retrain] newest race in the table is {args.auto} round {newest}: {verdict.reason}",
+        severity="INFO",
+        **verdict.as_dict(),
+    )
+    if not verdict.ready:
+        return None
+
+    # Nothing to do if the bundle already in place was fitted on exactly this cut. Without this a
+    # weekly schedule refits an unchanged table every Monday, publishes a bundle identical to the
+    # one it replaces, and burns a VM to do it - and because the tripwire compares the new fit
+    # against the old one, it would report a tidy +0.0% every time and look like it was working.
+    cut = already_trained_to(args.incumbent)
+    if cut == (args.auto, newest + 1):
+        log_event(
+            "nothing_to_do",
+            f"[retrain] the bundle in place was already fitted before {cut[0]} round {cut[1]}; "
+            "no race has been added since",
+            season=cut[0], beforeRound=cut[1],
+        )  # fmt: skip
+        return None
+    return args.auto, newest + 1, f"{args.auto}:{newest}"
+
+
+def already_trained_to(incumbent: str | None) -> tuple[int, int] | None:
+    """The cut the bundle in place was fitted before, read from its own manifest.
+
+    `live_runner.fit` records this as free text - "2026 round 19 (exclusive)" - so it is parsed
+    rather than read from a field. Returning None when there is no manifest, or when it says
+    something this cannot parse, means the run proceeds: refitting once too often costs a few
+    cents, while skipping a refit that was needed leaves a stale model serving a race.
+    """
+    if not incumbent:
+        return None
+    path = Path(incumbent) / "manifest.json"
+    if not path.exists():
+        return None
+    try:
+        text = str(json.loads(path.read_text(encoding="utf-8"))["trainedOn"]["upTo"])
+        season, rnd = re.search(r"(\d{4})\s+round\s+(\d+)", text).groups()
+        return int(season), int(rnd)
+    except (KeyError, ValueError, AttributeError, OSError):
+        return None
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--processed", required=True, help="directory holding inrace.parquet and _meta_inrace.json")
-    parser.add_argument("--before-season", type=int, required=True)
-    parser.add_argument("--before-round", type=int, required=True, help="the race about to be predicted")
+    parser.add_argument("--before-season", type=int, help="omit with --auto")
+    parser.add_argument("--before-round", type=int, help="the race about to be predicted; omit with --auto")
+    parser.add_argument(
+        "--auto",
+        type=int,
+        metavar="SEASON",
+        help="derive the cut from the table instead of being told it: train on everything up to "
+        "and including the newest race present, having first checked that race has settled. This "
+        "is what a schedule should run - a fixed round number would be wrong by the next race.",
+    )
     parser.add_argument("--out", help="gs:// prefix to publish the bundle to; omitted means fit and score only")
     parser.add_argument(
         "--incumbent",
         help="directory holding the bundle this would replace, for the tripwire. Without it the "
         "comparison is skipped and the run says so rather than inventing a baseline.",
+    )
+    parser.add_argument(
+        "--require-race",
+        metavar="SEASON:ROUND",
+        help="refuse to run unless this race is already in the training table. For an automatic "
+        "retrain after a race, name that race: it is the one the new bundle is supposed to have "
+        "learned from, and its absence is silent otherwise.",
     )
     parser.add_argument(
         "--pull",
@@ -143,26 +252,19 @@ def main() -> int:
         "table changes every race weekend and the image does not.",
     )
     args = parser.parse_args()
+    if not args.auto and (args.before_season is None or args.before_round is None):
+        parser.error("pass --auto SEASON, or both --before-season and --before-round")
 
     started = time.perf_counter()
-    with monitored_step("retrain", beforeSeason=args.before_season, beforeRound=args.before_round) as step:
-        if args.pull:
-            # Failing here must stop the run. A job that trains on whatever happened to be in the
-            # image would produce a plausible bundle from stale data and say nothing about it.
-            result = subprocess.run(
-                ["dvc", "pull", "data/processed.dvc"], cwd=REPO, capture_output=True, text=True
-            )
-            output = (result.stdout or result.stderr).strip()
-            last = output.splitlines()[-1] if output else "no output"
-            log_event(
-                "data_pulled" if result.returncode == 0 else "data_pull_failed",
-                f"[retrain] dvc pull: {last}",
-                severity="INFO" if result.returncode == 0 else "ERROR",
-                returncode=result.returncode,
-            )
-            if result.returncode != 0:
-                raise SystemExit(f"dvc pull failed: {result.stderr[-500:]}")
+    if args.pull:
+        pull_processed()
+    if args.auto:
+        resolved = resolve_auto(args)
+        if resolved is None:
+            return 0  # nothing to do today; said on its own log line, and not a failure
+        args.before_season, args.before_round, args.require_race = resolved
 
+    with monitored_step("retrain", beforeSeason=args.before_season, beforeRound=args.before_round) as step:
         meta_path = Path(args.processed) / "_meta_inrace.json"
         table_path = Path(args.processed) / "inrace.parquet"
         for path in (meta_path, table_path):
@@ -183,6 +285,29 @@ def main() -> int:
         )
         if history.empty:
             raise ValueError(f"no races before {args.before_season} round {args.before_round}")
+
+        # The whole point of an automatic retrain is that the race which just finished is now in
+        # the training data. Nothing here guarantees that: `race_ready` says the *result* has
+        # settled, but the table only gains the race once it has been collected, processed and
+        # pushed - steps that still run on a laptop. Without this check the job would refit on an
+        # unchanged table, produce a bundle identical to the one it replaces, pass its own
+        # tripwire with a change of +0.0%, and publish it as "now including Mexico". Every number
+        # would look right and the race would simply not be in there.
+        if args.require_race:
+            season_text, _, round_text = args.require_race.partition(":")
+            want = (int(season_text), int(round_text))
+            present = {(int(s), int(r)) for s, r in history[["Season", "Round"]].drop_duplicates().to_numpy()}
+            if want not in present:
+                raise SystemExit(
+                    f"{want[0]} round {want[1]} is not in {table_path}; the training table has not "
+                    f"been updated since that race (newest is {newest_season} round {newest_round}). "
+                    "Collect and process it, push with DVC, then run this again."
+                )
+            log_event(
+                "required_race_present",
+                f"[retrain] {want[0]} round {want[1]} is in the training table",
+                season=want[0], round=want[1],
+            )  # fmt: skip
 
         # The fit itself is live_runner's, imported rather than copied.
         import live_runner  # noqa: PLC0415 - imported late so --help works without sklearn
