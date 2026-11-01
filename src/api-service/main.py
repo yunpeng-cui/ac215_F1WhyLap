@@ -72,8 +72,11 @@ EXPLANATION_ROOT = Path(
 PRERACE_DIR = ARTIFACT_ROOT / os.getenv("PRERACE_MODEL_VERSION", "prerace-v0.2")
 INRACE_DIR = ARTIFACT_ROOT / os.getenv("INRACE_MODEL_VERSION", "inrace-logreg-v0.2")
 TRACK_ROOT = ARTIFACT_ROOT / "replay-tracks"
-# Where live_runner.py publishes a snapshot once a lap.
-LIVE_ROOT = ARTIFACT_ROOT / "live"
+# Where the cloud live runner publishes its growing session files. Kept separately configurable
+# from ARTIFACT_ROOT: production mounts a shared GCS volume here, while the frozen historical
+# artifacts remain inside the image. Mounting the bucket over ARTIFACT_ROOT would hide every
+# replay and pre-race artifact as soon as live storage was enabled.
+LIVE_ROOT = Path(os.getenv("WHYLAP_LIVE_ROOT", ARTIFACT_ROOT / "live"))
 # A snapshot older than this means the collector stopped, not that the race is quiet.
 LIVE_STALE_AFTER = timedelta(minutes=3)
 # OpenF1 serves a session as live from 30 minutes before it starts until 30 after it ends.

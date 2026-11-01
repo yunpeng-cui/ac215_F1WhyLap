@@ -62,6 +62,9 @@ except Exception as _exc:  # noqa: BLE001 - a broken trainer module must not sto
 ARTIFACT_ROOT = os.getenv("WHYLAP_ARTIFACT_ROOT", os.path.join(REPO, "data", "artifacts"))
 DATA_ROOT = os.getenv("DATA_ROOT", os.path.join(REPO, "data"))
 MODEL_DIR = os.path.join(ARTIFACT_ROOT, "inrace-live")
+# A cloud runner writes here through a GCS volume mount. This must not replace ARTIFACT_ROOT,
+# which also holds the fitted model bundle and replay centre-lines inside the image.
+LIVE_ROOT = os.getenv("WHYLAP_LIVE_ROOT", os.path.join(ARTIFACT_ROOT, "live"))
 # F0+F1: the only feature set measured so far that beats the leader baseline late in a race.
 FEATURE_SETS = ["F1"]
 # One request covers the whole field for this long. 60 s of twenty cars is ~580 KB,
@@ -880,7 +883,7 @@ def run(
         if replay
         else RestPoller(client, session_key, store, verbose=True)
     )
-    out_dir = os.path.join(ARTIFACT_ROOT, "live", str(session_key))
+    out_dir = os.path.join(LIVE_ROOT, str(session_key))
     mode = f"replay x{speed:g}" if replay else "live"
     print(f"[run] session {session_key}, {mode}, every {interval:g}s -> {out_dir}", flush=True)
     pipeline_log.log_event(
@@ -994,7 +997,7 @@ def main() -> None:
     elif args.command == "qualifying":
         client = OpenF1Client()
         try:
-            publish_qualifying(client, args.session, os.path.join(ARTIFACT_ROOT, "live", str(args.session)))
+            publish_qualifying(client, args.session, os.path.join(LIVE_ROOT, str(args.session)))
         finally:
             client.close()
     else:
