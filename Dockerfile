@@ -18,6 +18,13 @@ ENV UV_COMPILE_BYTECODE=1 \
 COPY src/api-service/pyproject.toml src/api-service/uv.lock ./
 RUN uv sync --frozen --no-dev
 COPY src/api-service/main.py src/api-service/agent.py src/api-service/monitoring.py src/api-service/agent_knowledge.md ./
+# Explanation sentences are rendered at request time from the stored evidence packs. `main.py`
+# loads this file directly from `src/model-trainer/explain` to avoid importing the trainer's
+# heavy scientific dependencies, so the production image must preserve that repository path.
+# It was previously absent from the image: prediction endpoints worked, but every Why request
+# failed with a 500 as soon as `_renderer()` tried to open the missing file.
+COPY src/model-trainer/explain/render.py ./src/model-trainer/explain/render.py
+RUN test -f /app/src/model-trainer/explain/render.py
 # The live page's calendar. `main._openf1()` imports the collector's client by putting
 # src/data-collector on sys.path - a path that exists in a checkout and not in this image, where
 # everything is copied flat into /app. The import therefore raised ModuleNotFoundError, and
