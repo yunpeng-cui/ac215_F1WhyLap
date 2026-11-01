@@ -23,9 +23,10 @@ const TRACK_EVERY_MS = 8_000
 const HISTORY_EVERY_MS = 20_000
 // How far behind the newest sample the playhead runs. Positions arrive in bursts - the collector
 // pulls a window every 15 s and this page picks it up every 8 s - so a playhead pinned to the
-// newest sample jumps and then sits still. Holding it a few seconds back leaves something to
-// interpolate through, which is what turns the bursts into motion.
-const FOLLOW_LAG_S = 6
+// newest sample jumps and then sits still. Keep more than one collector-plus-poll cycle buffered:
+// the previous six-second margin was exhausted well before the next batch arrived, which made
+// every healthy live session visibly freeze between updates.
+const FOLLOW_LAG_S = 30
 // Cars drawn on the probability chart. Beyond about five the lines stop being distinguishable
 // by team colour, and the ones below fifth place are all flat against the axis anyway.
 const CHART_CARS = 5
