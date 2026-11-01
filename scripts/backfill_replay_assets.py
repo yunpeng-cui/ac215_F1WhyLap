@@ -138,9 +138,14 @@ def main() -> int:
                 failures.append(f"{race_id}: {type(exc).__name__}: {exc}")
                 print(f"  FAILED: {failures[-1]}", file=sys.stderr, flush=True)
 
-    if failures:
-        print("\nFailures:\n" + "\n".join(failures), file=sys.stderr)
-        return 1
+    # Publish first, report failures second. The other way round - which is how this ran on
+    # 2026-11-01 - throws away everything that worked because something else did not. That job
+    # spent 92 minutes building all 24 tracks and 57 of 72 explanation packs, returned 1 because
+    # five races failed their verification, and never reached the upload. A Vertex worker's disk
+    # goes with the worker, so the staging prefix stayed empty and the whole run was lost.
+    #
+    # The per-race `except` above already decided this: one damaged session must not erase the
+    # inventory. That has to hold at the end of the run too, or it only postpones the erasure.
     if args.publish_uri and not args.dry_run:
         import fsspec
 
@@ -150,6 +155,12 @@ def main() -> int:
             if source.exists():
                 fs.put(str(source), f"{prefix.rstrip('/')}/{name}", recursive=True)
         print(f"Staged generated assets at {args.publish_uri}")
+
+    if failures:
+        print("\nFailures:\n" + "\n".join(failures), file=sys.stderr)
+        # Still non-zero: races without explanation packs are a real result that someone has to
+        # look at. What changes is that the races that did work are now in the bucket first.
+        return 1
     print("\nBackfill complete. Restore staged files locally, run DVC add, then DVC push.")
     return 0
 
