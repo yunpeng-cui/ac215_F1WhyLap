@@ -1,8 +1,42 @@
 # Retraining when a race finishes
 
-Design, 2026-10-31. Nothing here is built. It is written down first because the obvious version
-of this — "the race ended, so retrain" — is wrong in a way that would be very hard to notice
-afterwards, and the reason is already in our own data.
+Design, 2026-10-31. It is written down first because the obvious version of this — "the race
+ended, so retrain" — is wrong in a way that would be very hard to notice afterwards, and the
+reason is already in our own data.
+
+**Amended 2026-11-01: most of it is now built.** The design below is left as written, because it
+is the record of the decisions; this section says what of it exists and where the shape changed.
+
+| design | built as | note |
+|---|---|---|
+| §1 stability check | `scripts/race_ready.py` | two *sources*, not two pulls — see below |
+| §5 steps 1-3 | `scripts/collect_job.py` | each step verified, not trusted |
+| §5 steps 4-6 | `scripts/retrain_job.py` | fit is `live_runner.fit`, imported (ADR-012) |
+| §5 as one run | `scripts/weekly_job.py` | collect, then retrain; `deploy/` holds the schedule |
+| §5 step 8, the PR | **not built, on purpose** | see "what replaced step 8" |
+
+**Step 2 of the stability check changed.** The design said: pull the race twice an hour apart and
+proceed when they agree. That needs state carried between runs, and one source repeating itself
+is consistent rather than correct — a provisional classification served twice is served twice.
+`race_ready` compares OpenF1's `session_result` against the Ergast/Jolpica classification
+instead: two systems publishing on different schedules, so a stewards' decision that has reached
+one and not the other is a visible disagreement, and the check is stateless.
+
+**What replaced step 8.** No pull request, and no GitHub token in the job. The fitted bundle goes
+to `gs://ac215-f1whylap-data/candidates/<season>-<round>/` with the `gate.json` that let it
+through and the DVC pointers naming the table it was fitted on. What the service serves is named
+by `data/artifacts/inrace-live.dvc`, whose md5 only changes in a commit — so promotion is still a
+person's edit with a diff, which is what step 8 was protecting, reached without giving a
+scheduled job write access to the repository.
+
+**§4's 35 minutes was measured on a laptop.** In the cloud the same fit takes **133 s**
+(`n1-standard-4`), and collection adds about 30 s. The EBM still dominates; the laptop was simply
+slower than it needs to be.
+
+**§6's two preconditions.** The `cloudbuild.yaml` one is fixed — step 1 is now a bare `dvc pull`
+with no path list, so there is one list of what is published instead of two. The
+`publish_artifacts.py` one is **not**, and it is the reason the loop stops at a candidate rather
+than publishing: a job that published a subset would make the gap permanent and invisible.
 
 ## 1. "The race finished" is three different events
 

@@ -16,10 +16,22 @@ logs
 secrets
 __pycache__
 *.pyc
-# Everything under data/ except the one pointer the image needs.
-data/artifacts
+# Everything under data/ except the pointers the image needs. `data/processed` and `data/raw`
+# name directories; the sibling `data/processed.dvc` and `data/raw.dvc` are different names and
+# are not matched, so they still go up.
+#
+# `data/artifacts/*/` excludes the subdirectories and nothing else, so the handful of small files
+# at the top of `data/artifacts` - `inrace-live.dvc` among them, which the image needs for the
+# tripwire's baseline - still go up. The first attempt was `data/artifacts/**` plus a
+# `!data/artifacts/inrace-live.dvc`, and the build failed on
+#     COPY failed: stat data/artifacts/inrace-live.dvc: file does not exist
+# because the walk prunes an ignored directory before it ever considers a negation underneath it.
+# Excluding only what is actually heavy avoids needing one, and keeps working when a new
+# subdirectory of artifacts appears.
+data/artifacts/*/
 data/live
 data/processed
+data/raw
 data/experiments
 
 # A Windows shell that does not expand %USERPROFILE% writes a real directory of that name

@@ -59,10 +59,18 @@ COPY src/data-collector/ ./src/data-collector/
 COPY src/data-processor/ ./src/data-processor/
 COPY scripts/ ./scripts/
 
-# The DVC pointers and config, so `--pull` can materialise the training table from the bucket.
+# The DVC pointers and config, so `--pull` can materialise what the job needs from the bucket.
 # The data itself is not baked in: it changes every race weekend and the image does not.
+#
+# Three pointers, because this image runs the whole loop and not only the fit:
+#   processed.dvc     the training table
+#   raw.dvc           the collector's own inputs - `weekly_job` collects before it retrains
+#   inrace-live.dvc   the bundle the tripwire compares against. Without it `retrain_job` reports
+#                     "no incumbent to compare against" and the gate quietly becomes a no-op, so
+#                     a run with a broken upstream would publish a candidate and log a clean pass.
 COPY .dvc/ ./.dvc/
-COPY data/processed.dvc ./data/processed.dvc
+COPY data/processed.dvc data/raw.dvc ./data/
+COPY data/artifacts/inrace-live.dvc ./data/artifacts/inrace-live.dvc
 
 # DVC assumes it is inside a git working copy and refuses to run without one:
 #     ERROR: /app is not a git repository

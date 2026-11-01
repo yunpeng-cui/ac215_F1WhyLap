@@ -1,6 +1,6 @@
 # Project status
 
-Last updated: 2026-10-30. MS3 is due 2026-11-12, 22:00 ET, on branch `milestone3`.
+Last updated: 2026-11-01. MS3 is due 2026-11-12, 22:00 ET, on branch `milestone3`.
 
 ---
 
@@ -21,6 +21,7 @@ Last updated: 2026-10-30. MS3 is due 2026-11-12, 22:00 ET, on branch `milestone3
 | Frontend | React 19 + Vite, 7 pages. No test framework |
 | Deployment | Cloud Run `whylap-demo`, Cloud Build trigger on `main` |
 | Monitoring | Agent queries only, as JSON lines to Cloud Logging |
+| Automatic retraining | `race_ready.py` (has the result settled?), `collect_job.py` (race -> training table), `retrain_job.py` (table -> scored bundle), `weekly_job.py` (both, in order). Runs as a Vertex AI custom job; Cloud Scheduler fires it Mondays 09:00 UTC. What it deploys: nothing - it leaves a candidate in the bucket for a person to promote. `deploy/` holds the schedule, `docs/AUTO_RETRAIN.md` the reasoning |
 
 ## Data
 
@@ -28,9 +29,9 @@ Last updated: 2026-10-30. MS3 is due 2026-11-12, 22:00 ET, on branch `milestone3
 |---|---|---|---|
 | `raw/v0.2` | 172 races, 2018-2025, 7 tables, 26 MB | `gs://ac215-f1whylap-data` | Verified present 2026-10-28. **Irreplaceable**: FastF1 can no longer rebuild it |
 | `processed/v0.2/inrace.parquet` | 23-feature training table, 6.8 MB | same bucket | The only source that can retrain the model |
-| `raw/v0.3` | **18 races, 2026** | local only, not yet pushed | Collected 2026-10-28 from OpenF1 + Ergast |
-| `processed/v0.3/inrace.parquet` | 20,693 rows, 18 races, 23 drivers | local only | All 23 features present, 0 races excluded |
-| `processed/v0.4/inrace.parquet` | **206,875 rows, 187 races, 2018-2026** | local only, not yet pushed | v0.2 and v0.3 merged, plus sectors, speeds, weather, pit lane time and race control counts |
+| `raw/v0.3` | **19 races, 2026** | `gs://ac215-f1whylap-data` | Collected from OpenF1 + Ergast. Round 1 was added 2026-11-01 by `collect_job.py`; the collector had refused it on 2026-10-29 as a 45-row fragment and OpenF1 has since completed it |
+| `processed/v0.3/inrace.parquet` | 20,739 rows, 19 races, 23 drivers | same bucket | All 23 features present, 0 races excluded |
+| `processed/v0.4/inrace.parquet` | **207,878 rows, 188 races, 2018-2026** | same bucket | v0.2 and v0.3 merged, plus sectors, speeds, weather, pit lane time and race control counts |
 | `data/artifacts/inrace-logreg-v0.2/predictions.parquet` | Frozen demo export, 187,139 rows | DVC | **Only 6 of 23 features — cannot be used to retrain** |
 
 ## Where the modelling stands

@@ -121,9 +121,20 @@ def compare(new: dict[str, float], old: dict[str, float] | None) -> tuple[bool, 
 
 
 def upload(local: Path, destination: str) -> None:
-    """Copy the fitted bundle to GCS. `gcloud storage` rather than a client library so the job
-    needs no extra dependency and uses the same credentials as everything else in the image."""
-    subprocess.run(["gcloud", "storage", "cp", "-r", f"{local}/*", destination], check=True, shell=False)
+    """Copy the fitted bundle, and the gate that let it through, to a GCS prefix.
+
+    Through `fsspec`/`gcsfs` rather than `gcloud storage cp`. The original one-liner assumed a
+    gcloud CLI, and the image this runs in is `python:3.12-slim` with no CLI in it at all - so the
+    first run that was ever asked to publish would have been the run that discovered this, which
+    is the worst possible time. `gcsfs` is already present as part of `dvc[gs]` and reads the same
+    application-default credentials DVC does, so this adds no dependency and no second identity.
+    """
+    import fsspec  # noqa: PLC0415 - only needed when something is actually published
+
+    filesystem = fsspec.filesystem("gcs")
+    prefix = destination.rstrip("/")
+    for path in sorted(p for p in local.rglob("*") if p.is_file()):
+        filesystem.put_file(str(path), f"{prefix}/{path.relative_to(local).as_posix()}")
 
 
 def pull_processed() -> None:
@@ -298,7 +309,7 @@ def main() -> int:
             want = (int(season_text), int(round_text))
             present = {(int(s), int(r)) for s, r in history[["Season", "Round"]].drop_duplicates().to_numpy()}
             if want not in present:
-                raise SystemExit(
+                raise RuntimeError(
                     f"{want[0]} round {want[1]} is not in {table_path}; the training table has not "
                     f"been updated since that race (newest is {newest_season} round {newest_round}). "
                     "Collect and process it, push with DVC, then run this again."
@@ -365,7 +376,10 @@ def main() -> int:
             if not ok:
                 # Keep the incumbent. A silent fallback is worse than a crash, because a crash
                 # gets looked at - so this fails loudly and publishes nothing.
-                raise SystemExit("tripwire failed; the incumbent bundle is kept and nothing was published")
+                # RuntimeError rather than SystemExit: this is inside `monitored_step`, which
+                # catches Exception, and a BaseException would slip past it and leave the step
+                # unterminated in the log - a failed run that looks merely unfinished.
+                raise RuntimeError("tripwire failed; the incumbent bundle is kept and nothing was published")
 
             if args.out:
                 upload(Path(work), args.out.rstrip("/") + "/")

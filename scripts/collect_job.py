@@ -68,7 +68,12 @@ def races_in(table: Path) -> set[tuple[int, int]]:
 
 
 def run(label: str, command: list[str], env: dict[str, str]) -> None:
-    """One pipeline step, with its output kept. A step that fails stops the job."""
+    """One pipeline step, with its output kept. A step that fails stops the job.
+
+    `RuntimeError`, not `SystemExit`: this runs inside `monitored_step`, whose `except
+    Exception` does not catch a `BaseException`. Exiting that way skips the step_failed line,
+    so a failed run in Cloud Logging would show a step that started and never ended.
+    """
     started = time.perf_counter()
     result = subprocess.run(command, cwd=REPO, env={**os.environ, **env}, capture_output=True, text=True)
     tail = (result.stdout or "").strip().splitlines()[-3:]
@@ -81,7 +86,7 @@ def run(label: str, command: list[str], env: dict[str, str]) -> None:
         durationS=round(time.perf_counter() - started, 1),
     )
     if result.returncode != 0:
-        raise SystemExit(f"{label} failed:\n{(result.stdout or '')[-800:]}\n{(result.stderr or '')[-800:]}")
+        raise RuntimeError(f"{label} failed:\n{(result.stdout or '')[-800:]}\n{(result.stderr or '')[-800:]}")
 
 
 def main() -> int:
@@ -141,7 +146,7 @@ def main() -> int:
              "OPENF1_SEASONS": str(args.season), "OPENF1_ROUNDS": f"{args.round}-{args.round}"},
         )  # fmt: skip
         if not raw_marker.exists():
-            raise SystemExit(
+            raise RuntimeError(
                 f"collect reported success but {raw_marker} is missing, so the race was not saved. "
                 "OpenF1 may not carry it, or it is not a championship round in Ergast."
             )
@@ -153,7 +158,7 @@ def main() -> int:
             {**shared, "DATA_VERSION": RAW_VERSION},
         )
         if want not in races_in(staged):
-            raise SystemExit(
+            raise RuntimeError(
                 f"process reported success but {args.season} round {args.round} is not in {staged}. "
                 "The processor excluded it - read its step_done line for the reason - and a race "
                 "it refuses is not a race to train on."
@@ -168,7 +173,7 @@ def main() -> int:
             shared,
         )  # fmt: skip
         if want not in races_in(merged):
-            raise SystemExit(f"merge reported success but {args.season} round {args.round} is not in {merged}")
+            raise RuntimeError(f"merge reported success but {args.season} round {args.round} is not in {merged}")
 
         total = len(races_in(merged))
         log_event(
