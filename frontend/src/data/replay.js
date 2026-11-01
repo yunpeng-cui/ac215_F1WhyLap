@@ -15,6 +15,10 @@ export class ProgressBuffer {
     this.manifest = manifest
     this.cars = manifest.cars
     this.rate = manifest.sampleHz
+    // The physical start line cuts through the grid. Cars behind it are encoded near the end of
+    // the lap, and a pit-lane starter can be physically ahead of pole while still starting last.
+    // Put every starter on one continuous race-progress axis before accumulating the deltas.
+    this.starts = normalisedStarts(manifest)
     // distance travelled, in metres, per car per sample
     this.values = new Float32Array(manifest.samples * this.cars)
     this.loaded = 0 // samples filled
@@ -68,7 +72,7 @@ export class ProgressBuffer {
   #apply(firstSample, deltas) {
     const { cars, values } = this
     const count = deltas.length / cars
-    const starts = this.manifest.drivers.map((d) => d.startDm)
+    const starts = this.starts
     for (let i = 0; i < count; i += 1) {
       const sample = firstSample + i
       if (sample >= this.manifest.samples) break
@@ -76,7 +80,7 @@ export class ProgressBuffer {
         const delta = deltas[i * cars + car] / 10 // decimetres -> metres
         // The very first sample of the race carries the car's absolute starting distance; every
         // later one is relative to the sample before it.
-        const previous = sample === 0 ? starts[car] / 10 : values[(sample - 1) * cars + car]
+        const previous = sample === 0 ? starts[car] : values[(sample - 1) * cars + car]
         values[sample * cars + car] = sample === 0 ? previous : previous + delta
       }
     }
@@ -128,11 +132,36 @@ export function sampleField(manifest, buffer, t) {
     team: driver.team,
     colour: driver.colour || '#888',
     distanceM: distances[index],
-    lap: lapFor(distances[index], driver.startDm / 10, manifest.trackLengthM),
+    lap: lapFor(distances[index], buffer.starts?.[index] ?? driver.startDm / 10, manifest.trackLengthM),
   }))
   const ranked = [...field].sort((a, b) => b.distanceM - a.distanceM)
   ranked.forEach((car, i) => { car.position = i + 1 })
   return { field, ranked }
+}
+
+/** Starting positions on a continuous progress axis, including pit-lane outliers. */
+function normalisedStarts(manifest) {
+  const lap = manifest.trackLengthM
+  const starts = manifest.drivers.map((driver, index) => ({
+    index,
+    value: driver.startDm / 10 > lap / 2 ? driver.startDm / 10 - lap : driver.startDm / 10,
+  }))
+  const ordered = [...starts].sort((a, b) => b.value - a.value)
+  if (ordered.length < 3) return starts.map((item) => item.value)
+
+  const gaps = ordered.slice(0, -1).map((item, index) => item.value - ordered[index + 1].value)
+  const ordinary = [...gaps].sort((a, b) => a - b).slice(0, Math.max(1, Math.ceil(gaps.length * 0.75)))
+  const spacing = ordinary[Math.floor(ordinary.length / 2)] || 5
+  // A large gap at the front is a pit-lane car whose physical coordinate is ahead of the grid,
+  // not a car leading before lights out. Move every such outlier behind the regular grid while
+  // preserving their relative order. Ordinary grid gaps are about five metres.
+  const outlierGap = gaps.findIndex((gap) => gap > Math.max(30, spacing * 4))
+  const split = outlierGap < 0 ? 0 : outlierGap + 1
+  if (!split) return starts.map((item) => item.value)
+  const regularMin = Math.min(...ordered.slice(split).map((item) => item.value))
+  ordered.slice(0, split).forEach((item, offset) => { item.value = regularMin - spacing * (offset + 1) })
+  const byIndex = new Map(ordered.map((item) => [item.index, item.value]))
+  return starts.map((item) => byIndex.get(item.index))
 }
 
 /**
@@ -149,7 +178,10 @@ export function sampleField(manifest, buffer, t) {
 export function lapCrossings(manifest, buffer, driverIndex) {
   const cars = manifest.cars
   const lapLength = manifest.trackLengthM
-  const start = manifest.drivers[driverIndex].startDm / 10
+  // ProgressBuffer may have unwrapped a grid/pit-lane coordinate across the start line. Using
+  // the raw manifest coordinate here while sampling the normalised trace moves every boundary
+  // by almost a lap and can leave the UI stuck on its opening snapshot.
+  const start = buffer.starts?.[driverIndex] ?? manifest.drivers[driverIndex].startDm / 10
   const out = []
   let lap = 0
   let previous = buffer.values[driverIndex] - start

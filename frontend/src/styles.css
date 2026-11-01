@@ -683,6 +683,20 @@ select, input[type='text'], .chat-input input { font: inherit; font-size: 13px; 
 .sl-name { font-weight: 700; }
 .sl-in { font-variant-numeric: tabular-nums; font-size: 12.5px; opacity: .65; }
 .live-note { margin: 10px 2px 0; line-height: 1.45; }
+.live-next { margin: 0 0 10px; line-height: 1.5; }
+
+/* The qualifying order. Same banding and tabular figures as the session list, because it is read
+   the same way - down the left edge, looking for one car. */
+.quali-list { list-style: none; margin: 12px 0 0; padding: 0; display: grid; gap: 2px; }
+.quali-list li {
+  display: grid; grid-template-columns: 26px 10px 44px 1fr auto auto; gap: 10px;
+  align-items: baseline; padding: 7px 10px; border-radius: 9px;
+}
+.quali-list li:nth-child(odd) { background: var(--panel-2, #f6f6f3); }
+.q-pos { font-variant-numeric: tabular-nums; text-align: right; opacity: .65; font-size: 12.5px; }
+.q-dot { width: 8px; height: 8px; border-radius: 50%; align-self: center; }
+.q-code { font-weight: 700; }
+.q-time, .q-gap { font-variant-numeric: tabular-nums; font-size: 12.5px; }
 
 .live-head { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; }
 .pill.rehearsal { background: #6b4bd6; color: #fff; border-color: #6b4bd6; margin-right: 8px; }
@@ -767,3 +781,11 @@ select, input[type='text'], .chat-input input { font: inherit; font-size: 13px; 
 .chat-thinking { margin: 0 0 0 58px; }
 .race-chat .chat-input { display: flex; gap: 8px; }
 .race-chat .chat-input input { flex: 1; }
+
+/* Artifact-backed model configuration cards in Developer Center. */
+.model-config-card { border: 1px solid var(--line); border-radius: 10px; padding: 14px; background: #fafaf7; min-width: 0; }
+.model-config-card > p { min-height: 4.5em; }
+.model-config-list { margin: 12px 0 0; display: grid; gap: 7px; }
+.model-config-list > div { display: grid; grid-template-columns: minmax(86px, .7fr) minmax(0, 1.3fr); gap: 10px; border-top: 1px solid var(--line); padding-top: 7px; }
+.model-config-list dt { color: var(--ink-3); font-size: 12px; }
+.model-config-list dd { margin: 0; font-size: 12px; overflow-wrap: anywhere; }

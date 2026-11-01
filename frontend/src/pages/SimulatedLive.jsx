@@ -10,13 +10,15 @@ import Explanations from '../components/Explanations.jsx'
 import RaceCommentary from '../components/RaceCommentary.jsx'
 import TrackMap from '../components/TrackMap.jsx'
 import RunningOrder from '../components/RunningOrder.jsx'
+import DriverCard from '../components/DriverCard.jsx'
+import RaceChat from '../components/RaceChat.jsx'
 import { ProgressBuffer, lapCrossings, clock } from '../data/replay.js'
 import StartLights from '../components/StartLights.jsx'
 
 // How fast race time runs against wall-clock time. A Mexico lap is about 80 seconds, so 4x puts
 // a lap on screen every 20 seconds - fast enough to watch, slow enough to read the commentary.
 // Labelled as what it is: a multiple of real race time, not an invented "lap pace".
-const SPEEDS = [4, 8, 16]
+const SPEEDS = [1, 2, 4, 8]
 // Seconds of race time to keep fetched ahead of the playhead, so the cars never run out of road.
 const LOOKAHEAD_S = 180
 
@@ -38,13 +40,17 @@ const LOOKAHEAD_S = 180
 export default function SimulatedLive() {
   const { races, raceId, changeRace, inRaceModelId, setInRaceModelId } = useApp()
   const [models, setModels] = useState([])
-  const [lap, setLap] = useState(1)
+  // Zero means the field is still on the grid. A lap snapshot becomes visible only after that
+  // lap has actually been completed by the race clock.
+  const [lap, setLap] = useState(0)
+  const [firstAvailableLap, setFirstAvailableLap] = useState(1)
   const [maxLap, setMaxLap] = useState(0)
   const [playing, setPlaying] = useState(false)
   const [speed, setSpeed] = useState(SPEEDS[0])
   const [snapshot, setSnapshot] = useState(null)
   const [laps, setLaps] = useState([])
   const [explanations, setExplanations] = useState({})
+  const [explainNote, setExplainNote] = useState('')
   const [error, setError] = useState('')
   const history = useRef([])
 
@@ -60,19 +66,27 @@ export default function SimulatedLive() {
   useEffect(() => {
     if (!comparable.length) return undefined
     const controller = new AbortController()
-    api.racesForModel(comparable[0], { signal: controller.signal })
-      .then(setPlayable)
+    Promise.all(comparable.map((modelId) => api.racesForModel(modelId, { signal: controller.signal })))
+      .then((lists) => {
+        const shared = lists.reduce(
+          (ids, items) => new Set([...ids].filter((id) => items.some((item) => item.raceId === id))),
+          new Set(lists[0]?.map((item) => item.raceId) || []),
+        )
+        // A Simulated Live session needs continuous track positions as well as predictions from
+        // every release model. Races with predictions but no track remain available in Replay.
+        setPlayable((lists[0] || []).filter((item) => shared.has(item.raceId) && item.capabilities?.track))
+      })
       .catch((e) => e.name !== 'AbortError' && setError(e.message))
     return () => controller.abort()
   }, [comparable])
 
-  // Move to one of them if the app opened on a race these models cannot play.
+  // Move to a fully supported session if the app-wide race selector currently names a race that
+  // has no continuous track artifact. Prefer an explanation pack, but do not require one:
+  // deterministic commentary and the gated Agent still work from the lap snapshots.
   useEffect(() => {
     if (!playable.length) return
-    if (playable.some((r) => r.raceId === raceId)) return
-    // Prefer a race that has track geometry: without it this mode loses the animation and the
-    // clock, which is most of what distinguishes it from the replay.
-    changeRace((playable.find((r) => r.capabilities?.track) || playable[0]).raceId)
+    if (playable.some((item) => item.raceId === raceId)) return
+    changeRace((playable.find((item) => item.capabilities?.explanations) || playable[0]).raceId)
   }, [playable, raceId, changeRace])
 
   const race = playable.find((r) => r.raceId === raceId) || races.find((r) => r.raceId === raceId) || null
@@ -87,7 +101,8 @@ export default function SimulatedLive() {
         // A backtest does not always score from lap 1 - the opening laps can be excluded - so the
         // session starts where the predictions start rather than at a lap with nothing behind it.
         setMaxLap(value.lastAvailableLap || 0)
-        setLap(value.firstAvailableLap || 1)
+        setFirstAvailableLap(value.firstAvailableLap || 1)
+        setLap(0)
       })
       .catch((e) => e.name !== 'AbortError' && setError(e.message))
     return () => controller.abort()
@@ -97,11 +112,14 @@ export default function SimulatedLive() {
   // Carrying a chart or a commentary feed across races would put one race's words beside
   // another's numbers, which is the same failure the replay panel guards against.
   useEffect(() => {
-    setLap(1)
+    setLap(0)
     setPlaying(false)
     setSnapshot(null)
     setLaps([])
     setExplanations({})
+    setSelected('')
+    setHovered(null)
+    setOrder([])
     history.current = []
   }, [raceId])
 
@@ -114,6 +132,8 @@ export default function SimulatedLive() {
 
   const [track, setTrack] = useState(null)
   const [buffered, setBuffered] = useState(0)
+  const [selected, setSelected] = useState('')
+  const [hovered, setHovered] = useState(null)
   const buffer = useRef(null)
   const nowRef = useRef(0)
 
@@ -188,13 +208,16 @@ export default function SimulatedLive() {
   }, [playing, track])
   useEffect(() => {
     if (!track || !crossings.length) return
-    const reached = crossings.filter((t) => t <= nowRef.current).length + 1
+    // `crossings` contains completion times: zero crossings means pre-start/lap 1 in progress,
+    // not a completed lap-1 snapshot. The previous +1 exposed L1 before lights out.
+    const reached = crossings.filter((t) => t <= nowRef.current).length
     setLap((current) => {
-      const next = Math.min(Math.max(current, reached), maxLap || reached)
+      const available = reached >= firstAvailableLap ? reached : 0
+      const next = Math.min(Math.max(current, available), maxLap || available)
       if (next >= (maxLap || next) && playing) setPlaying(false)
       return next
     })
-  }, [uiTick, crossings, maxLap, playing, track])
+  }, [uiTick, crossings, maxLap, playing, track, firstAvailableLap])
 
   // One lap, from every release model, assembled into the shape the live page's components read.
   // Each model is a separate request because each has its own exported predictions; they are the
@@ -254,12 +277,20 @@ export default function SimulatedLive() {
   )[0]
   useEffect(() => {
     setExplanations({})
+    setExplainNote('')
     if (!raceId || !lap || !favourite?.driverId || !comparable.length) return undefined
     const controller = new AbortController()
     Promise.all(comparable.map((id) => api.raceExplanation(raceId, lap, favourite.driverId, id, { signal: controller.signal })
-      .then((value) => [shortName(id), value])
-      .catch((e) => { if (e.name === 'AbortError') throw e; return [id, null] })))
-      .then((pairs) => setExplanations(Object.fromEntries(pairs.filter(([, v]) => v?.lines?.length))))
+      .then((value) => [shortName(id), value, null])
+      .catch((e) => { if (e.name === 'AbortError') throw e; return [shortName(id), null, e] })))
+      .then((results) => {
+        const withLines = results.filter(([, v]) => v?.lines?.length)
+        setExplanations(Object.fromEntries(withLines.map(([id, value]) => [id, value])))
+        // Why the panel is empty, kept rather than discarded. Every one of these requests used to
+        // fail into a bare `null`, which left the panel with nothing to say and a hard-coded
+        // guess standing in for the reason.
+        setExplainNote(withLines.length ? '' : explainReason(results))
+      })
       .catch(() => {})
     return () => controller.abort()
   }, [raceId, lap, favourite?.driverId, comparable])
@@ -289,16 +320,18 @@ export default function SimulatedLive() {
   // race - `startedRace` is the race it has already run for.
   const [lights, setLights] = useState(false)
   const [startedRace, setStartedRace] = useState('')
-  const firstLap = useRef(1)
-  useEffect(() => { if (!snapshot) firstLap.current = lap }, [raceId, snapshot, lap])
-
   const play = useCallback(() => {
     const starting = !playing
-    setPlaying(starting)
-    if (starting && lap <= firstLap.current && startedRace !== raceId) {
+    if (starting && lap === 0 && startedRace !== raceId) {
       setStartedRace(raceId)
       setLights(true)
+      // The clock does not start here. It starts when the lights go out, in `onDone` below.
+      // Starting it on the click instead put the race six seconds ahead of its own start
+      // sequence: by the time the fifth light came on the cars had already been running, so
+      // the moment the lights and the tone were marking had nothing to do with the race.
+      return
     }
+    setPlaying(starting)
   }, [playing, lap, startedRace, raceId])
 
   // Read during render rather than mirrored into state: `uiTick` is what re-renders, and keeping
@@ -306,7 +339,22 @@ export default function SimulatedLive() {
   const elapsed = nowRef.current
   const [order, setOrder] = useState([])
   const activeShort = shortName(inRaceModelId)
-  const step = useCallback((by) => setLap((c) => (maxLap ? Math.min(Math.max(1, c + by), maxLap) : c)), [maxLap])
+  const step = useCallback((by) => setLap((current) => {
+    if (!maxLap) return current
+    return Math.min(Math.max(firstAvailableLap, current + by), maxLap)
+  }), [maxLap, firstAvailableLap])
+  const selectByCar = useCallback((car) => {
+    const row = snapshot?.drivers.find((driver) => driver.code === car.code)
+    if (row) setSelected(row.driverId)
+  }, [snapshot])
+  const selectedNumber = track && snapshot
+    ? track.drivers.find((driver) => driver.code === snapshot.drivers.find((row) => row.driverId === selected)?.code)?.driverNumber
+    : null
+  const shownDriver = hovered
+    || (track && selectedNumber ? track.drivers.find((driver) => driver.driverNumber === selectedNumber) : null)
+  const shownRow = snapshot?.drivers.find((driver) => driver.code === shownDriver?.code) || null
+  const shownOrder = order.find((car) => car.driverNumber === shownDriver?.driverNumber) || null
+  const leaderOnTrack = order[0] || null
 
   if (!races.length) return <Loading label="Loading races…" />
 
@@ -326,8 +374,10 @@ export default function SimulatedLive() {
 
     <Notice kind="warning">
       <b>This is a recording of {race?.name || raceId}, not a live session.</b> The race finished
-      long ago and the result is known; what is on screen is the state at lap {lap} and the
-      models' beliefs at that lap. If you want the session that is actually running now, the
+      long ago and the result is known; what is on screen is {lap
+        ? <>the state at lap {lap} and the models' beliefs at that lap</>
+        : <>the starting field before any completed-lap prediction is revealed</>}. If you want
+      the session that is actually running now, the
       {' '}<Link to="/live">Live page</Link> is the one that follows it.
     </Notice>
 
@@ -337,12 +387,16 @@ export default function SimulatedLive() {
           <span className="small muted">Race</span>
           <select value={raceId} onChange={(event) => changeRace(event.target.value)}>
             {playable.map((item) => (
-              <option key={item.raceId} value={item.raceId}>{item.name}</option>
+              <option key={item.raceId} value={item.raceId}>
+                {item.name}{item.capabilities?.explanations ? ' — full explanations' : ''}
+              </option>
             ))}
           </select>
         </label>
-        <button className="btn primary" onClick={play} disabled={!maxLap}>
-          {playing ? 'Pause' : 'Play'}
+        {/* Disabled through the start sequence: the race has not begun yet, so there is nothing
+            to pause, and a second click would restart the lights on top of themselves. */}
+        <button className="btn primary" onClick={play} disabled={!maxLap || lights}>
+          {lights ? 'Lights…' : playing ? 'Pause' : 'Play'}
         </button>
         <button className="btn" onClick={() => step(1)} disabled={!maxLap || lap >= maxLap}>Next lap</button>
         <div className="seg small" aria-label="Playback speed">
@@ -351,7 +405,8 @@ export default function SimulatedLive() {
           ))}
         </div>
         <span className="small muted">
-          Lap <b>{lap}</b>{maxLap ? ` / ${maxLap}` : ''}{track ? <> · {clock(Math.round(elapsed))} into the race at {speed}× real time</> : ' · stepped by hand (no track artifact)'}
+          {lap ? <>Lap <b>{lap}</b>{maxLap ? ` / ${maxLap}` : ''}</> : <b>Pre-start</b>}
+          {track ? <> · {clock(Math.round(elapsed))} into the race at {speed}× real time</> : ' · stepped by hand (no track artifact)'}
         </span>
       </div>
       {comparable.length > 1 && (
@@ -361,29 +416,48 @@ export default function SimulatedLive() {
         </div>
       )}
       {error && <Notice kind="error">{error}</Notice>}
-      <StartLights run={lights} onDone={() => setLights(false)} />
+      <StartLights run={lights} onDone={() => { setLights(false); setPlaying(true) }} />
     </Card>
 
-    {!snapshot ? (
-      <Card title="Waiting"><div className="empty">Press play to start the race.</div></Card>
-    ) : (
-      <>
-        {track && buffer.current && (
+    {track && buffer.current && (
           <div className="track-stage">
             <div className="track-wrap">
               <div className="track-head">
                 <b>On track</b>
                 <span className="small muted mono">{track.circuit} · {clock(Math.round(elapsed))}</span>
               </div>
+              <div className="track-overlay">
+                {leaderOnTrack && (
+                  <div className="race-status">
+                    <span className="rs-label">Leader</span>
+                    <span className="rs-leader" style={{ '--team': leaderOnTrack.colour }}>
+                      {leaderOnTrack.code}
+                    </span>
+                    <span className="rs-sep" />
+                    <span className="rs-label">Lap</span>
+                    <b>{lap ? `${lap} / ${maxLap}` : 'Formation'}</b>
+                    <span className="rs-sep" />
+                    <span className="rs-label">Running</span>
+                    <b>{order.length}</b>
+                  </div>
+                )}
+                <DriverCard
+                  driver={shownDriver}
+                  row={shownRow}
+                  position={shownOrder?.position}
+                  lap={shownOrder?.lap}
+                  lapsDown={leaderOnTrack && shownOrder ? Math.max(0, leaderOnTrack.lap - shownOrder.lap) : 0}
+                />
+              </div>
               <TrackMap
                 manifest={track}
                 bufferRef={buffer}
                 nowRef={nowRef}
-                selectedNumber={null}
-                onSelect={() => {}}
+                selectedNumber={selectedNumber}
+                onSelect={selectByCar}
                 onOrder={setOrder}
                 pitFlashes={null}
-                onHover={() => {}}
+                onHover={setHovered}
               />
               <p className="small muted track-caption">
                 Position along the track is measured. Which side a car is drawn on is not: the
@@ -393,10 +467,20 @@ export default function SimulatedLive() {
             </div>
             <aside className="order-panel">
               <div className="track-head"><b>Running order</b><span className="small muted">on track</span></div>
-              <RunningOrder order={order} count={5} selectedNumber={null} onSelect={() => {}} lap={lap} />
+              <RunningOrder order={order} count={5} selectedNumber={selectedNumber}
+                onSelect={selectByCar} lap={lap} />
+              <RaceCommentary snapshot={snapshot} activeModel={inRaceModelId}
+                mode="simulatedLive" raceId={raceId} />
             </aside>
           </div>
-        )}
+    )}
+
+    {!snapshot ? (
+      <Card title="Predictions"><div className="empty">
+        {playing ? 'The race is under way. The first prediction appears when lap 1 is complete.' : 'Press play to start the race. No lap prediction is revealed before lights out.'}
+      </div></Card>
+    ) : (
+      <>
 
         <Card title="Win probability through the race">
           <ProbabilityChart
@@ -407,17 +491,13 @@ export default function SimulatedLive() {
             byModel={false}
             totalLaps={maxLap}
             throughLap={lap}
-            selectedId=""
-            onSelect={() => {}}
+            selectedId={selected}
+            onSelect={setSelected}
           />
           <p className="small muted track-caption">
             Only the laps this session has played are drawn. The axis is the full race distance,
             so the shape does not rescale as it goes.
           </p>
-        </Card>
-
-        <Card title="Live commentary" right={<span className="small muted">simulated</span>}>
-          <RaceCommentary snapshot={snapshot} activeModel={activeShort} mode="simulatedLive" raceId={raceId} />
         </Card>
 
         <Card title={`Why, at lap ${lap}`}>
@@ -427,13 +507,38 @@ export default function SimulatedLive() {
             active={activeShort}
             driverCode={favourite?.code}
             lap={lap}
+            note={explainNote}
           />
         </Card>
 
-        <TimingTower drivers={snapshot.drivers} lap={lap} selectedId="" onSelect={() => {}} />
+        <Card title="Ask the Race Agent" right={<span className="small muted">{race?.name || raceId} · through lap {lap}</span>}>
+          <RaceChat snapshot={snapshot} activeModel={inRaceModelId}
+            mode="simulatedLive" raceId={raceId} />
+        </Card>
+
+        <TimingTower drivers={snapshot.drivers} lap={lap} selectedId={selected} onSelect={setSelected} />
       </>
     )}
   </div>
+}
+
+// Why the reasons panel has nothing in it, said from what the server actually answered rather
+// than from a guess. The three cases are genuinely different things to do something about: a race
+// whose pack was never published, a lap the pack does not cover, and a request that broke.
+function explainReason(results) {
+  const errors = results.map(([, , error]) => error).filter(Boolean)
+  if (!errors.length) return 'None of the models produced a sentence for this lap.'
+  if (errors.every((error) => error.status === 503)) {
+    return 'No explanation pack has been published for this race yet, so there are no per-lap '
+      + 'reasons to show. The probabilities above are unaffected — they come from the models '
+      + 'themselves, not from the pack.'
+  }
+  if (errors.every((error) => error.status === 404)) {
+    return 'The pack for this race has nothing at this lap for the car shown. A lap is explained '
+      + 'by how it differs from the lap before, so a session’s first settled lap has nothing '
+      + 'to have moved from.'
+  }
+  return `The explanations could not be loaded: ${errors[0].message}`
 }
 
 // The replay artifacts are named by model id; the snapshot payload and the chart speak the short

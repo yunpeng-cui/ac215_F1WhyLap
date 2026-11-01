@@ -12,6 +12,8 @@ import Explanations from '../components/Explanations.jsx'
 import RaceCommentary from '../components/RaceCommentary.jsx'
 import RaceChat from '../components/RaceChat.jsx'
 import { ProgressBuffer } from '../data/replay.js'
+import { countdown, localTime } from '../data/upcoming.js'
+import QualifyingResult from '../components/QualifyingResult.jsx'
 
 // How often each thing is asked for. Named rather than inline because the page states them: a
 // viewer watching cars move at 60 Hz deserves to know the model underneath speaks once a lap.
@@ -32,24 +34,6 @@ const CHART_CARS = 5
 // the chart would then draw five identical grey curves and the legend would be the only way to
 // tell the cars apart.
 const FALLBACK_COLOURS = ['#e8453c', '#2f6fde', '#f0a202', '#1f9d61', '#9b5de5', '#00a7b5']
-
-function countdown(seconds) {
-  if (seconds == null) return ''
-  const s = Math.max(0, seconds)
-  const d = Math.floor(s / 86400)
-  const h = Math.floor((s % 86400) / 3600)
-  const m = Math.floor((s % 3600) / 60)
-  if (d) return `${d}d ${h}h`
-  if (h) return `${h}h ${String(m).padStart(2, '0')}m`
-  return `${m}m`
-}
-
-function localTime(iso) {
-  if (!iso) return '—'
-  return new Date(iso).toLocaleString(undefined, {
-    weekday: 'short', month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit',
-  })
-}
 
 /**
  * How fast the page is actually running, measured rather than claimed.
@@ -337,6 +321,12 @@ export default function Live() {
   // can be showing a finished race from a different weekend. Any sentence about "these numbers"
   // has to check this first, or it labels one session's figures with another session's caveat.
   const showingLive = Boolean(live && snapshot && String(snapshot.sessionKey) === String(live.sessionKey))
+  // The session this page is about: the one running, or the one it is waiting for. Both the
+  // countdown and the qualifying order are asked for by this key, so they can never end up
+  // describing two different races. Written as "<circuit> <name>" wherever it is shown, because
+  // OpenF1's `name` is the session type alone - "Race", "Practice 1" - and on its own says
+  // nothing about which weekend is meant.
+  const upNext = live || next?.[0] || null
 
   return <div className="stack live-page">
     <div className="page-head">
@@ -381,7 +371,16 @@ export default function Live() {
         )}
       </Card>
     ) : (
-      <Card title="Nothing running right now">
+      <Card title={upNext ? `Next: ${upNext.circuit} ${upNext.name}` : 'Nothing running right now'}>
+        {upNext && (
+          // The next session named at the top rather than only in the list at the foot of the
+          // page. Someone opening this page before a race wants to know when it starts, and the
+          // answer was eight screens down under everything that is empty until it does.
+          <p className="live-next">
+            <b>{localTime(upNext.startsAt)}</b> — in {countdown(upNext.secondsUntilStart)}.{' '}
+            This page starts following it once the collector is running on the laptop.
+          </p>
+        )}
         <p className="small muted">
           When a session is live this page follows it. In the meantime every finished race is in
           the replay, where the same model runs against the same track view.
@@ -620,6 +619,10 @@ export default function Live() {
         <LiveCadence bufferRef={buffer} nowRef={nowRef} />
       </>
     )}
+
+    {/* Above the calendar: before the race it is the only concrete thing on the page, and during
+        it, it is what every probability is implicitly being compared against. */}
+    {upNext && <QualifyingResult sessionKey={upNext.sessionKey} />}
 
     <Card title="Next sessions" right={<span className="small muted">from OpenF1</span>}>
       {!next?.length ? <div className="empty">No upcoming sessions on the calendar.</div> : (

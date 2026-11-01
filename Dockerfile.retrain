@@ -42,6 +42,15 @@ COPY scripts/ ./scripts/
 COPY .dvc/ ./.dvc/
 COPY data/processed.dvc ./data/processed.dvc
 
+# DVC assumes it is inside a git working copy and refuses to run without one:
+#     ERROR: /app is not a git repository
+# The image has no `.git` on purpose - it is 100 MB of history the job never reads, and the
+# build context excludes it. `core.no_scm` tells DVC to work from the pointer files alone, which
+# is all it needs here: `dvc pull data/processed.dvc` resolves an md5 against the remote and has
+# no use for revisions. Written to `.dvc/config.local`, so the repository's own config is
+# untouched and a developer's `dvc pull` still behaves normally.
+RUN dvc config --local core.no_scm true
+
 # No CMD with baked-in arguments. The cut to train up to is a property of the run, not of the
 # image, and an image that defaults to some particular race would eventually train the wrong one
 # quietly. Vertex AI passes the arguments.

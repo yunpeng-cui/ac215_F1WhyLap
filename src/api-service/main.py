@@ -317,8 +317,41 @@ def load_prerace() -> pd.DataFrame:
     return df
 
 
+def _inrace_by_family() -> dict[str, str]:
+    """Family name -> full model id, for the short names the live path speaks.
+
+    `live_runner.py` names its models by family alone - `condlogit`, `ebm`, `lightgbm` - because
+    the bundle it refits before each session is not any one published artifact, and the live
+    snapshot carries those names into the page. The page then hands them to the agent, which has
+    no fuller id to send, so this registry has to accept them or every in-race tool 422s during
+    the session the whole thing exists for.
+
+    A family resolves to its F0+F1 artifact: `FEATURE_SETS = ["F1"]` in the runner, so that is the
+    published model the live one is a refit of. That is also what settles `logreg`, which is two
+    models here - the MS2 v0.2 one and the F0+F1 one - and resolves to the F0+F1 one because that
+    is the one the live `logreg` is. A family the rule cannot narrow to exactly one id is left out
+    rather than guessed at, so it is refused by name instead of quietly answered about the wrong
+    artifact. Derived from the registry above rather than typed out again, so a model added there
+    does not need a second edit here to stay reachable.
+    """
+    families: dict[str, list[str]] = {}
+    for model_id in INRACE_MODELS:
+        match = re.match(r"inrace-([a-z]+)-", model_id)
+        if match:
+            families.setdefault(match.group(1), []).append(model_id)
+    resolved = {}
+    for family, ids in families.items():
+        preferred = [i for i in ids if "-f0f1-" in i] or ids
+        if len(preferred) == 1:
+            resolved[family] = preferred[0]
+    return resolved
+
+
+INRACE_BY_FAMILY = _inrace_by_family()
+
+
 def inrace_model(model_id: str) -> dict:
-    model = INRACE_MODELS.get(model_id)
+    model = INRACE_MODELS.get(model_id) or INRACE_MODELS.get(INRACE_BY_FAMILY.get(model_id, ""))
     if model is None:
         raise HTTPException(422, f"unknown in-race model: {model_id}")
     return model
@@ -365,6 +398,29 @@ def race_rows(df: pd.DataFrame, selected_race_id: str) -> pd.DataFrame:
     if rows.empty:
         raise HTTPException(404, f"race {selected_race_id} not found")
     return rows
+
+
+def explained_races() -> set[str]:
+    """Race ids that have an explanation pack installed, from the files that are actually there.
+
+    Scored and explained are not the same coverage and never have been: a model scores every race
+    in its backtest, while a pack is generated per race and only one is published so far. The page
+    had no way to tell them apart, so it offered all 24 replayable races and then showed an empty
+    reasons panel on 23 of them - under a sentence blaming the lap.
+
+    Read fresh rather than cached: a pack arriving mid-session should show up on the next request,
+    not after a restart, and this is one `iterdir` over a directory of tens of files.
+    """
+    if not EXPLANATION_ROOT.exists():
+        return set()
+    found = set()
+    for path in EXPLANATION_ROOT.glob("*.json"):
+        # `2024-20-condlogit.json`; the per-driver packs beside them carry a fourth segment and
+        # are matched by this too, which is right - they explain the same race.
+        match = re.match(r"(\d{4})-(\d{2})-", path.name)
+        if match:
+            found.add(race_id(int(match.group(1)), int(match.group(2))))
+    return found
 
 
 # One catalog entry per race, flagged with what it supports (pre-race forecast or replay)
@@ -422,8 +478,13 @@ def races(
                 catalog[key]["capabilities"][capability] = True
             else:
                 catalog[key] = value
+    # Capabilities that come from files rather than from a scored artifact. `explanations` is
+    # separate from `replay` on purpose: a race can be replayed with no pack to read, which is
+    # true of 23 of the 24 offered here, and the page needs to be able to say so.
+    explained = explained_races()
     for key, value in catalog.items():
         value["capabilities"]["track"] = track_dir(key).exists()
+        value["capabilities"]["explanations"] = key in explained
     rows = list(catalog.values())
     if season is not None:
         rows = [row for row in rows if row["season"] == season]
@@ -452,8 +513,16 @@ def models(task: Literal["preRace", "inRace"]):
     if task == "preRace":
         return list(PRERACE_MODELS.values())
     detail = release_manifest().get("detail") or {}
-    return [
-        {
+    rows = []
+    for model in INRACE_MODELS.values():
+        manifest_path = model["dir"] / "manifest.json"
+        manifest = {}
+        if manifest_path.exists():
+            try:
+                manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+            except (OSError, json.JSONDecodeError):
+                manifest = {}
+        rows.append({
             "id": model["id"],
             "name": model["name"],
             "version": model["version"],
@@ -469,9 +538,17 @@ def models(task: Literal["preRace", "inRace"]):
             # The reproduction check behind this model's explanations, or None when it has not
             # been run. The page is expected to say which of those two it is.
             "verification": (detail.get(model.get("explains", "")) or {}).get("verification"),
-        }
-        for model in INRACE_MODELS.values()
-    ]
+            # Artifact-owned training configuration. The Developer Center reads this rather than
+            # maintaining a second, hand-written copy that drifts when tuning changes.
+            "builtAt": manifest.get("builtAt"),
+            "dataVersion": manifest.get("dataVersion"),
+            "period": manifest.get("period"),
+            "config": manifest.get("config"),
+            "features": manifest.get("features"),
+            "rows": manifest.get("rows"),
+            "races": manifest.get("races"),
+        })
+    return rows
 
 
 # Pre-race forecast for one race, sorted by win probability
@@ -934,6 +1011,36 @@ def slice_progress(directory: Path, from_s: float, to_s: float) -> Response:
     )
 
 
+@app.get("/api/live/qualifying")
+def live_qualifying(session_key: int | None = None):
+    """How the field qualified for a race session - the classification, not the starting grid.
+
+    Written by `live_runner.py qualifying` on the laptop and read from disk here, like every other
+    live artifact (ADR-004). It has to be readable *before* the race begins, which is why it does
+    not hang off `latest_snapshot()` the way the others do: at that point no snapshot exists yet.
+
+    `session_key` is the race's, not qualifying's - the file is named for the race it is the grid
+    for. Without one, the newest file wins, which is right while a weekend is being followed and
+    wrong once it is over, so the caller gets `raceSessionKey` back and can check it is the race
+    it meant.
+    """
+    if not LIVE_ROOT.exists():
+        raise HTTPException(404, "no qualifying classification has been published")
+    if session_key is not None:
+        path = LIVE_ROOT / str(session_key) / "qualifying.json"
+        if not path.exists():
+            raise HTTPException(404, f"no qualifying classification for session {session_key}")
+    else:
+        found = sorted(LIVE_ROOT.glob("*/qualifying.json"), key=lambda p: p.stat().st_mtime)
+        if not found:
+            raise HTTPException(404, "no qualifying classification has been published")
+        path = found[-1]
+    try:
+        return json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError) as exc:
+        raise HTTPException(503, f"the qualifying classification could not be read: {exc}") from exc
+
+
 @app.get("/api/live/track")
 def live_track():
     """Track geometry and driver list for the session being collected."""
@@ -1127,27 +1234,47 @@ def evaluation(task: Literal["preRace", "inRace"], model_id: str, split: str = "
             },
             "protocol": data["protocol"],
         }
-    if split == "validation":
-        raise HTTPException(404, "the in-race handoff has no validation split")
     model = inrace_model(model_id)
     path = model["dir"] / "metrics.json"
     if not path.exists():
         raise HTTPException(503, "in-race metrics are not installed")
     data = json.loads(path.read_text(encoding="utf-8"))
-    metrics = data[split]
+    # v0.2 stored splits at the root. The expanding-window candidates store them under
+    # `metrics`, then under the model id, because one export can carry several configurations.
+    split_root = data.get("metrics", data)
+    if split not in split_root:
+        raise HTTPException(404, f"split {split} is unavailable for {model_id}")
+    metrics = split_root[split]
+    if model_id in metrics:
+        metrics = metrics[model_id]
     overall = metrics.get("all", metrics)
+    manifest = {}
+    manifest_path = model["dir"] / "manifest.json"
+    if manifest_path.exists():
+        try:
+            manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+        except (OSError, json.JSONDecodeError):
+            manifest = {}
     return {
         "task": task,
         "modelId": model_id,
         "modelVersion": model["version"],
         "split": split,
         "sampleUnit": "driver-lap snapshot",
-        "counts": {"rows": overall.get("rows")},
+        "counts": {k: v for k, v in {"rows": overall.get("rows"), "races": overall.get("races")}.items()
+                   if v is not None},
         "metrics": metrics,
+        "config": manifest.get("config"),
+        "features": manifest.get("features"),
+        "dataVersion": manifest.get("dataVersion"),
+        "builtAt": manifest.get("builtAt"),
         "trainRaces": data.get("train_races"),
         "testRaces": data.get("test_races"),
         "protocol": (
-            "Chronological race split: 124 training races and 46 held-out test races. No validation split was exported."
+            "Expanding-window validation: each race is scored by a model retrained only on "
+            "strictly earlier races. All laps from one race stay in the same fold."
+            if split == "validation" else
+            "Chronological race split; all laps from one race stay on the same side of the split."
         ),
     }
 
@@ -1213,7 +1340,10 @@ def agent_query(query: AgentQuery):
             history=[turn.model_dump() for turn in query.history],
         )
     except AgentNotConfigured as exc:
-        raise HTTPException(503, "The Race Agent is not configured on this server (missing DEEPSEEK_API_KEY).") from exc
+        # The reason, not a guess at it: "missing DEEPSEEK_API_KEY" was wrong whenever the key was
+        # present but unusable, and sent whoever was reading it to look for a variable that was
+        # already there. `key_problem` names the shape and never the value.
+        raise HTTPException(503, f"The Race Agent is not configured on this server: {exc}.") from exc
     except AgentUpstreamError as exc:
         raise HTTPException(502, f"The language model service failed: {exc}") from exc
 

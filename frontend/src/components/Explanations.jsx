@@ -12,17 +12,17 @@ import { modelName } from './ModelSwitch.jsx'
  * through verbatim. Nothing here rewrites, ranks or summarises them: a rendered explanation that
  * this page then edited would no longer be an explanation of the model.
  */
-export default function Explanations({ explanations, models, active, driverCode, lap }) {
+export default function Explanations({ explanations, models, active, driverCode, lap, note }) {
   const ids = (models?.length ? models : Object.keys(explanations || {})).filter(
     (id) => explanations?.[id],
   )
   if (!ids.length) {
-    return (
-      <div className="empty">
-        No explanation yet. The first settled lap of a session has no previous lap to have moved
-        from, so there is nothing to attribute.
-      </div>
-    )
+    // `note` is what the server said, passed down by the caller. The sentence this replaced named
+    // a cause instead - that the lap was the session's first and so had nothing to have moved
+    // from. That is a real reason, and it was almost never this one: most races here have no
+    // explanation pack published at all, so it was wrong on every lap of all of them. A plausible
+    // wrong reason costs more than no reason, because it stops the reader looking.
+    return <div className="empty">{note || 'No explanation was returned for this lap.'}</div>
   }
   return (
     <>

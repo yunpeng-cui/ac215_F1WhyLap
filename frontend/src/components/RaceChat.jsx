@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { api } from '../data/api.js'
 import { agentContext } from '../data/agentContext.js'
+import Markdown from './Markdown.jsx'
 
 /**
  * Ask about the session that is on screen.
@@ -55,7 +56,9 @@ export default function RaceChat({ snapshot, activeModel, mode = 'live', raceId 
         {chat.map((message, i) => (
           <article key={i} className={`chat-row ${message.role}${message.error ? ' error' : ''}`}>
             <span className="chat-who">{message.role === 'user' ? 'You' : 'Agent'}</span>
-            <p>{message.content}</p>
+            {message.role === 'assistant' && !message.error
+              ? <Markdown text={message.content} />
+              : <p>{message.content}</p>}
           </article>
         ))}
         {asking && <p className="small muted chat-thinking">Thinking…</p>}

@@ -63,6 +63,10 @@ export const api = {
       options,
     ),
   liveStatus: (options) => request('/live/status', options),
+  // The race session's key, not qualifying's: the pack is named for the race it is the order for.
+  // Without one the API serves the newest pack it has, which is right while a weekend is running.
+  qualifying: (sessionKey, options) =>
+    request(sessionKey ? `/live/qualifying?session_key=${encodeURIComponent(sessionKey)}` : '/live/qualifying', options),
   liveSnapshot: (options) => request('/live/snapshot', options),
   liveHistory: (options) => request('/live/history', options),
   liveTrack: (options) => request('/live/track', options),

@@ -151,6 +151,17 @@ def test_last_round_is_forced_to_answer(fake_llm):
     assert llm.requests[-1]["tools"] is None
 
 
+# A reasoning-capable endpoint can occasionally return a valid envelope with no visible content.
+# The gateway retries once as text-only instead of exposing a transient empty completion to users.
+def test_empty_completion_retries_as_text_only(fake_llm):
+    llm = fake_llm(reply(""), reply("The lap-one probabilities reflect the first completed snapshot."))
+    response = client.post("/api/agent/query", json={"question": "Why does lap one look this way?"})
+    assert response.status_code == 200
+    assert response.json()["answer"].startswith("The lap-one probabilities")
+    assert llm.requests[1]["tools"] is None
+    assert "no visible answer" in llm.requests[1]["messages"][-1]["content"]
+
+
 # DeepSeek failure -> 502
 def test_upstream_failure_is_502(fake_llm, monkeypatch):
     def broken(messages, tools, api_key, system=""):

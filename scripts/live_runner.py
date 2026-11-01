@@ -41,6 +41,7 @@ import entry_list  # noqa: E402
 import features as feature_sets  # noqa: E402
 import live_tables  # noqa: E402
 import live_track  # noqa: E402
+import pipeline_log  # noqa: E402
 import process_inrace  # noqa: E402
 from live_session import ReplayPoller, RestPoller, SessionStore, location_window  # noqa: E402
 from openf1_client import OpenF1Client  # noqa: E402
@@ -443,6 +444,166 @@ def snapshot_payload(frame: pd.DataFrame, payload: dict, report: dict, coverage:
     }
 
 
+def tick_log(payload: dict, out: dict | None, started: float, reason: str = "") -> None:
+    """One `live_tick` JSON line per tick, beside the human line.
+
+    Every other step of this pipeline logs through `pipeline_log` - that is what Cloud Logging
+    parses into fields and what `docs/monitoring.md` covers - and the live runner was the one
+    that did not. It printed `[tick] lap 71/71 SAI 81.1%` and nothing else, so the session this
+    whole project exists to serve was the only one that could not be grepped, counted or charted
+    afterwards. A race lasts two hours and happens once; there is no re-running it to get the
+    numbers back.
+
+    A skipped tick is logged too, with its reason. Those are not failures - waiting for the first
+    timed lap is the normal start of every session - but "nothing scored for eleven minutes" is
+    only visible if the quiet ticks say so themselves.
+    """
+    duration_ms = round((time.monotonic() - started) * 1000, 1)
+    common = {
+        "session_key": payload.get("sessionKey"),
+        "event_name": payload.get("eventName", ""),
+        "duration_ms": duration_ms,
+    }
+    if out is None:
+        pipeline_log.log_event(
+            "live_tick", f"[tick] nothing scored: {reason}", scored=False, reason=reason, **common
+        )  # fmt: skip
+        return
+    drivers = out.get("drivers") or []
+    # Per model, the car it rates highest and by how much. The models disagree about the level far
+    # more than the order, and a log that records only the highlighted one cannot show that later.
+    top = {}
+    for model_id in out.get("models") or []:
+        rated = [(d.get("winProbabilityBy", {}).get(model_id), d.get("code")) for d in drivers]
+        best = max(((p, c) for p, c in rated if p is not None), default=None)
+        if best is not None:
+            top[model_id] = {"driver": best[1], "win": round(float(best[0]), 5)}
+    pipeline_log.log_event(
+        "live_tick",
+        f"[tick] lap {out.get('lap')}/{out.get('totalLaps')} scored for {len(drivers)} cars",
+        scored=True, lap=out.get("lap"), total_laps=out.get("totalLaps"), cars=len(drivers),
+        laps_spanned=out.get("lapsSpanned"), probability_sum=out.get("probabilitySum"),
+        models=out.get("models"), primary_model=out.get("primaryModel"), top_by_model=top,
+        # A degraded tick still publishes and still looks healthy on the page; the reason it is
+        # serving one model instead of three only exists here.
+        degraded=out.get("degraded"), degraded_reason=out.get("degradedReason", ""),
+        explained_driver=out.get("explainedDriver"), **common,
+    )  # fmt: skip
+
+
+# ---------- the qualifying classification ----------
+
+
+def _last_present(values) -> tuple[float | None, int | None]:
+    """The last non-null entry of a per-segment list, and which segment it came from (1-based).
+
+    OpenF1 gives qualifying times and gaps as `[Q1, Q2, Q3]`, padded with nulls for the segments a
+    driver never reached. The last one present is their final say - but *which* segment it is
+    matters and is returned with it: a Q1 gap is measured against the Q1 leader, so printing it
+    in the same column as a Q3 gap, unlabelled, invents a comparison that was never made.
+    """
+    if isinstance(values, (int, float)):
+        return float(values), None
+    present = [(i, v) for i, v in enumerate(values or [], start=1) if v is not None]
+    if not present:
+        return None, None
+    index, value = present[-1]
+    return float(value), index
+
+
+def qualifying_rows(client: OpenF1Client, quali_key: int) -> list[dict]:
+    """One row per car in a finished qualifying session, in classified order."""
+    results = client.get("session_result", session_key=quali_key)
+    drivers = {int(d["driver_number"]): d for d in client.get("drivers", session_key=quali_key)}
+    rows = []
+    for row in results:
+        number = int(row["driver_number"])
+        driver = drivers.get(number, {})
+        best, best_segment = _last_present(row.get("duration"))
+        gap, gap_segment = _last_present(row.get("gap_to_leader"))
+        rows.append(
+            {
+                "position": row.get("position"),
+                "driverNumber": number,
+                "code": driver.get("name_acronym"),
+                "name": driver.get("full_name"),
+                "team": driver.get("team_name"),
+                "colour": f"#{driver['team_colour']}" if driver.get("team_colour") else None,
+                "laps": row.get("number_of_laps"),
+                "best": best,
+                "bestSegment": best_segment,
+                "gapToLeader": gap,
+                "gapSegment": gap_segment,
+                "dnf": bool(row.get("dnf")),
+                "dns": bool(row.get("dns")),
+                "dsq": bool(row.get("dsq")),
+            }
+        )
+    # A car with no position is not an ordering of zero - it is unclassified, and sorting it to
+    # the front would put it on pole. Mexico 2026 has one: car 30 (LAW) comes back with
+    # `position: null` and `number_of_laps: 0` while still carrying Q2 and Q3 times of 77.207 and
+    # 77.029 - quick enough for the top half of the grid. Whatever that means, this endpoint does
+    # not say, so the row is carried through as it is and the page reports it as unclassified
+    # rather than guessing at a reason. Unclassified cars sort last, in car-number order.
+    return sorted(rows, key=lambda r: (r["position"] is None, r["position"] or 0, r["driverNumber"]))
+
+
+def publish_qualifying(client: OpenF1Client, race_session_key: int, out_dir: str) -> dict | None:
+    """Write the meeting's qualifying classification beside the race's live artifacts.
+
+    Fetched here, on the laptop, and served from disk by the API - the same split as every other
+    live artifact (ADR-004). It matters more than usual for this one: OpenF1 restricts all access
+    from thirty minutes before a session until it ends, which is exactly the window the race page
+    is open. A grid fetched at display time would be unavailable for the whole race.
+
+    The result is the *qualifying classification*, not the starting grid. Penalties, pit-lane
+    starts and stewards' decisions are applied afterwards and are not in this endpoint, so the
+    page must not call it a grid. See the `isStartingGrid: False` in the payload.
+    """
+    sessions = client.get("sessions", allow_missing=True, session_key=race_session_key)
+    if not sessions:
+        print(f"[quali] no session {race_session_key} in OpenF1; skipping the classification", flush=True)
+        return None
+    race = sessions[0]
+    meeting = race.get("meeting_key")
+    siblings = client.get("sessions", allow_missing=True, meeting_key=meeting)
+    quali = [s for s in siblings if str(s.get("session_name", "")).strip().lower() == "qualifying"]
+    if not quali:
+        print(f"[quali] meeting {meeting} has no qualifying session; skipping", flush=True)
+        return None
+    # The latest one, so a re-run qualifying supersedes the abandoned attempt rather than tying.
+    session = sorted(quali, key=lambda s: str(s.get("date_start") or ""))[-1]
+    rows = qualifying_rows(client, int(session["session_key"]))
+    body = {
+        "raceSessionKey": race_session_key,
+        "qualifyingSessionKey": int(session["session_key"]),
+        "eventName": race.get("meeting_name") or race.get("circuit_short_name") or "",
+        "circuit": race.get("circuit_short_name"),
+        "country": race.get("country_name"),
+        "sessionEndedAt": session.get("date_end"),
+        "fetchedAt": datetime.now(timezone.utc).isoformat(),
+        # Read by the page, which must not label this a grid. Stated in the payload rather than
+        # left to the frontend to remember, so there is one place the claim is made.
+        "isStartingGrid": False,
+        "rows": rows,
+    }
+    os.makedirs(out_dir, exist_ok=True)
+    publish(os.path.join(out_dir, "qualifying.json"), body)
+    classified = [r for r in rows if r["position"] is not None]
+    print(
+        f"[quali] {len(rows)} cars from session {session['session_key']}, "
+        f"{len(classified)} classified -> {out_dir}",
+        flush=True,
+    )
+    pipeline_log.log_event(
+        "qualifying_published", f"[quali] {len(rows)} cars for session {race_session_key}",
+        session_key=race_session_key, qualifying_session_key=int(session["session_key"]),
+        cars=len(rows), classified=len(classified),
+        order=[r["code"] for r in classified],
+    )  # fmt: skip
+    return body
+
+
 def publish(path: str, body: dict) -> None:
     """Write a JSON file so that a reader never sees it half-written.
 
@@ -571,8 +732,10 @@ def tick(
     # is anchored on the first lap's timestamp - so building the tables raises, and a perfectly
     # healthy collector waiting for cars to go out logs an exception every fifteen seconds that
     # is indistinguishable from a real failure. Say what is actually true instead.
+    started = time.monotonic()
     if not store.count("laps"):
         note(out_dir, payload, "no lap has been recorded yet", store)
+        tick_log(payload, None, started, "no lap has been recorded yet")
         if verbose:
             print("  [tick] no laps yet; waiting for the session to start", flush=True)
         return None
@@ -586,6 +749,7 @@ def tick(
     )
     if tables.get("laps") is None or tables["laps"].empty:
         note(out_dir, payload, "cars are on track but no timed lap is complete", store)
+        tick_log(payload, None, started, "cars are on track but no timed lap is complete")
         # Cars are circulating but nobody has completed a timed lap: every lap row so far is an
         # out lap, with no duration. This returned silently, so the log showed track samples
         # climbing and not one word about the model - indistinguishable from a tick that was
@@ -608,6 +772,7 @@ def tick(
         entry=entry,
     )
     if frame is None:
+        tick_log(payload, None, started, f"excluded by the processor: {report.get('reason')}")
         if verbose:
             print(f"  [tick] excluded: {report.get('reason')}", flush=True)
         return None
@@ -622,6 +787,10 @@ def tick(
     os.makedirs(out_dir, exist_ok=True)
     for name, body in (("snapshot", out), ("history", history_payload(scored, payload, bundle))):
         publish(os.path.join(out_dir, f"{name}.json"), body)
+    # After the publish, so `duration_ms` is the whole tick: polling, scoring and writing. That is
+    # the number worth watching against the interval, since a tick slower than the interval means
+    # the runner is falling behind the race rather than keeping up with it.
+    tick_log(payload, out, started)
     if verbose:
         leader = out["drivers"][0] if out["drivers"] else {}
         print(
@@ -710,6 +879,24 @@ def run(
     out_dir = os.path.join(ARTIFACT_ROOT, "live", str(session_key))
     mode = f"replay x{speed:g}" if replay else "live"
     print(f"[run] session {session_key}, {mode}, every {interval:g}s -> {out_dir}", flush=True)
+    pipeline_log.log_event(
+        "live_start", f"[run] following session {session_key} ({mode})", session_key=session_key,
+        event_name=payload.get("eventName", ""), mode=mode, interval_s=interval,
+        total_laps=payload.get("totalLaps"), out_dir=out_dir,
+        # Which models this run can actually serve, said at the start rather than inferred later
+        # from the ticks. A bundle that failed to load is the difference between three curves and
+        # one, and it is decided here, once, before the session begins.
+        models=bundle["modelIds"], degraded_reason=bundle.get("degradedReason", ""),
+    )  # fmt: skip
+
+    # Fetched once here rather than left to a separate command someone has to remember on the
+    # morning of a race. Skipped when the file already exists, so a restart mid-session does not
+    # spend a request on something that cannot change - qualifying is over before the race starts.
+    if not replay and not os.path.exists(os.path.join(out_dir, "qualifying.json")):
+        try:
+            publish_qualifying(client, session_key, out_dir)
+        except Exception as exc:  # noqa: BLE001 - a missing grid must not stop a race being recorded
+            print(f"[quali] could not publish the classification: {exc!r}", flush=True)
 
     track, session = None, None
     ticks = 0
@@ -746,6 +933,13 @@ def run(
             try:
                 tick(store, entry, payload, bundle, out_dir, session)
             except Exception as exc:  # noqa: BLE001 - one bad tick must not end the race
+                # ERROR severity, so a failing tick is one `severity=ERROR` filter away rather
+                # than something to be found by eye in two hours of scrollback.
+                pipeline_log.log_event(
+                    "live_tick_failed", f"[tick] failed: {exc!r}"[:500], severity="ERROR",
+                    session_key=session_key, event_name=payload.get("eventName", ""),
+                    tick=ticks, error=repr(exc)[:300],
+                )  # fmt: skip
                 print(f"  [tick] failed: {exc!r}", flush=True)
             if getattr(source, "finished", False):
                 print("[run] replay reached the end of the session", flush=True)
@@ -755,6 +949,14 @@ def run(
     except KeyboardInterrupt:
         print("\n[run] stopped; the store and the last snapshot are kept", flush=True)
     finally:
+        # In `finally`, so the line exists however the run ended - stopped by hand, out of ticks,
+        # or carried out by an exception. A run that logged a start and never a stop is the one
+        # case worth noticing afterwards, and that only reads as missing if the stop is reliable.
+        pipeline_log.log_event(
+            "live_stop", f"[run] stopped after {ticks} ticks", session_key=session_key,
+            event_name=payload.get("eventName", ""), ticks=ticks,
+            rows={name: store.count(name) for name in ("laps", "position", "drivers", "weather")},
+        )  # fmt: skip
         client.close()
         store.close()
 
@@ -777,9 +979,20 @@ def main() -> None:
     run_parser.add_argument("--db")
     run_parser.add_argument("--no-track", action="store_true", help="timing only; skip car positions")
 
+    quali_parser = sub.add_parser(
+        "qualifying", help="publish the meeting's qualifying classification for a race session"
+    )
+    quali_parser.add_argument("--session", type=int, required=True, help="the RACE session key")
+
     args = parser.parse_args()
     if args.command == "fit":
         fit(args.processed, args.before_season, args.before_round)
+    elif args.command == "qualifying":
+        client = OpenF1Client()
+        try:
+            publish_qualifying(client, args.session, os.path.join(ARTIFACT_ROOT, "live", str(args.session)))
+        finally:
+            client.close()
     else:
         run(args.entry, args.interval, args.replay, args.speed, args.max_ticks, args.db, args.no_track)
 

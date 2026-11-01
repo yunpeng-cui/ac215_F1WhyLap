@@ -39,9 +39,9 @@ function InRaceEvaluation({ data }) {
     <table className="table"><thead><tr><th>Stage</th><th>Snapshots</th><th>Win Brier<br/><span className="muted">model / leader</span></th><th>Podium Brier<br/><span className="muted">model / top 3</span></th><th>Winner top-pick<br/><span className="muted">model / leader</span></th></tr></thead>
       <tbody>{rows.map(([label, row]) => <tr key={label}>
         <td><b>{label}</b></td><td>{row.rows?.toLocaleString() || 'N/A'}</td>
-        <td>{format(row.win_brier?.model)} / {format(row.win_brier?.leader_baseline)}</td>
-        <td>{format(row.podium_brier?.model)} / {format(row.podium_brier?.top3_baseline)}</td>
-        <td>{format(row.winner_top_pick?.model, true)} / {format(row.winner_top_pick?.leader_baseline, true)}</td>
+        <td>{format(row.win_brier?.model)} / {format(row.win_brier?.leader_baseline ?? row.win_brier?.baseline)}</td>
+        <td>{format(row.podium_brier?.model)} / {format(row.podium_brier?.top3_baseline ?? row.podium_brier?.baseline)}</td>
+        <td>{format(row.winner_top_pick?.model, true)} / {format(row.winner_top_pick?.leader_baseline ?? row.winner_top_pick?.baseline, true)}</td>
       </tr>)}</tbody>
     </table>
     {!stages.length && <p className="small muted">Stage breakdown is only present in the held-out test export.</p>}
@@ -55,6 +55,11 @@ export default function Evaluation() {
   const [split, setSplit] = useState('test')
   const [data, setData] = useState(null)
   const [error, setError] = useState('')
+  const [inRaceModels, setInRaceModels] = useState([])
+
+  useEffect(() => {
+    api.models('inRace').then((rows) => setInRaceModels(rows.filter((row) => row.release && row.available))).catch(() => {})
+  }, [])
 
   // Reload whenever task, model or split changes
   useEffect(() => {
@@ -69,8 +74,8 @@ export default function Evaluation() {
   // Changing task resets model and split to that task's defaults
   const switchTask = (next) => {
     setTask(next)
-    setModelId(next === 'preRace' ? 'original' : 'inrace-logreg-v0.2')
-    setSplit('test')
+    setModelId(next === 'preRace' ? 'original' : 'inrace-condlogit-f0f1-v0.4')
+    setSplit(next === 'preRace' ? 'test' : 'validation')
   }
   // Pre-race baseline: historical grid rates if present, else plain grid order
   const baseline = data?.baselines?.historicalGrid || data?.baselines?.grid
@@ -78,8 +83,16 @@ export default function Evaluation() {
   return <div className="stack">
     <div className="page-head"><div><div className="eyebrow">Developer Center · frozen exports</div><h1>Model Evaluation</h1></div><div className="row gap"><div className="seg"><button className={task === 'preRace' ? 'on' : ''} onClick={() => switchTask('preRace')}>Pre-Race</button><button className={task === 'inRace' ? 'on' : ''} onClick={() => switchTask('inRace')}>In-Race</button></div><Link className="btn" to="/about">Data &amp; pipeline</Link></div></div>
     <div className="control-row">
-      {task === 'preRace' && <label>Model <select value={modelId} onChange={(event) => setModelId(event.target.value)}><option value="original">Original</option><option value="expanded">Expanded</option></select></label>}
-      <label>Split <select value={split} onChange={(event) => setSplit(event.target.value)}><option value="test">Test · default</option><option value="validation" disabled={task === 'inRace'}>Validation{task === 'inRace' ? ' · N/A' : ''}</option><option value="train">Train · in-sample</option></select></label>
+      <label>Model <select value={modelId} onChange={(event) => setModelId(event.target.value)}>
+        {task === 'preRace' ? <><option value="original">Original</option><option value="expanded">Expanded</option></>
+          : inRaceModels.map((model) => <option value={model.id} key={model.id}>{model.name}</option>)}
+      </select></label>
+      <label>Split <select value={split} onChange={(event) => setSplit(event.target.value)}>
+        {task === 'inRace' && <option value="validation">2024 expanding-window validation · default</option>}
+        <option value="test">Test</option>
+        {task === 'preRace' && <option value="validation">Validation</option>}
+        <option value="train">Train · in-sample</option>
+      </select></label>
     </div>
     {error && <Notice kind={task === 'inRace' ? 'warning' : 'error'}>{error}{task === 'inRace' && <> The downloaded branch did not include the exported metrics artifact. Validation is N/A by design for this model.</>}</Notice>}
     {!data && !error && <Loading label="Loading exported evaluation metrics…" />}
@@ -95,8 +108,31 @@ export default function Evaluation() {
           return <tr key={key}><td>{label}</td><td className={better ? 'pos-t' : ''}><b>{format(value, percent)}</b></td><td>{format(comparison, percent)}</td></tr>
         })}</tbody></table></Card>
         <Card title="Win calibration" right={<span className="small muted">Driver-level bins</span>}><Calibration bins={data.metrics.calibration?.win || []} /><p className="small muted">Point size reflects bin count. Calibration is descriptive for the selected split.</p></Card>
-      </div> : <InRaceEvaluation data={data} />}
+      </div> : <>
+        <InRaceEvaluation data={data} />
+        <ModelConfiguration data={data} />
+      </>}
       <Card title="Evaluation protocol"><p className="small">{data.protocol || 'Chronological split from the in-race handoff. No standalone validation split was exported.'}</p></Card>
     </>}
   </div>
+}
+
+function ModelConfiguration({ data }) {
+  const config = data.config || {}
+  const params = config.params || {}
+  return <Card title="Model configuration" right={<span className="pill">{data.dataVersion || 'version unavailable'}</span>}>
+    <div className="grid-2">
+      <table className="table"><tbody>
+        <tr><th>Family</th><td>{config.model || 'N/A'}</td></tr>
+        <tr><th>Retraining</th><td>{config.retrain_every === 1 ? 'Before every validation race' : config.retrain_every ?? 'N/A'}</td></tr>
+        <tr><th>Weighting</th><td>{config.weighting || 'N/A'}</td></tr>
+        <tr><th>Per-lap normalization</th><td>{config.normalise_per_lap ? 'Yes' : 'No'}</td></tr>
+        <tr><th>Feature set</th><td>{(config.features || []).join(', ') || 'N/A'} · {data.features?.length || 0} exported columns</td></tr>
+      </tbody></table>
+      <table className="table"><thead><tr><th>Hyperparameter</th><th>Value</th></tr></thead><tbody>
+        {Object.entries(params).map(([name, value]) => <tr key={name}><td><code>{name}</code></td><td>{String(value)}</td></tr>)}
+        {!Object.keys(params).length && <tr><td colSpan="2">No artifact parameters were exported.</td></tr>}
+      </tbody></table>
+    </div>
+  </Card>
 }

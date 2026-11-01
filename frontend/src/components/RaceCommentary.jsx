@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { api } from '../data/api.js'
 import { agentContext } from '../data/agentContext.js'
 import { detectEvents, summarise } from '../data/events.js'
+import Markdown from './Markdown.jsx'
 
 // How long the language model gets before the lap's deterministic line stands as final.
 //
@@ -72,26 +73,54 @@ export default function RaceCommentary({ snapshot, activeModel, enabled = true, 
   const lastLap = useRef(null)
   const endRef = useRef(null)
 
+  // Do not carry a previous race's words or comparison snapshot into a new session.
+  useEffect(() => {
+    setFeed([])
+    previous.current = null
+    lastLap.current = null
+  }, [snapshot?.sessionKey])
+
   useEffect(() => {
     if (!enabled || !snapshot) return undefined
     if (lastLap.current === snapshot.lap) return undefined
     const before = previous.current
     previous.current = snapshot
     lastLap.current = snapshot.lap
-    if (!before) return undefined
+    if (!before) {
+      // Change detection cannot produce an event without a previous lap, but an empty feed looks
+      // broken. Describe only the first snapshot already on screen; no future result or inferred
+      // cause is introduced.
+      const leader = (snapshot.drivers || []).slice()
+        .sort((a, b) => (a.position ?? 99) - (b.position ?? 99))[0]
+      const text = leader
+        ? `At the lap ${snapshot.lap} snapshot, ${leader.code} leads; the selected model gives ${leader.code} `
+          + `${Math.round((leader.winProbability ?? 0) * 100)}% win probability.`
+        : `Lap ${snapshot.lap}: the first complete timing snapshot is now available.`
+      setFeed([{
+        id: `${snapshot.sessionKey}:${snapshot.lap}:opening`,
+        lap: snapshot.lap,
+        text,
+        events: [],
+        source: 'measured',
+      }])
+      return undefined
+    }
 
     const events = detectEvents(before, snapshot)
-    if (!events.length) return undefined
     const id = `${snapshot.sessionKey}:${snapshot.lap}`
     const key = cacheKey({ sessionKey: snapshot.sessionKey, lap: snapshot.lap, model: activeModel })
     const cached = readCache(key)
-    const plain = summarise(events, snapshot)
+    // A live feed should advance every completed lap. Eventful laps get the measured delta;
+    // quiet laps get a compact state line instead of leaving L1 on screen for half a race.
+    const plain = events.length ? summarise(events, snapshot) : steadySummary(snapshot)
     setFeed((current) => [
       ...current,
       { id, lap: snapshot.lap, text: cached || plain, events, source: cached ? 'cached' : 'measured' },
     ].slice(-FEED_LIMIT))
 
-    if (!enrich || cached) return undefined
+    // Do not spend an LLM call inventing colour for a lap with no measured event. The state line
+    // is already the complete, grounded account of that lap.
+    if (!events.length || !enrich || cached) return undefined
     const controller = new AbortController()
     const timer = setTimeout(() => controller.abort(), ENRICH_TIMEOUT_MS)
     // Deliberately NOT aborted by this effect's cleanup. The snapshot is refetched every ten
@@ -144,7 +173,7 @@ export default function RaceCommentary({ snapshot, activeModel, enabled = true, 
         {feed.map((row) => (
           <article key={row.id} className={`feed-row${row.source === 'measured' ? '' : ' from-agent'}`}>
             <span className="feed-lap">L{row.lap}</span>
-            <p>{row.text}</p>
+            <Markdown text={row.text} />
             {row.events.some((e) => e.caveat) && (
               <p className="small muted">{row.events.filter((e) => e.caveat).map((e) => e.caveat).join('; ')}.</p>
             )}
@@ -159,6 +188,15 @@ export default function RaceCommentary({ snapshot, activeModel, enabled = true, 
       </p>
     </div>
   )
+}
+
+function steadySummary(snapshot) {
+  const leader = (snapshot.drivers || []).slice()
+    .sort((a, b) => (a.position ?? 99) - (b.position ?? 99))[0]
+  if (!leader) return `Lap ${snapshot.lap} complete. No timing rows are available.`
+  return `Lap ${snapshot.lap} complete: ${leader.code} leads with `
+    + `${(100 * (leader.winProbability ?? 0)).toFixed(1)}% modelled win probability. `
+    + 'No tracked major event was detected on this lap.'
 }
 
 /**

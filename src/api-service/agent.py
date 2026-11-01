@@ -29,7 +29,10 @@ from fastapi import HTTPException
 
 DEEPSEEK_BASE_URL = os.getenv("DEEPSEEK_BASE_URL", "https://api.deepseek.com").rstrip("/")
 DEEPSEEK_MODEL = os.getenv("DEEPSEEK_MODEL", "deepseek-flash")
-MAX_ANSWER_TOKENS = 900
+# Reasoning-capable endpoints can spend a substantial part of this allowance before placing text
+# in `content`. At 900 tokens DeepSeek sometimes returned a valid completion with an empty visible
+# answer. Keep enough room for the grounded answer and still cap cost per round.
+MAX_ANSWER_TOKENS = int(os.getenv("WHYLAP_AGENT_MAX_TOKENS", "2000"))
 MAX_TOOL_ROUNDS = 6  # LLM calls per question; the last one is forced to answer
 MAX_TOOL_OUTPUT_CHARS = 12_000  # what the LLM sees from one tool call
 MAX_STEP_PREVIEW_CHARS = 1_500  # what the frontend shows for one step
@@ -530,9 +533,40 @@ class RaceAgent:
     def api_key() -> str:
         return os.getenv("DEEPSEEK_API_KEY", "").strip()
 
-    # Backs GET /api/agent/status
+    @staticmethod
+    def key_problem(key: str) -> str:
+        """Why this key cannot be used, or "" when it can. Never reports the value, only the shape.
+
+        A key ends up as an HTTP header value, which must be latin-1 with no line break in it. A
+        key carrying a stray byte - the shape a `.env` written in the wrong encoding produces -
+        therefore blows up inside httpx while it builds the request, long after the file that
+        caused it. The viewer got "internal server error" and a 500, which points at this service
+        instead of at the one thing actually wrong. Caught here, it is a 503 naming the variable.
+
+        Only what breaks the request locally is checked. A key that is merely wrong still goes to
+        DeepSeek and comes back as a 401, because this service does not know what a valid key
+        looks like and should not start guessing at a format that can change.
+        """
+        if not key:
+            return "DEEPSEEK_API_KEY is not set"
+        try:
+            key.encode("latin-1")
+        except UnicodeEncodeError:
+            return ("DEEPSEEK_API_KEY holds characters that cannot go in an HTTP header, so it was "
+                    "mangled on the way in - rewrite .env as UTF-8 and check that line")  # fmt: skip
+        if "\r" in key or "\n" in key:
+            return "DEEPSEEK_API_KEY has a line break inside it - it was probably pasted across two lines"
+        return ""
+
+    # Backs GET /api/agent/status. `configured` means usable, not merely non-empty: a key this
+    # service already knows it cannot send is not configuration, and reporting it as such is how
+    # a stale process kept answering `configured: true` while every question 500'd.
     def status(self) -> dict:
-        return {"configured": bool(self.api_key()), "model": DEEPSEEK_MODEL, "tools": list(self.tools)}
+        problem = self.key_problem(self.api_key())
+        status = {"configured": not problem, "model": DEEPSEEK_MODEL, "tools": list(self.tools)}
+        if problem:
+            status["problem"] = problem
+        return status
 
     # Run one tool call. Every failure becomes {"error": ...} for the LLM instead of crashing the request
     def run_tool(self, name: str, raw_args: str) -> tuple[dict, Any, bool]:
@@ -575,8 +609,9 @@ class RaceAgent:
     # The tool-calling loop: ask the LLM, run the tools it requests, feed results back, repeat until it answers
     def _answer(self, question: str, context: dict | None, history: list[dict] | None) -> dict:
         key = self.api_key()
-        if not key:
-            raise AgentNotConfigured("DEEPSEEK_API_KEY is not set")
+        problem = self.key_problem(key)
+        if problem:
+            raise AgentNotConfigured(problem)
         if not self.limiter.allow():
             raise HTTPException(429, "the agent is busy; try again in a minute")
 
@@ -592,12 +627,13 @@ class RaceAgent:
         usage = {"prompt_tokens": 0, "completion_tokens": 0}
         schemas = [tool.schema() for tool in self.tools.values()]
         started = time.perf_counter()
+        force_text = False
 
         # Up to MAX_TOOL_ROUNDS LLM calls; the last one gets no tools, so it must write the answer
         for round_number in range(1, MAX_TOOL_ROUNDS + 1):
             final_round = round_number == MAX_TOOL_ROUNDS
             t0 = time.perf_counter()
-            response = self.chat(messages, None if final_round else schemas, key)
+            response = self.chat(messages, None if final_round or force_text else schemas, key)
             try:
                 message = response["choices"][0]["message"]
             except (KeyError, IndexError, TypeError) as exc:
@@ -616,7 +652,22 @@ class RaceAgent:
             if not calls:
                 answer = (message.get("content") or "").strip()
                 if not answer:
-                    raise AgentUpstreamError("DeepSeek returned an empty answer")
+                    # Some reasoning endpoints occasionally exhaust the first completion without
+                    # emitting visible `content`. Retry once as a short, tool-free answer instead
+                    # of turning a transient empty completion into a broken chat UI.
+                    if not force_text and not final_round:
+                        messages.append({
+                            "role": "user",
+                            "content": (
+                                "The previous completion contained no visible answer. Respond now "
+                                "in English with a concise final answer using only the established "
+                                "context. Do not call tools and do not include hidden reasoning."
+                            ),
+                        })
+                        force_text = True
+                        steps[-1]["summary"] = "Empty completion; retrying as a concise text answer"
+                        continue
+                    raise AgentUpstreamError("DeepSeek returned an empty answer after a text-only retry")
                 steps.append({"kind": "answer", "title": "Answer", "summary": f"{len(answer)} characters"})
                 return {
                     "answer": answer,

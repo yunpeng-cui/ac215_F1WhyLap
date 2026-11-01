@@ -39,7 +39,7 @@ export default function StartLights({ run, onDone }) {
     })
   }, [])
 
-  const beep = useCallback(() => {
+  const beep = useCallback((frequency = 760, seconds = 0.3) => {
     if (muted) return
     try {
       audio.current = audio.current || new (window.AudioContext || window.webkitAudioContext)()
@@ -49,33 +49,52 @@ export default function StartLights({ run, onDone }) {
       const osc = context.createOscillator()
       const gain = context.createGain()
       osc.type = 'sine'
-      osc.frequency.value = 760
+      osc.frequency.value = frequency
       // A short envelope rather than a raw on/off: a square edge on a gain node clicks audibly.
       const now = context.currentTime
       gain.gain.setValueAtTime(0.0001, now)
       gain.gain.exponentialRampToValueAtTime(0.22, now + 0.015)
-      gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.3)
+      gain.gain.exponentialRampToValueAtTime(0.0001, now + seconds)
       osc.connect(gain).connect(context.destination)
       osc.start(now)
-      osc.stop(now + 0.32)
+      osc.stop(now + seconds + 0.02)
     } catch {
       // No audio is not a reason to skip the lights.
     }
   }, [muted])
 
+  // The sequence is a six-second timeline, and it must survive the page re-rendering underneath
+  // it. Depending on `beep` and `onDone` directly meant every parent render tore the timers down
+  // and started the count again from zero: the lights sat flickering between one and two and
+  // never went out. That was invisible while the caller started the race on the click - the
+  // lights were decoration running beside a race that had already begun - and became a page that
+  // never starts the moment the race began waiting for them. Read through refs, so the effect
+  // depends on `run` alone and the latest callbacks are still the ones that fire.
+  const latest = useRef({ beep, onDone })
+  latest.current = { beep, onDone }
+
   useEffect(() => {
     if (!run) return undefined
+    const ping = (...args) => latest.current.beep(...args)
     setLit(0)
     setOut(false)
     const reduced = window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches
     const step = reduced ? 250 : LIGHT_MS
     for (let i = 1; i <= 5; i += 1) {
-      timers.current.push(setTimeout(() => { setLit(i); beep() }, step * i))
+      timers.current.push(setTimeout(() => { setLit(i); ping() }, step * i))
     }
-    timers.current.push(setTimeout(() => { setOut(true); onDone?.() }, step * 5 + (reduced ? 300 : HOLD_MS)))
+    // Lights out gets its own tone - lower and longer than the five. The five count down to a
+    // moment that was silent, so the one instant the sequence exists to mark was the only one a
+    // viewer could not hear. `onDone` fires here too, and the caller starts the race on it, so
+    // the sound, the lights and the clock are the same event rather than three near ones.
+    timers.current.push(setTimeout(() => {
+      setOut(true)
+      ping(380, 0.75)
+      latest.current.onDone?.()
+    }, step * 5 + (reduced ? 300 : HOLD_MS)))
     const list = timers.current
     return () => { list.forEach(clearTimeout); timers.current = [] }
-  }, [run, beep, onDone])
+  }, [run])
 
   if (!run) return null
 
