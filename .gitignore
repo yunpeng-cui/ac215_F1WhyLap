@@ -11,7 +11,10 @@ node_modules/
 frontend/dist/
 
 # Local config, secrets, logs (never commit)
-.env
+# `.env*` rather than `.env`, because a mistyped redirect is how a key actually escapes:
+# `>> .envf` created a real file holding a live API key that git was willing to commit.
+.env*
+!.env.example
 secrets/
 logs/
 *.log
