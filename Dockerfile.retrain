@@ -12,9 +12,11 @@
 # the same code. Copying a subset would mean a second, smaller implementation, which is the thing
 # ADR-012 exists to prevent.
 #
-# The dependency set is the model-trainer's alone, and that is measured rather than assumed: the
-# dry run on 2026-11-01 ran the whole job under `src/model-trainer/.venv` and imported every one
-# of those modules without a missing package.
+# Because it needs all three packages' code, it needs all three packages' dependencies. The first
+# build installed only the trainer's and the job died in the cloud on `No module named 'httpx'`:
+# `httpx` and `fastf1` belong to the collector, and the laptop's `src/model-trainer/.venv`
+# happened to carry them. A local run proving the imports resolve says what is in that one venv,
+# not what the lock files declare - and `uv sync --no-dev` here installs strictly the latter.
 
 FROM python:3.12-slim
 
@@ -26,6 +28,16 @@ WORKDIR /app
 COPY src/model-trainer/pyproject.toml src/model-trainer/uv.lock ./
 RUN uv sync --frozen --no-dev
 ENV PATH="/app/.venv/bin:$PATH"
+
+# The other two packages' runtime dependencies, into the same environment. Declared sets rather
+# than the names that happened to be missing, so the next import added upstream does not fail
+# here again: the collector brings fastf1 and httpx, the processor is already covered.
+# Kept under their own directories because uv reads the dependency list from the *filename*:
+# anything not called `pyproject.toml` (or `pylock*.toml`) is refused outright -
+#     error: `collector.pyproject.toml` is not a valid PEP 751 filename
+COPY src/data-collector/pyproject.toml ./deps/collector/pyproject.toml
+COPY src/data-processor/pyproject.toml ./deps/processor/pyproject.toml
+RUN uv pip install -r deps/collector/pyproject.toml -r deps/processor/pyproject.toml
 
 # DVC with GCS support, to fetch the training table. `dvc[gs]` - `dvc-gs` is a plugin and not an
 # entry point, so installing that name alone leaves no `dvc` command.
