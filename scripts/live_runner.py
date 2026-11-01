@@ -23,8 +23,10 @@ through the same endpoints, so the only difference is which clock the poller rea
 """
 
 import argparse
+import errno
 import json
 import os
+import shutil
 import sys
 import time
 from datetime import datetime, timedelta, timezone
@@ -69,6 +71,10 @@ LIVE_ROOT = os.getenv("WHYLAP_LIVE_ROOT", os.path.join(ARTIFACT_ROOT, "live"))
 # the image. Keeping this independent lets a small cloud-runner image reuse historical centre
 # lines without copying every replay binary into it.
 CENTRELINE_ROOT = os.getenv("WHYLAP_CENTRELINE_ROOT", ARTIFACT_ROOT)
+# GCS Fuse does not support a long-lived append handle while another container reads/replaces the
+# same object. In cloud runs the growing binary is therefore built on the container filesystem
+# and published to LIVE_ROOT as a complete object after each batch.
+TRACK_STAGE_ROOT = os.getenv("WHYLAP_TRACK_STAGE_ROOT")
 # F0+F1: the only feature set measured so far that beats the leader baseline late in a race.
 FEATURE_SETS = ["F1"]
 # One request covers the whole field for this long. 60 s of twenty cars is ~580 KB,
@@ -632,6 +638,23 @@ def publish(path: str, body: dict) -> None:
             time.sleep(0.1)
 
 
+def publish_file(source: str, path: str) -> None:
+    """Atomically publish a completed binary/file from local staging to shared storage."""
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    tmp = f"{path}.tmp-{os.getpid()}"
+    for attempt in range(PUBLISH_ATTEMPTS):
+        try:
+            shutil.copyfile(source, tmp)
+            os.replace(tmp, path)
+            return
+        except OSError as exc:
+            if attempt == PUBLISH_ATTEMPTS - 1 or exc.errno not in {
+                errno.EACCES, errno.EBUSY, errno.ESTALE,
+            }:
+                raise
+            time.sleep(0.2)
+
+
 def note(out_dir: str, payload: dict, reason: str, store: SessionStore) -> None:
     """Say that this session is being collected, even on a tick that produced nothing to score.
 
@@ -852,7 +875,8 @@ def open_track(client: OpenF1Client, session_key: int, store: SessionStore, out_
     # a replay artifact of the same race share one clock and can be compared directly.
     # Mexico 2024 differs by 3m35s between the two.
     t0 = live_tables.session_start(store, None)
-    track = live_track.LiveTrack(out_dir, centre, drivers, t0)
+    track_dir = os.path.join(TRACK_STAGE_ROOT, str(session_key)) if TRACK_STAGE_ROOT else out_dir
+    track = live_track.LiveTrack(track_dir, centre, drivers, t0)
     track.fetched_to = t0
     print(
         f"[track] centre line from {centre.get('season')} round {centre.get('round')} "
@@ -938,6 +962,14 @@ def run(
                         added += track.add(rows)
                     if added:
                         track.write_manifest(session_key, payload.get("eventName", ""), payload["totalLaps"])
+                        if track.out_dir != out_dir:
+                            # Data first, manifest second: readers may briefly see extra bytes,
+                            # but never a sample count pointing past the available binary.
+                            publish_file(track.blob_path, os.path.join(out_dir, "progress.bin"))
+                            publish_file(
+                                os.path.join(track.out_dir, "manifest.json"),
+                                os.path.join(out_dir, "manifest.json"),
+                            )
                         print(f"  [track] +{added} samples, {track.samples} total", flush=True)
                 except Exception as exc:  # noqa: BLE001
                     print(f"  [track] batch failed: {exc!r}", flush=True)
