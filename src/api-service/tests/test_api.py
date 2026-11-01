@@ -237,8 +237,18 @@ def test_explanations_capability_is_separate_from_replay():
     rows = client.get("/api/races?task=inRace&model_id=inrace-ebm-f0f1-v0.4").json()
     assert len(rows) > 1
     assert all(row["capabilities"]["replay"] for row in rows)
-    explained = [row["raceId"] for row in rows if row["capabilities"]["explanations"]]
-    assert explained == ["2024_20"]
+    explained = {row["raceId"] for row in rows if row["capabilities"]["explanations"]}
+    # Compared against what is installed, not against a fixed list. This assertion used to read
+    # `== ["2024_20"]` - the one race that had a pack the day it was written - so publishing more
+    # of the backfill broke it, which says nothing about whether the capability is wired up. What
+    # must hold is that the flag follows the directory: every listed race with a pack reports
+    # true and every listed race without one reports false. That still fails if the flag is
+    # hard-wired either way, which is the bug worth catching.
+    installed = {
+        f"{path.name[:4]}_{path.name[5:7]}" for path in main.EXPLANATION_ROOT.glob("*.json")
+    }
+    assert explained == installed & {row["raceId"] for row in rows}
+    assert explained, "no explanation packs are installed, so this proves nothing"
 
 
 def test_qualifying_is_served_from_disk_and_is_not_called_a_grid(tmp_path, monkeypatch):

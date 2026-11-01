@@ -18,6 +18,7 @@ Known differences from the FastF1 path, recorded in docs/DECISIONS.md:
 A long run can be stopped and started again: races already saved are skipped.
 """
 
+import datetime
 import json
 import os
 
@@ -519,6 +520,30 @@ def ergast_rounds(season: int) -> dict[str, int]:
     return dates
 
 
+def round_for_start(by_date: dict[str, int], started: str) -> int | None:
+    """Official round for a race OpenF1 says started on `started` (YYYY-MM-DD), or None.
+
+    Deliberately not a plain `by_date.get(started)`. A race scheduled late in the local evening
+    starts on the *next* UTC day, and the two sources disagree about which day to call it: Ergast
+    keeps the local calendar date, OpenF1's `date_start` is UTC. 2024 Las Vegas is the case -
+    Ergast says 2024-11-23 (with a time of 06:00:00Z that contradicts its own date), OpenF1 says
+    2024-11-24 - and an exact lookup silently dropped round 22 from the 2024 replay backfill. No
+    error, just 23 races where there should be 24, which is precisely the failure that keying on
+    the date rather than list position was meant to prevent.
+
+    Only the preceding day is tried, and nothing else: a race never starts before its official
+    date, and no two championship rounds are a day apart, so the fallback cannot be ambiguous.
+    """
+    if started in by_date:
+        return by_date[started]
+    try:
+        year, month, day = (int(part) for part in started.split("-"))
+        previous = (datetime.date(year, month, day) - datetime.timedelta(days=1)).isoformat()
+    except (ValueError, TypeError):
+        return None
+    return by_date.get(previous)
+
+
 def ergast_round(season: int, rnd: int) -> tuple[pd.DataFrame, pd.DataFrame, str]:
     """Official race results, qualifying results and the race name from Ergast/Jolpica."""
     from fastf1.ergast import Ergast
@@ -660,7 +685,7 @@ def main() -> None:
             )
             for session in races:
                 date = str(session.get("date_start", ""))[:10]
-                rnd = by_date.get(date)
+                rnd = round_for_start(by_date, date)
                 if rnd is None:
                     # An event OpenF1 carries that is not a championship round (2026: Sakhir,
                     # Jeddah). Skipping it keeps the round numbers aligned with the official ones.

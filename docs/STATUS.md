@@ -98,6 +98,11 @@ The explanation layer for the three shortlisted models is implemented; see
 `docs/INTERPRETABILITY_DESIGN.md` section 6 and `src/model-trainer/explain/`. The time-gated
 evidence service and the language model layer are not built.
 
+Replay assets for 2024 are published: tracks for 23 of 24 races, full explanation packs for 18.
+The gaps are two separate causes - one race lost to a date join that could not see across UTC
+midnight, now fixed, and five races the reproduction check refuses by a margin far too large to
+be float noise. `docs/REPLAY_BACKFILL.md` records which races and what is known about each.
+
 ## Verified this session
 
 ```

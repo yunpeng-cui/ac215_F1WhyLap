@@ -27,6 +27,7 @@ PROCESSOR = ROOT / "src" / "data-processor"
 sys.path[:0] = [str(COLLECTOR), str(PROCESSOR)]
 
 from build_replay_track import build as build_track  # noqa: E402
+from collect_openf1 import round_for_start  # noqa: E402
 from openf1_client import OpenF1Client  # noqa: E402
 
 MODELS = ("condlogit", "lightgbm", "ebm")
@@ -48,8 +49,11 @@ def parse_rounds(value: str) -> set[int] | None:
 
 def championship_sessions(client: OpenF1Client, season: int) -> list[tuple[int, int]]:
     """Return (round, session_key), joined by date rather than list position."""
-    # Use the lightweight Jolpica/Ergast JSON endpoint directly. Importing the collector's
-    # `ergast_rounds` would pull FastF1 into this otherwise OpenF1-only batch job.
+    # Call the lightweight Jolpica/Ergast JSON endpoint directly rather than the collector's
+    # `ergast_rounds`, which fits this batch job's shape badly: it goes through FastF1 and returns
+    # the whole schedule as a DataFrame. `round_for_start` is imported from the same module
+    # because the date join is subtler than a dict lookup and must not be written twice - see its
+    # docstring for the race that proved it.
     url = f"https://api.jolpi.ca/ergast/f1/{season}/races.json?limit=100"
     with urllib.request.urlopen(url, timeout=30) as response:  # noqa: S310 - fixed trusted host
         payload = json.load(response)
@@ -57,7 +61,7 @@ def championship_sessions(client: OpenF1Client, season: int) -> list[tuple[int, 
     official = {row["date"]: int(row["round"]) for row in races}
     found = []
     for session in client.sessions(year=season, session_name="Race"):
-        rnd = official.get(str(session.get("date_start", ""))[:10])
+        rnd = round_for_start(official, str(session.get("date_start", ""))[:10])
         if rnd is not None:
             found.append((rnd, int(session["session_key"])))
     return sorted(found)
@@ -138,9 +142,14 @@ def main() -> int:
                 failures.append(f"{race_id}: {type(exc).__name__}: {exc}")
                 print(f"  FAILED: {failures[-1]}", file=sys.stderr, flush=True)
 
-    if failures:
-        print("\nFailures:\n" + "\n".join(failures), file=sys.stderr)
-        return 1
+    # Publish first, report failures second. The other way round - which is how this ran on
+    # 2026-11-01 - throws away everything that worked because something else did not. That job
+    # spent 92 minutes building all 24 tracks and 57 of 72 explanation packs, returned 1 because
+    # five races failed their verification, and never reached the upload. A Vertex worker's disk
+    # goes with the worker, so the staging prefix stayed empty and the whole run was lost.
+    #
+    # The per-race `except` above already decided this: one damaged session must not erase the
+    # inventory. That has to hold at the end of the run too, or it only postpones the erasure.
     if args.publish_uri and not args.dry_run:
         import fsspec
 
@@ -150,6 +159,12 @@ def main() -> int:
             if source.exists():
                 fs.put(str(source), f"{prefix.rstrip('/')}/{name}", recursive=True)
         print(f"Staged generated assets at {args.publish_uri}")
+
+    if failures:
+        print("\nFailures:\n" + "\n".join(failures), file=sys.stderr)
+        # Still non-zero: races without explanation packs are a real result that someone has to
+        # look at. What changes is that the races that did work are now in the bucket first.
+        return 1
     print("\nBackfill complete. Restore staged files locally, run DVC add, then DVC push.")
     return 0
 
