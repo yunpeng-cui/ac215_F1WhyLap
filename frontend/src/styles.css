@@ -195,6 +195,24 @@ select, input[type='text'], .chat-input input { font: inherit; font-size: 13px; 
 .band-sc { fill: var(--sc); }
 .band-rain { fill: var(--rain); }
 .chart-tip { position: absolute; top: 6px; right: 60px; background: #fff; border: 1px solid var(--line); border-radius: 7px; padding: 8px 10px; box-shadow: 0 4px 16px rgba(0, 0, 0, 0.08); pointer-events: none; font-size: 12px; min-width: 110px; }
+/* The live probability chart: several cars at once, keyed by team colour. */
+.prob-chart { cursor: default; }
+.prob-chart .pc-line { cursor: pointer; }
+/* A 2px line is hard to hit with a pointer, so each one carries a fat transparent twin. */
+.prob-chart .pc-hit { stroke: transparent; stroke-width: 11; }
+.prob-chart .pc-line polyline:not(.pc-hit) {
+  stroke-width: 2.2; stroke-linejoin: round; stroke-linecap: round;
+  transition: stroke-width .12s ease, opacity .12s ease;
+}
+.prob-chart .pc-line.muted { opacity: .42; }
+.prob-chart .pc-line.muted:hover { opacity: .8; }
+.prob-chart .pc-line.on polyline:not(.pc-hit) { stroke-width: 3.4; }
+.prob-chart .pc-line:hover polyline:not(.pc-hit) { stroke-width: 3.4; }
+.prob-chart .pc-tag { font-size: 11px; font-weight: 700; cursor: pointer; }
+/* Where the settled history ends - the curve stops short of the current lap on purpose. */
+.prob-chart .chart-edge { stroke: var(--ink-3); stroke-dasharray: 3 4; opacity: .5; }
+.cadence { line-height: 1.5; margin-top: 2px; }
+
 .legend { display: flex; gap: 16px; margin-top: 6px; flex-wrap: wrap; }
 .legend span { display: inline-flex; align-items: center; gap: 5px; }
 .sw { display: inline-block; width: 12px; height: 10px; border-radius: 2px; }
@@ -433,3 +451,351 @@ select, input[type='text'], .chat-input input { font: inherit; font-size: 13px; 
   .agent-msg-user { max-width: 92%; }
   .astep-time { margin-left: 0; }
 }
+
+/* ---------- animated replay ---------- */
+
+.replay-page .mono { font-variant-numeric: tabular-nums; letter-spacing: .02em; }
+.replay-pickers { display: grid; grid-template-columns: 2fr 1.4fr; gap: 12px; }
+.replay-pickers label { display: flex; flex-direction: column; gap: 5px; }
+@media (max-width: 860px) { .replay-pickers { grid-template-columns: 1fr; } }
+
+/* A full-width circuit on a wide monitor is a thin ribbon of road. Cap the stage and centre it. */
+.track-stage {
+  display: grid; grid-template-columns: minmax(0, 1fr) 290px; gap: 14px;
+  align-items: start; max-width: 1320px; margin: 0 auto; width: 100%;
+}
+@media (max-width: 1080px) { .track-stage { grid-template-columns: 1fr; } }
+
+.track-wrap, .order-panel {
+  background: var(--panel, #fff); border: 1px solid var(--line, #e3e3de);
+  border-radius: 14px; padding: 12px 14px 10px;
+}
+.track-wrap { position: relative; }
+.track-head { display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 6px; }
+.track-caption { margin: 6px 2px 0; line-height: 1.45; }
+
+.track-map { position: relative; width: 100%; max-height: 74vh; margin: 0 auto; }
+.track-map > svg { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+.track-map .track-layer { pointer-events: none; }
+.track-map .car-layer { contain: layout paint; }
+
+/* the circuit */
+.track-map .track-layer .tm-verge {
+  stroke: var(--line, #e3e3de); stroke-width: 26;
+  stroke-linejoin: round; stroke-linecap: round; opacity: .95;
+}
+.track-map .track-layer .tm-surface {
+  stroke: #2b3242; stroke-width: 19; stroke-linejoin: round; stroke-linecap: round;
+}
+.track-map .track-layer .tm-centre {
+  stroke: rgba(255, 255, 255, .34); stroke-width: 2;
+  stroke-dasharray: 12 15; stroke-linecap: round;
+}
+.track-map .tm-start line { stroke: #e10600; stroke-width: 5; stroke-linecap: round; }
+.track-map .tm-start text {
+  font-size: 11px; font-weight: 800; letter-spacing: .08em;
+  fill: #e10600; text-anchor: middle; opacity: .85;
+}
+
+/* cars */
+.track-map .car { cursor: pointer; }
+.track-map .car .hit { fill: transparent; }
+.track-map .car .halo { opacity: 0; transition: opacity .18s ease; }
+.track-map .car .dot { stroke: #10151f; stroke-width: 2; }
+.track-map .car .leader-ring { stroke: #ffc400; stroke-width: 0; opacity: 0; }
+.track-map .car.leader .leader-ring { stroke-width: 3.2; opacity: 1; }
+.track-map .car:hover .halo { opacity: .34; }
+.track-map .car.sel .halo { opacity: .6; }
+.track-map .car.sel .dot { stroke: #fff; stroke-width: 3; }
+.track-map .car:focus { outline: none; }
+.track-map .car:focus-visible .halo { opacity: .6; }
+.track-map .car-code {
+  font-size: 11.5px; font-weight: 800; text-anchor: middle;
+  fill: #0b0e14; pointer-events: none; letter-spacing: .02em;
+}
+/* a lapped car says how far down it is, because position alone stops meaning anything */
+.track-map .lap-down {
+  font-size: 10px; font-weight: 800; text-anchor: middle;
+  fill: #8a8f9a; pointer-events: none;
+}
+.track-map .car.lapped .dot { opacity: .55; }
+.track-map .car.lapped .car-code { opacity: .75; }
+
+/* pit stop */
+.track-map .car .pit-mark { pointer-events: none; }
+.track-map .car.pitting .pit-ring { stroke: #ffb020; animation: tm-pit-ring 1.25s ease-out infinite; }
+.track-map .car.pitting .pit-label {
+  font-size: 11px; font-weight: 800; text-anchor: middle; fill: #ffb020;
+  animation: tm-pit-label 1.25s ease-out infinite;
+}
+@keyframes tm-pit-ring {
+  0% { r: 13; opacity: .95; stroke-width: 3.4; }
+  100% { r: 34; opacity: 0; stroke-width: .6; }
+}
+@keyframes tm-pit-label { 0%, 70% { opacity: 1; } 100% { opacity: .35; } }
+
+/* overlays that use the space the circuit leaves empty */
+.track-overlay { position: absolute; inset: 44px 18px 30px 18px; pointer-events: none; z-index: 2; }
+.race-status {
+  display: inline-flex; align-items: center; gap: 9px;
+  padding: 7px 13px; border-radius: 999px;
+  background: var(--panel, #fff); border: 1px solid var(--line, #e3e3de);
+  font-size: 12.5px; box-shadow: 0 1px 4px rgba(0, 0, 0, .05);
+}
+.rs-label { opacity: .55; font-size: 11px; text-transform: uppercase; letter-spacing: .05em; }
+.rs-leader { font-weight: 800; letter-spacing: .03em; border-left: 3px solid var(--team); padding-left: 6px; }
+.rs-sep { width: 1px; height: 14px; background: var(--line, #e3e3de); }
+
+.driver-card {
+  position: absolute; left: 0; top: 54px; width: 268px;
+  display: grid; grid-template-columns: 62px 1fr; gap: 11px;
+  padding: 11px 13px 11px 11px; border-radius: 13px;
+  background: var(--panel, #fff);
+  border: 1px solid var(--line, #e3e3de);
+  border-left: 4px solid var(--team);
+  box-shadow: 0 4px 16px rgba(0, 0, 0, .09);
+  pointer-events: none;
+}
+.dc-portrait {
+  width: 62px; height: 62px; border-radius: 11px; overflow: hidden;
+  background: color-mix(in srgb, var(--team) 20%, transparent);
+  display: grid; place-items: center;
+}
+.dc-portrait img { width: 100%; height: 100%; object-fit: cover; object-position: top center; }
+.dc-fallback { font-weight: 800; font-size: 17px; color: var(--team); letter-spacing: .04em; }
+.dc-name { font-weight: 800; font-size: 14px; line-height: 1.2; }
+.dc-team { display: flex; align-items: center; gap: 6px; font-size: 11.5px; opacity: .7; margin-top: 2px; }
+.dc-chip { width: 9px; height: 9px; border-radius: 3px; background: var(--team); flex: none; }
+.dc-stats { display: flex; flex-wrap: wrap; gap: 9px; font-size: 11.5px; margin-top: 5px; opacity: .85; }
+.dc-down { color: #c2410c; font-weight: 700; }
+.dc-probs {
+  display: flex; flex-wrap: wrap; gap: 10px; margin-top: 6px;
+  padding-top: 6px; border-top: 1px solid var(--line, #e3e3de); font-size: 11.5px;
+}
+.dc-probs b { font-variant-numeric: tabular-nums; }
+.dc-tyre { opacity: .6; }
+
+/* running order */
+.running-order { position: relative; margin-top: 2px; }
+.order-legend {
+  display: grid; grid-template-columns: 20px 4px 46px minmax(0, 1fr) 42px 34px;
+  gap: 8px; padding: 0 8px 5px; font-size: 10.5px; letter-spacing: .05em;
+  text-transform: uppercase; opacity: .5;
+}
+.order-legend span:nth-child(1) { grid-column: 1; }
+.order-legend span:nth-child(2) { grid-column: 3 / span 2; }
+.order-legend span:nth-child(3) { grid-column: 5 / span 2; text-align: right; }
+.order-row {
+  position: absolute; left: 0; right: 0; height: 34px;
+  display: grid; grid-template-columns: 20px 4px 46px minmax(0, 1fr) 42px 34px;
+  align-items: center; gap: 8px;
+  padding: 0 8px; border: 1px solid transparent; border-radius: 9px;
+  background: var(--panel-2, #f6f6f3); color: inherit;
+  font: inherit; text-align: left; cursor: pointer;
+  transition: transform .45s cubic-bezier(.34, 1.4, .5, 1), border-color .2s ease, background .2s ease;
+}
+.order-row:hover { background: var(--line, #e9e9e4); }
+.order-row.sel { border-color: var(--accent, #e10600); background: var(--panel, #fff); }
+.order-pos { font-weight: 800; font-variant-numeric: tabular-nums; opacity: .65; }
+.order-bar { height: 20px; border-radius: 2px; display: block; }
+.order-code { font-weight: 800; letter-spacing: .03em; }
+.order-team { font-size: 11px; opacity: .6; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.order-prob { font-size: 12px; font-weight: 700; text-align: right; font-variant-numeric: tabular-nums; }
+.order-prob small { display: block; font-size: 9px; line-height: 1.1; font-weight: 700; }
+.order-prob small.up { color: #1a9e52; }
+.order-prob small.down { color: #d0342c; }
+.order-move { font-size: 11px; font-weight: 700; text-align: right; }
+.order-move.up { color: #1a9e52; }
+.order-move.down { color: #d0342c; }
+
+.order-focus {
+  margin-top: 12px; padding-top: 10px; border-top: 1px solid var(--line, #e3e3de);
+  display: grid; grid-template-columns: 1fr auto auto; gap: 10px; align-items: center;
+}
+.focus-prob { text-align: right; }
+.focus-prob b { display: block; font-variant-numeric: tabular-nums; }
+
+/* following one driver: everything else recedes */
+.track-map.focused .car .dot, .track-map.focused .car .car-code { opacity: .3; }
+.track-map.focused .car.sel .dot, .track-map.focused .car.sel .car-code { opacity: 1; }
+.track-map.focused .car.leader .dot, .track-map.focused .car.leader .car-code { opacity: .8; }
+.track-map.focused .car:hover .dot, .track-map.focused .car:hover .car-code { opacity: .9; }
+.track-map .car .dot, .track-map .car .car-code { transition: opacity .2s ease; }
+
+/* transport bar */
+.transport {
+  display: flex; align-items: center; gap: 8px; flex-wrap: wrap;
+  background: var(--panel, #fff); border: 1px solid var(--line, #e3e3de);
+  border-radius: 12px; padding: 10px 12px; max-width: 1320px; margin: 0 auto; width: 100%;
+}
+.transport .scrub { position: relative; flex: 1 1 220px; min-width: 160px; display: flex; align-items: center; }
+.transport .scrub .slider { width: 100%; position: relative; z-index: 1; background: transparent; }
+.transport .scrub-buffer {
+  position: absolute; left: 0; top: 50%; height: 4px; transform: translateY(-50%);
+  background: var(--line, #e3e3de); border-radius: 3px; pointer-events: none;
+}
+.btn.small { padding: 2px 10px; font-size: 12px; margin-left: 8px; }
+
+/* timing tower grid column */
+.grid-cell { font-variant-numeric: tabular-nums; white-space: nowrap; }
+.grid-delta { margin-left: 5px; font-size: 10.5px; font-weight: 700; }
+.grid-delta.up { color: #1a9e52; }
+.grid-delta.down { color: #d0342c; }
+.grid-delta.flat { opacity: .3; }
+
+/* probability chart */
+.replay-chart .prob-step { stroke: var(--accent, #e10600); stroke-width: 2.4; stroke-linejoin: round; }
+.replay-chart .prob-area { fill: var(--accent, #e10600); opacity: .1; stroke: none; }
+.replay-chart .prob-head { fill: var(--accent, #e10600); stroke: #fff; stroke-width: 2; }
+.replay-chart .playhead { stroke: #8a8a8a; stroke-width: 1.4; stroke-dasharray: 3 4; opacity: .85; }
+
+.track-map .tm-start .tm-flag-bg { fill: #fff; stroke: #c9c9c2; stroke-width: 1; }
+.track-map .tm-start rect:not(.tm-flag-bg) { fill: #1b2130; }
+
+.track-legend {
+  position: absolute; right: 0; bottom: 0; display: grid; gap: 5px;
+  font-size: 11px; opacity: .72; text-align: right;
+}
+.track-legend span { display: flex; align-items: center; justify-content: flex-end; gap: 6px; }
+.track-legend i { width: 11px; height: 11px; border-radius: 50%; flex: none; }
+.track-legend .lg-leader { background: #cfd4dd; box-shadow: 0 0 0 2.5px #ffc400; }
+.track-legend .lg-lapped { background: #cfd4dd; opacity: .55; }
+.track-legend .lg-pit { background: #cfd4dd; box-shadow: 0 0 0 2.5px #ffb020; }
+
+/* ---------- live centre ---------- */
+
+.pill.on-air { background: #e10600; color: #fff; border-color: #e10600; }
+.live-now { display: flex; align-items: center; justify-content: space-between; gap: 14px; margin-bottom: 10px; }
+.live-name { font-size: 19px; font-weight: 800; }
+.live-dot {
+  width: 13px; height: 13px; border-radius: 50%; background: #e10600; flex: none;
+  box-shadow: 0 0 0 0 rgba(225, 6, 0, .6); animation: live-pulse 1.8s ease-out infinite;
+}
+@keyframes live-pulse {
+  0% { box-shadow: 0 0 0 0 rgba(225, 6, 0, .55); }
+  100% { box-shadow: 0 0 0 14px rgba(225, 6, 0, 0); }
+}
+.live-cmd { display: block; margin-top: 7px; font-size: 12px; }
+.session-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; }
+.session-list li {
+  display: grid; grid-template-columns: minmax(150px, auto) 1fr auto auto; gap: 12px;
+  align-items: baseline; padding: 9px 10px; border-radius: 9px;
+}
+.session-list li:nth-child(odd) { background: var(--panel-2, #f6f6f3); }
+.sl-when { font-variant-numeric: tabular-nums; font-size: 12.5px; }
+.sl-name { font-weight: 700; }
+.sl-in { font-variant-numeric: tabular-nums; font-size: 12.5px; opacity: .65; }
+.live-note { margin: 10px 2px 0; line-height: 1.45; }
+.live-next { margin: 0 0 10px; line-height: 1.5; }
+
+/* The qualifying order. Same banding and tabular figures as the session list, because it is read
+   the same way - down the left edge, looking for one car. */
+.quali-list { list-style: none; margin: 12px 0 0; padding: 0; display: grid; gap: 2px; }
+.quali-list li {
+  display: grid; grid-template-columns: 26px 10px 44px 1fr auto auto; gap: 10px;
+  align-items: baseline; padding: 7px 10px; border-radius: 9px;
+}
+.quali-list li:nth-child(odd) { background: var(--panel-2, #f6f6f3); }
+.q-pos { font-variant-numeric: tabular-nums; text-align: right; opacity: .65; font-size: 12.5px; }
+.q-dot { width: 8px; height: 8px; border-radius: 50%; align-self: center; }
+.q-code { font-weight: 700; }
+.q-time, .q-gap { font-variant-numeric: tabular-nums; font-size: 12.5px; }
+
+.live-head { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; }
+.pill.rehearsal { background: #6b4bd6; color: #fff; border-color: #6b4bd6; margin-right: 8px; }
+.pill.stale { background: #b45309; color: #fff; border-color: #b45309; margin-right: 8px; }
+
+/* Three models at once. The two that are not highlighted are drawn thin and faint in the same
+   colour as the car, so the spread around a line reads as model disagreement rather than as
+   three separate things to track. Not clickable: the solid line is the one that answers. */
+.prob-chart .pc-line.faint { cursor: default; }
+.prob-chart .pc-line.faint polyline:not(.pc-hit) { stroke-width: 1.1; opacity: .4; }
+.prob-chart .pc-line.faint:hover polyline:not(.pc-hit) { stroke-width: 1.1; }
+.prob-chart .pc-line.faint.muted polyline:not(.pc-hit) { opacity: .16; }
+
+.chart-controls { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 10px; }
+.btn.ghost { background: transparent; font-size: 12px; padding: 6px 10px; }
+.btn.ghost.on { background: var(--ink); color: #fff; border-color: var(--ink); }
+.model-switch button { display: inline-flex; align-items: center; gap: 6px; }
+.model-dot { width: 8px; height: 8px; border-radius: 50%; flex: none; }
+
+/* Side by side rather than one panel that changes with the switch: the models agree about the
+   order far more than about the level, so the interesting part is usually where they differ -
+   which is only visible with all three answers in front of you at once. */
+.explain-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 12px; }
+.explain-grid.single { grid-template-columns: minmax(0, 1fr); }
+.explain-card { border: 1px solid var(--line); border-radius: 8px; padding: 12px 14px; background: #fafaf7; min-width: 0; }
+.explain-card.on { background: #fff; border-color: var(--ink-3); box-shadow: 0 1px 6px rgba(0, 0, 0, .06); }
+.explain-card h4 { margin: 0 0 8px; font-size: 12px; text-transform: uppercase; letter-spacing: .04em; color: var(--ink-2); display: flex; align-items: center; gap: 7px; }
+.explain-card ul { margin: 0; padding-left: 18px; display: flex; flex-direction: column; gap: 6px; }
+.explain-card li { font-size: 13px; line-height: 1.5; }
+
+/* The replay draws one line per model. The unselected ones are thin so the selected model stays
+   readable; they are still full strength in colour, because a model you can barely see is not
+   really being shown. */
+.replay-chart .prob-step.faint { stroke-width: 1.2; opacity: .55; }
+
+/* Live commentary. The feed scrolls on its own rather than growing the page, because a session
+   runs for an hour and the rest of the page has to stay reachable. */
+.commentary { display: flex; flex-direction: column; gap: 10px; }
+.commentary .feed { max-height: 320px; overflow-y: auto; display: flex; flex-direction: column; gap: 8px; padding-right: 4px; }
+.feed-row { display: grid; grid-template-columns: 42px 1fr; gap: 10px; align-items: start; padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px; background: #fafaf7; }
+.feed-row p { margin: 0; font-size: 13px; line-height: 1.5; }
+.feed-lap { font-size: 11px; font-weight: 700; color: var(--ink-3); letter-spacing: .03em; padding-top: 1px; }
+/* A line the model wrote is marked, so a reader can tell generated prose from a measured
+   difference without having to guess which is which. */
+.feed-row.from-agent { background: #fff; border-color: var(--ink-3); }
+.feed-row.chat.user { background: #fff; border-style: dashed; }
+.feed-row.chat.assistant { background: #f4f7fb; }
+.enrich-toggle { display: inline-flex; align-items: center; gap: 4px; cursor: pointer; }
+.commentary .chat-input { display: flex; gap: 8px; }
+.commentary .chat-input input { flex: 1; }
+
+/* Simulated live controls: one row, wrapping on a narrow pane. */
+.sim-controls { display: flex; align-items: flex-end; gap: 12px; flex-wrap: wrap; margin-bottom: 10px; }
+.sim-controls label { display: flex; flex-direction: column; gap: 4px; }
+
+/* Five lights. Drawn, not an image: it scales, themes, and ships nothing. */
+.start-lights { display: flex; align-items: center; gap: 14px; padding: 12px 14px; margin-top: 10px;
+  border: 1px solid var(--line); border-radius: 10px; background: #15151c; color: #e8e8ef; }
+.start-lights.out { background: #0f2a16; border-color: #1f7a3a; }
+.start-lights p { margin: 0; flex: 1; }
+.gantry { display: flex; gap: 8px; }
+.light-col { display: flex; flex-direction: column; gap: 4px; padding: 5px; border-radius: 6px; background: #000; }
+.light-col span { width: 15px; height: 15px; border-radius: 50%; background: #2b2b33; display: block;
+  transition: background .12s ease, box-shadow .12s ease; }
+.light-col.on span { background: #e8201a; box-shadow: 0 0 9px rgba(232, 32, 26, .85); }
+@media (prefers-reduced-motion: reduce) { .light-col span { transition: none; } }
+
+/* Commentary sits in the column beside the track, so it has to share that column's height with
+   the running order rather than growing the page. */
+.order-panel .commentary { margin-top: 14px; border-top: 1px solid var(--line); padding-top: 12px; }
+.order-panel .commentary .feed { max-height: 260px; }
+.prestart-grid { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 10px; }
+.prestart-driver { border: 1px solid var(--line); border-radius: 8px; padding: 12px; display: grid; grid-template-columns: 1fr auto; align-items: baseline; background: #fafaf7; }
+.prestart-driver b { font-size: 18px; }
+.prestart-driver span, .prestart-driver small { color: var(--muted); font-size: 11px; }
+.prestart-driver strong { font-size: 20px; margin-top: 8px; }
+@media (max-width: 760px) { .prestart-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+
+/* The chat is its own card. Separate log and input, so a long answer scrolls while the box
+   stays put. */
+.race-chat { display: flex; flex-direction: column; gap: 10px; }
+.chat-log { max-height: 340px; overflow-y: auto; display: flex; flex-direction: column; gap: 8px; padding-right: 4px; }
+.chat-row { display: grid; grid-template-columns: 48px 1fr; gap: 10px; align-items: start;
+  padding: 9px 11px; border: 1px solid var(--line); border-radius: 8px; background: #fafaf7; }
+.chat-row.assistant { background: #f4f7fb; }
+.chat-row.error { background: #fdf3f2; border-color: #e8b4ae; }
+.chat-row p { margin: 0; font-size: 13px; line-height: 1.55; white-space: pre-wrap; }
+.chat-who { font-size: 11px; font-weight: 700; color: var(--ink-3); letter-spacing: .03em; padding-top: 2px; }
+.chat-thinking { margin: 0 0 0 58px; }
+.race-chat .chat-input { display: flex; gap: 8px; }
+.race-chat .chat-input input { flex: 1; }
+
+/* Artifact-backed model configuration cards in Developer Center. */
+.model-config-card { border: 1px solid var(--line); border-radius: 10px; padding: 14px; background: #fafaf7; min-width: 0; }
+.model-config-card > p { min-height: 4.5em; }
+.model-config-list { margin: 12px 0 0; display: grid; gap: 7px; }
+.model-config-list > div { display: grid; grid-template-columns: minmax(86px, .7fr) minmax(0, 1.3fr); gap: 10px; border-top: 1px solid var(--line); padding-top: 7px; }
+.model-config-list dt { color: var(--ink-3); font-size: 12px; }
+.model-config-list dd { margin: 0; font-size: 12px; overflow-wrap: anywhere; }

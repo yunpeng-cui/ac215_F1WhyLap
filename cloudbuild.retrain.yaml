@@ -1,0 +1,25 @@
+# Build the retrain job's image. Separate from cloudbuild.yaml, which builds and deploys the demo:
+# this one produces a container Vertex AI runs, deploys nothing, and is triggered by hand.
+#
+#   gcloud builds submit --config cloudbuild.retrain.yaml \
+#     --ignore-file .gcloudignore.retrain --substitutions=_TAG=$(git rev-parse --short HEAD)
+substitutions:
+  _REGION: us-east1
+  _AR_REPOSITORY: whylap
+  _TAG: latest
+steps:
+  - id: build
+    name: gcr.io/cloud-builders/docker
+    args:
+      - build
+      - --file=Dockerfile.retrain
+      - --tag=${_REGION}-docker.pkg.dev/${PROJECT_ID}/${_AR_REPOSITORY}/retrain:${_TAG}
+      - .
+  - id: push
+    name: gcr.io/cloud-builders/docker
+    args:
+      - push
+      - ${_REGION}-docker.pkg.dev/${PROJECT_ID}/${_AR_REPOSITORY}/retrain:${_TAG}
+options:
+  logging: CLOUD_LOGGING_ONLY
+timeout: 1800s

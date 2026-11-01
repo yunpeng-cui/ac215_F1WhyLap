@@ -11,13 +11,17 @@ dependencies = [
     "scikit-learn>=1.5",
     "scipy>=1.14",
     "joblib>=1.4",
+    "scipy>=1.18.1",
+    "lightgbm>=4.7.0",
+    "interpret-core>=0.7.8",
 ]
 
-[dependency-groups]
-dev = [
-    "pytest>=9.1.1",
-]
-
-# Let tests import the module next to them (e.g. `import train_prerace`)
 [tool.pytest.ini_options]
 pythonpath = ["."]
+
+# Keeps both sides of the merge: ours needs wandb for the sweeps, main raised the pytest floor.
+[dependency-groups]
+dev = [
+    "pytest>=9.2.0",
+    "wandb>=0.31.0",
+]

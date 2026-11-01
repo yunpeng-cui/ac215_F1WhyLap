@@ -1,3 +1,25 @@
+// How a session's time is written on screen. Both of these live here rather than in a page
+// because the home page and the live page show the same calendar and must word it the same way:
+// two copies drifted apart would have the same session counting down differently in two places.
+
+export function countdown(seconds) {
+  if (seconds == null) return ''
+  const s = Math.max(0, seconds)
+  const d = Math.floor(s / 86400)
+  const h = Math.floor((s % 86400) / 3600)
+  const m = Math.floor((s % 3600) / 60)
+  if (d) return `${d}d ${h}h`
+  if (h) return `${h}h ${String(m).padStart(2, '0')}m`
+  return `${m}m`
+}
+
+export function localTime(iso) {
+  if (!iso) return '—'
+  return new Date(iso).toLocaleString('en-US', {
+    weekday: 'short', month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit',
+  })
+}
+
 // Official 2026 calendar snapshot. This remains explicit static UI content so
 // it cannot be mistaken for a live schedule feed or an upcoming-race forecast.
 export const UPCOMING_RACES = [

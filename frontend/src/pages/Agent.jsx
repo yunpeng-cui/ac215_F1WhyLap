@@ -73,7 +73,7 @@ function PendingFlow() {
 
 // Race Agent page: chat with the DeepSeek agent, optionally sending the race, lap and driver you are viewing
 export default function Agent() {
-  const { race, raceId, lap, driverId, preRaceModelId } = useApp()
+  const { race, raceId, lap, driverId, preRaceModelId, inRaceModelId } = useApp()
   const [prefs] = useAgentPrefs()
   const [status, setStatus] = useState(null)
   const [statusError, setStatusError] = useState('')
@@ -116,6 +116,14 @@ export default function Agent() {
     lap: lap > 0 ? lap : undefined,
     driverId: driverId || undefined,
     preRaceModelId,
+    // Which in-race model the page is drawing. Without it the agent answered about whichever one
+    // it had been compiled with, so the chart and the chat could disagree about the same car in
+    // the same lap and nothing on screen would show it.
+    inRaceModelId,
+    // Asking *about* a race on this page is studying a finished one, so there is nothing to
+    // withhold. The gated modes are set by the pages that follow a race as it unfolds; the limit
+    // itself is enforced in the API's tool layer, not here.
+    mode: 'analysis',
   }
 
   // Send: show the question, POST /api/agent/query with the last 8 turns, then show the answer + its steps
@@ -146,7 +154,12 @@ export default function Agent() {
   return <div className="stack">
     <div className="page-head"><div><div className="eyebrow">Race Agent</div><h1>Ask with race context</h1><p className="lead">The agent reads the same race data API as the app, then answers with the evidence it used. Open “Working flow” to see every step.</p></div></div>
     {statusError && <Notice kind="error"><b>Agent unavailable.</b> {statusError}</Notice>}
-    {notConfigured && <Notice kind="warning"><b>Agent not configured.</b> This server has no DeepSeek API key, so questions cannot be answered yet.</Notice>}
+    {/* The server's own reason when it has one: a key that is present but unusable is a different
+        thing to fix than a missing one, and telling the operator to go set a variable that is
+        already set is the slowest possible way to find that out. */}
+    {notConfigured && <Notice kind="warning"><b>Agent not configured.</b> {status.problem
+      ? <>{status.problem}. Questions cannot be answered until that is fixed.</>
+      : <>This server has no DeepSeek API key, so questions cannot be answered yet.</>}</Notice>}
     <div className="grid-2-1">
       {/* Left: conversation + composer */}
       <Card className="agent-chat">

@@ -18,6 +18,8 @@ import fsspec
 import numpy as np
 import pandas as pd
 from pipeline_log import log_event, monitored_step, null_share
+from race_control import COLUMNS as RACE_CONTROL_COLUMNS
+from race_control import add_race_control
 
 DATA_ROOT = os.getenv("DATA_ROOT", "/data")
 DATA_VERSION = os.getenv("DATA_VERSION", "v0.2")
@@ -33,6 +35,13 @@ PACE_WINDOW = 3  # pace = mean of the last 3 clean laps
 WEATHER_TOLERANCE_S = 300  # ignore weather readings older than 5 minutes
 GAP_CAP_S = 180  # gaps above this mean "out of contention"; also hides red flag and garage stop artifacts
 QUALI_GAP_CAP_PCT = 7  # 107% rule: slower than this in Q1 is simply "far off the pace"
+MAX_PIT_LANE_S = 120  # above this the in-lap and out-lap were not a real pair (red flag stoppage, retirement)
+
+# Collected by both data versions and previously unused. Raw values are not comparable across
+# circuits, so each is stored relative to the field (see add_sectors_and_speeds).
+SECTOR_COLUMNS = [("Sector1Time", "Sector1Rel"), ("Sector2Time", "Sector2Rel"), ("Sector3Time", "Sector3Rel")]
+SPEED_COLUMNS = [("SpeedI1", "SpeedI1Rel"), ("SpeedI2", "SpeedI2Rel"), ("SpeedST", "SpeedSTRel")]
+WEATHER_COLUMNS = ["TrackTemp", "Rainfall", "AirTemp", "Humidity", "Pressure", "WindSpeed", "WindDirection"]
 
 DRY = ["SOFT", "MEDIUM", "HARD"]
 WET = ["INTERMEDIATE", "WET"]
@@ -41,7 +50,16 @@ SOFTNESS = ["HYPERSOFT", "ULTRASOFT", "SUPERSOFT", "SOFT", "MEDIUM", "HARD", "SU
 
 # Columns a race must have, otherwise it is excluded (optional ones are added as empty)
 LAPS_REQUIRED = ["DriverNumber", "LapNumber", "Time", "LapTime", "Position", "Stint", "Compound", "TyreLife"]
-LAPS_OPTIONAL = ["Driver", "LapStartTime", "PitInTime", "PitOutTime", "TrackStatus", "IsAccurate", "FastF1Generated"]
+LAPS_OPTIONAL = [
+    "Driver",
+    "LapStartTime",
+    "PitInTime",
+    "PitOutTime",
+    "TrackStatus",
+    "IsAccurate",
+    "FastF1Generated",
+    "PitLaneTime",
+]
 RESULTS_REQUIRED = ["DriverNumber", "Abbreviation", "DriverId", "TeamId", "Position", "GridPosition"]
 
 # Output table: KEYS identify a row, INFO is for display, FEATURES go to the model, LABELS are the targets
@@ -64,7 +82,25 @@ FEATURES = [
 ]  # fmt: skip
 CATEGORICAL = ["Compound"]
 LABELS = ["won", "podium"]
-INFO = ["EventName", "Driver", "TeamId", "TeamName", "FinishPosition", "Status", "is_clean", "LapTimeRel"]
+INFO = [
+    "EventName",
+    "Driver",
+    "TeamId",
+    "TeamName",
+    "FinishPosition",
+    "Status",
+    "is_clean",
+    "LapTimeRel",
+    "PitLaneTime",
+]
+# Processed and carried, but deliberately NOT in FEATURES: the 23 above define the model that is
+# already deployed, and the selection of which of these to add is a modelling decision.
+EXTRA = (
+    RACE_CONTROL_COLUMNS
+    + [name for _, name in SECTOR_COLUMNS + SPEED_COLUMNS]
+    + ["AirTemp", "Humidity", "Pressure", "WindSpeed", "WindDirection"]
+    + ["QualiPosition", "ReachedQ2", "ReachedQ3", "QualiGapPctBest"]
+)
 
 
 # ---------- reading ----------
@@ -221,6 +257,24 @@ def add_tyres_and_stops(laps: pd.DataFrame, status: pd.DataFrame, report: dict) 
     laps["PitThisLap"] = laps["PitInTime"].notna().astype(int)  # includes drive-through penalties
     laps["OutLap"] = laps["PitOutTime"].notna().astype(int)
 
+    # How long the car was in the pit lane: it enters on this lap and comes out on the next one,
+    # so the pair has to be stitched across the lap boundary. This is the real cost of the stop,
+    # and a slow one decides the position battle that follows. Both data versions agree on it:
+    # on 2025 round 1 the FastF1 and OpenF1 figures correlate at 0.9994 (median gap 0.07s).
+    # The value is NOT known at the end of the in-lap, so a model may only use it from the
+    # out-lap onwards; the feature layer is what shifts it.
+    # Some data versions publish the figure directly (OpenF1 does); for the rest it is derived.
+    published = pd.to_numeric(laps.get("PitLaneTime"), errors="coerce")
+    next_out = laps.groupby("DriverNumber")["PitOutTime"].shift(-1)
+    derived = next_out - laps["PitInTime"]
+    lane_time = published.where(published.notna(), derived)
+    # A negative or absurd figure means the in and out laps were not really a pair (a red flag
+    # stoppage, or a car that pitted and retired), not a fast stop.
+    laps["PitLaneTime"] = lane_time.where((lane_time > 0) & (lane_time < MAX_PIT_LANE_S))
+    report["pit_lane_time_source"] = "published" if published.notna().any() else "derived"
+    report["pit_stops"] = int(laps["PitThisLap"].sum())
+    report["pit_lane_time_missing"] = int((laps["PitThisLap"] == 1).sum() - laps["PitLaneTime"].notna().sum())
+
     # A tyre stop = the stint number goes up. A tyre change under red flag is free, so it is not a stop.
     red = status["is_red"]
     red_now = laps["LapNumber"].map(red).fillna(False).astype(bool)
@@ -269,15 +323,49 @@ def add_pace(laps: pd.DataFrame, status: pd.DataFrame) -> pd.DataFrame:
     return laps
 
 
+def add_sectors_and_speeds(laps: pd.DataFrame, report: dict) -> pd.DataFrame:
+    """Sector times and speed-trap readings, each relative to the field on the same lap.
+
+    These columns are collected by both data versions and were never read. The raw values are
+    not comparable between circuits or laps, so each is expressed against the median of the cars
+    that set a clean lap at the same moment: 1.00 is the field, 1.02 is two percent slower.
+    A car can then be fast in one sector and slow in another, which a single lap time hides.
+    """
+    laps = laps.copy()
+    produced = []
+    for source, name in SECTOR_COLUMNS + SPEED_COLUMNS:
+        if source not in laps.columns:
+            laps[name] = np.nan
+            continue
+        value = pd.to_numeric(laps[source], errors="coerce").where(laps["is_clean"])
+        per_lap = value.groupby(laps["LapNumber"])
+        median = per_lap.transform("median").where(per_lap.transform("count") >= MIN_CLEAN_LAPS_FOR_MEDIAN)
+        laps[name] = value / median
+        produced.append(name)
+    # Carry the last known value forward, exactly as PaceRel3 does, so a pit lap does not blank it.
+    laps = laps.sort_values(["DriverNumber", "LapNumber"])
+    for name in produced:
+        laps[name] = laps.groupby("DriverNumber")[name].ffill()
+    report["sector_columns"] = len(produced)
+    return laps
+
+
 # TrackTemp and Rainfall at the end of each lap (latest reading within 5 minutes, never a future one)
 def add_weather(laps: pd.DataFrame, weather: pd.DataFrame | None, report: dict) -> pd.DataFrame:
     if weather is None or "Time" not in weather.columns:
-        laps["TrackTemp"], laps["Rainfall"] = np.nan, np.nan
+        for column in WEATHER_COLUMNS:
+            laps[column] = np.nan
         report["weather_missing_share"] = 1.0
         return laps
     w = weather.dropna(subset=["Time"]).sort_values("Time")
-    w = w.reindex(columns=["Time", "TrackTemp", "Rainfall"])
-    w["Rainfall"] = w["Rainfall"].astype(float)
+    w = w.reindex(columns=["Time", *WEATHER_COLUMNS])
+    for column in WEATHER_COLUMNS:
+        series = w[column]
+        # FastF1 stores Rainfall as Python bools in an object column, and to_numeric leaves
+        # those untouched, which later turns the feature into the strings "True"/"False".
+        if series.dtype == object:
+            series = series.replace({True: 1.0, False: 0.0})
+        w[column] = pd.to_numeric(series, errors="coerce")
     # latest reading before the end of the lap, never a later one
     laps = pd.merge_asof(laps.sort_values("Time"), w, on="Time", direction="backward", tolerance=WEATHER_TOLERANCE_S)
     report["weather_missing_share"] = round(float(laps["TrackTemp"].isna().mean()), 3)
@@ -318,21 +406,74 @@ def add_results(laps: pd.DataFrame, results: pd.DataFrame, report: dict) -> pd.D
     return laps.drop(columns="ResultAbbreviation")
 
 
+def add_entry(laps: pd.DataFrame, entry: pd.DataFrame, report: dict) -> pd.DataFrame:
+    """Attach identity and the pre-race features from a frozen entry list, for a live race.
+
+    The live counterpart of `add_results`. It supplies the same join keys and the same pre-race
+    columns, and deliberately produces no `won`, `podium` or `FinishPosition`: those are the
+    answer the model is being asked for. Anything downstream that expects a label will fail
+    loudly here rather than quietly scoring against a placeholder.
+
+    The join is on the car number, which is what the lap rows carry and what the entry list was
+    built against for this one session. (ADR-007 warns against joining *across sources* on the
+    car number, because Ergast reports a driver's current number rather than the one they raced
+    under. That does not apply here: both sides come from the same session's driver list.)
+    """
+    frozen = entry.copy()
+    frozen["DriverNumber"] = frozen["DriverNumber"].astype("string").str.strip()
+    frozen = frozen.drop_duplicates("DriverNumber")
+
+    laps = laps.merge(
+        frozen.rename(columns={"Driver": "EntryAbbreviation"}),
+        on="DriverNumber",
+        how="left",
+        suffixes=("", "_entry"),
+    )
+    unmatched = laps["DriverId"].isna()
+    report["unmatched_share"] = round(float(unmatched.mean()), 3)
+    laps = laps[~unmatched].copy()
+
+    named = laps["Driver"].notna() & laps["EntryAbbreviation"].notna()
+    report["abbreviation_mismatch_rows"] = int(
+        (laps.loc[named, "Driver"] != laps.loc[named, "EntryAbbreviation"]).sum()
+    )
+    laps["Driver"] = laps["EntryAbbreviation"].fillna(laps["Driver"])
+    # Present but never set, so the column layout matches the training table exactly.
+    laps["FinishPosition"], laps["Status"] = pd.NA, pd.NA
+    return laps.drop(columns="EntryAbbreviation")
+
+
 def add_quali(laps: pd.DataFrame, quali: pd.DataFrame | None, report: dict) -> pd.DataFrame:
     """QualiGapPct: % slower than the fastest Q1 lap, capped at QUALI_GAP_CAP_PCT.
 
     Only Q1: every driver runs it, in the same conditions. Mixing sessions breaks when Q1 is wet and Q3 dry.
     """
+    carried = ["QualiGapPct", "QualiPosition", "ReachedQ2", "ReachedQ3", "QualiGapPctBest"]
     if quali is None or "Q1" not in quali.columns:
-        laps["QualiGapPct"] = np.nan
+        for column in carried:
+            laps[column] = np.nan
         report["quali_available"] = False
         return laps
     q = quali.copy()
     q["DriverNumber"] = q["DriverNumber"].astype("string").str.strip()
     q1 = pd.to_numeric(q["Q1"], errors="coerce")
     q["QualiGapPct"] = ((q1 / q1.min() - 1) * 100).clip(upper=QUALI_GAP_CAP_PCT)
+
+    # How far a driver got is a cheap, robust measure of car and driver strength, and unlike the
+    # Q1 gap it is unaffected by a session run in changing conditions.
+    q2 = pd.to_numeric(q.get("Q2"), errors="coerce") if "Q2" in q.columns else pd.Series(np.nan, index=q.index)
+    q3 = pd.to_numeric(q.get("Q3"), errors="coerce") if "Q3" in q.columns else pd.Series(np.nan, index=q.index)
+    q["ReachedQ2"] = q2.notna().astype(int)
+    q["ReachedQ3"] = q3.notna().astype(int)
+    # Best lap of the weekend's qualifying, whichever session it came from.
+    best = pd.concat([q1, q2, q3], axis=1).min(axis=1)
+    q["QualiGapPctBest"] = ((best / best.min() - 1) * 100).clip(upper=QUALI_GAP_CAP_PCT)
+    # The order qualifying produced, before any grid penalty is applied.
+    q["QualiPosition"] = pd.to_numeric(q.get("Position"), errors="coerce") if "Position" in q.columns else np.nan
+
     report["quali_available"] = True
-    return laps.merge(q[["DriverNumber", "QualiGapPct"]].drop_duplicates("DriverNumber"), on="DriverNumber", how="left")
+    report["quali_reached_q3"] = int(q["ReachedQ3"].sum())
+    return laps.merge(q[["DriverNumber", *carried]].drop_duplicates("DriverNumber"), on="DriverNumber", how="left")
 
 
 def scheduled_laps(event: pd.DataFrame | None, results: pd.DataFrame, laps: pd.DataFrame, report: dict) -> int:
@@ -359,27 +500,47 @@ def process_race(
     weather: pd.DataFrame | None = None,
     track_status: pd.DataFrame | None = None,
     event: pd.DataFrame | None = None,
+    race_control: pd.DataFrame | None = None,
+    live: bool = False,
+    entry: pd.DataFrame | None = None,
 ) -> tuple[pd.DataFrame | None, dict]:
-    """Clean one race. Returns (rows or None if excluded, quality report)."""
-    report = {"Season": season, "Round": rnd, "excluded": False, "reason": ""}
+    """Clean one race. Returns (rows or None if excluded, quality report).
+
+    `live=True` processes a race that is still running (ADR-012). Every per-lap feature is
+    computed by the same code as in a finished race - the prefix is recomputed each lap rather
+    than updated incrementally - and only three things change:
+
+      * The gates that ask whether the race is *complete enough to train on*
+        (`MIN_DISTANCE_SHARE`, `MIN_GREEN_LAPS`, "the result has a winner and a full podium") are
+        skipped. A race in progress has by definition not finished. The gates that catch corrupt
+        data - missing columns, no usable laps, no tyre data - still run.
+      * Identity, grid and the pre-race features come from `entry` instead of the official
+        classification, which does not exist yet.
+      * No labels are produced. `won` and `podium` are the answer, and live is the question.
+    """
+    report = {"Season": season, "Round": rnd, "excluded": False, "reason": "", "live": live}
+    if live and entry is None:
+        raise ValueError("live processing needs an entry list; see entry_list.py")
 
     def exclude(reason: str):
         report.update(excluded=True, reason=reason)
         return None, report
 
-    if laps is None or results is None:
+    if laps is None or (results is None and not live):
         return exclude("laps or results table missing")
-    missing = [c for c in LAPS_REQUIRED if c not in laps.columns] + [
-        c for c in RESULTS_REQUIRED if c not in results.columns
-    ]
+    missing = [c for c in LAPS_REQUIRED if c not in laps.columns]
+    if not live:
+        missing += [c for c in RESULTS_REQUIRED if c not in results.columns]
     if missing:
         return exclude(f"missing columns: {missing}")
     report["rows_raw"] = len(laps)
 
-    # Labels must be a valid official result
-    finish = pd.to_numeric(results["Position"], errors="coerce")
-    if (finish == 1).sum() != 1 or not {1, 2, 3} <= set(finish.dropna().astype(int)):
-        return exclude("official result has no single winner and full podium")
+    # Labels must be a valid official result. There is no result mid-race, and asking for one
+    # is what excludes every live lap.
+    if not live:
+        finish = pd.to_numeric(results["Position"], errors="coerce")
+        if (finish == 1).sum() != 1 or not {1, 2, 3} <= set(finish.dropna().astype(int)):
+            return exclude("official result has no single winner and full podium")
 
     # Cleaning and quality gates; any failed gate excludes the race with a logged reason
     laps = clean_laps(laps, report)
@@ -388,14 +549,14 @@ def process_race(
     if report["tyre_missing_share"] > MAX_TYRE_MISSING_SHARE:
         return exclude(f"{report['tyre_missing_share']:.0%} of lap rows have no tyre data")
     total = scheduled_laps(event, results, laps, report)
-    if laps["LapNumber"].max() < MIN_DISTANCE_SHARE * total:
+    if not live and laps["LapNumber"].max() < MIN_DISTANCE_SHARE * total:
         return exclude(f"only {laps['LapNumber'].max()} of {total} laps run")
 
     laps = fix_positions(laps, report)
     status = lap_status(laps, track_status, report)
     green = int((~status[["is_sc", "is_vsc", "is_red"]].any(axis=1)).sum())
     report["green_laps"] = green
-    if green < MIN_GREEN_LAPS:
+    if not live and green < MIN_GREEN_LAPS:
         return exclude(f"only {green} green flag laps")
 
     # Feature steps, in order (each one may rely on columns from the previous)
@@ -403,12 +564,16 @@ def process_race(
     laps = normalize_compounds(laps, report)
     laps = add_tyres_and_stops(laps, status, report)
     laps = add_pace(laps, status)
+    laps = add_sectors_and_speeds(laps, report)
+    laps = add_race_control(laps, race_control, report)
     laps = laps.join(status, on="LapNumber")
     laps = add_weather(laps, weather, report)
-    laps = add_results(laps, results, report)
+    laps = add_entry(laps, entry, report) if live else add_results(laps, results, report)
     if report["unmatched_share"] > MAX_UNMATCHED_SHARE:
         return exclude(f"{report['unmatched_share']:.0%} of lap rows have no matching driver in results")
-    laps = add_quali(laps, quali, report)
+    # The entry list already carries QualiGapPct, frozen from Saturday.
+    if not live:
+        laps = add_quali(laps, quali, report)
 
     # Race-level columns: ids, name, and how far through the scheduled distance this lap is
     laps["Season"], laps["Round"] = season, rnd
@@ -449,7 +614,10 @@ def check_output(df: pd.DataFrame) -> None:
 
 # Whole dataset: read every table once, process race by race, add TeamForm3, keep the output columns, check
 def build(raw: str) -> tuple[pd.DataFrame, pd.DataFrame]:
-    tables = {name: read_table(raw, name) for name in ["laps", "results", "quali", "weather", "track_status", "event"]}
+    tables = {
+        name: read_table(raw, name)
+        for name in ["laps", "results", "quali", "weather", "track_status", "event", "race_control"]
+    }
     races = tables["results"][["Season", "Round"]].drop_duplicates().sort_values(["Season", "Round"])
     # Data quality: which raw tables exist and how big they are (missing optional tables are logged, not fatal)
     log_event("raw_loaded", f"[process-inrace] raw tables loaded for {len(races)} races", step="process-inrace",
@@ -471,7 +639,8 @@ def build(raw: str) -> tuple[pd.DataFrame, pd.DataFrame]:
 
     df = pd.concat(rows, ignore_index=True)
     df = df.merge(team_form(tables["results"]), on=["Season", "Round", "TeamId"], how="left")
-    df = df[KEYS + INFO + FEATURES + LABELS]
+    present = [c for c in EXTRA if c in df.columns]
+    df = df[KEYS + INFO + FEATURES + LABELS + present]
     df = df.sort_values(["Season", "Round", "LapNumber", "Position"]).reset_index(drop=True)
     check_output(df)
     return df, pd.DataFrame(reports)
@@ -507,6 +676,7 @@ def write_outputs(df: pd.DataFrame, quality: pd.DataFrame, raw: str, out: str) -
                 "races_used": int((~quality["excluded"]).sum()),
                 "races_excluded": excluded[["Season", "Round", "reason"]].to_dict(orient="records"),
                 "features": FEATURES,
+                "extra": [c for c in EXTRA if c in df.columns],
                 "categorical": CATEGORICAL,
                 "labels": LABELS,
                 "created_at": pd.Timestamp.now(tz="UTC").isoformat(),

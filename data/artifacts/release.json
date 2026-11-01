@@ -1,0 +1,192 @@
+{
+  "builtAt": "2026-10-31T18:42:12+00:00",
+  "models": [
+    "condlogit",
+    "lightgbm",
+    "ebm"
+  ],
+  "note": "All three run on F0+F1. LightGBM scored marginally better on F0+F1+F2, but the paired difference was t=+0.23 and F2 needs a circuit-history lookup at serving time. This is the deployment configuration, not three separately-tuned bests.",
+  "live": {
+    "path": "data\\artifacts\\inrace-live",
+    "bundle": "a950ad00f4313f3fb16feb58e74be4f7979e75d62f04a1c369c7ed93ee79b2aa",
+    "manifest": "10ee8593c6b2a19e98365a759080ebe59b7d8c2dde9e91386c8bceb94e290e85"
+  },
+  "detail": {
+    "condlogit": {
+      "featureSets": [
+        "F0",
+        "F1"
+      ],
+      "params": {
+        "l2": 1e-05
+      },
+      "seed": 0,
+      "dataVersion": "v0.4",
+      "retrain": "every race (expanding window)",
+      "replay": {
+        "available": true,
+        "path": "data\\artifacts\\inrace-condlogit-f0f1-v0.4",
+        "files": {
+          "manifest.json": {
+            "sha256": "1cd53741a3ef21e04e36c5f70ffb32b335ad6a224e394c1da157845dd742566c",
+            "bytes": 1358
+          },
+          "metrics.json": {
+            "sha256": "ca39691812e1ec98fa3c10d95e814deb0afe1f18e364561eebf295f13707961a",
+            "bytes": 4491
+          },
+          "predictions.parquet": {
+            "sha256": "adf7099118d09d2094ca69d5ebb6692fcf5631552ddfccd8d99d22e9196273b6",
+            "bytes": 593096
+          }
+        }
+      },
+      "explanations": {
+        "available": true,
+        "path": "2024-20-condlogit.json",
+        "sha256": "4eba04d5784a592ed1280fc765b64ae4366c6591375e55037a251bdf0288faf0",
+        "modelVersion": "condlogit+F0+F1@v0.4",
+        "language": "en",
+        "explanationVersion": 2,
+        "drivers": 18,
+        "explanations": 1213,
+        "verification": {
+          "against": "inrace-condlogit-f0f1-v0.4",
+          "checked": 1213,
+          "matched": 1213,
+          "tolerance": 1e-06,
+          "sameFittedObject": false,
+          "method": "refit from the same configuration and training cut"
+        }
+      },
+      "verification": {
+        "against": "inrace-condlogit-f0f1-v0.4",
+        "checked": 1213,
+        "matched": 1213,
+        "tolerance": 1e-06,
+        "sameFittedObject": false,
+        "method": "refit from the same configuration and training cut"
+      }
+    },
+    "lightgbm": {
+      "featureSets": [
+        "F0",
+        "F1"
+      ],
+      "params": {
+        "n_estimators": 100,
+        "num_leaves": 31,
+        "min_child_samples": 1120,
+        "reg_lambda": 1.0
+      },
+      "seed": 0,
+      "dataVersion": "v0.4",
+      "retrain": "every race (expanding window)",
+      "replay": {
+        "available": true,
+        "path": "data\\artifacts\\inrace-lightgbm-f0f1-v0.4",
+        "files": {
+          "manifest.json": {
+            "sha256": "343431903d796c69cfa183a840c1ae82bebbf51751d4673f542bbb273288ad76",
+            "bytes": 1448
+          },
+          "metrics.json": {
+            "sha256": "627ab25dc078f31a24ad48e1adf260fcde3aa933b9d0131bc4a58fd4dd969eb3",
+            "bytes": 4481
+          },
+          "predictions.parquet": {
+            "sha256": "a2a35c485454adb7a1944a1c054674f16593362e64548f04438a36c543c788f9",
+            "bytes": 823160
+          }
+        }
+      },
+      "explanations": {
+        "available": true,
+        "path": "2024-20-lightgbm.json",
+        "sha256": "1ef18b09f2a50efc57ce20ee9a9fd71312f4c5be3758a31beaaa63b490c98901",
+        "modelVersion": "lightgbm+F0+F1@v0.4",
+        "language": "en",
+        "explanationVersion": 2,
+        "drivers": 18,
+        "explanations": 1213,
+        "verification": {
+          "against": "inrace-lightgbm-f0f1-v0.4",
+          "checked": 1213,
+          "matched": 1213,
+          "tolerance": 1e-06,
+          "sameFittedObject": false,
+          "method": "refit from the same configuration and training cut"
+        }
+      },
+      "verification": {
+        "against": "inrace-lightgbm-f0f1-v0.4",
+        "checked": 1213,
+        "matched": 1213,
+        "tolerance": 1e-06,
+        "sameFittedObject": false,
+        "method": "refit from the same configuration and training cut"
+      }
+    },
+    "ebm": {
+      "featureSets": [
+        "F0",
+        "F1"
+      ],
+      "params": {
+        "interactions": 10,
+        "outer_bags": 1,
+        "learning_rate": 0.1,
+        "max_rounds": 200,
+        "max_bins": 64,
+        "early_stopping_rounds": 20
+      },
+      "seed": 0,
+      "dataVersion": "v0.4",
+      "retrain": "every race (expanding window)",
+      "replay": {
+        "available": true,
+        "path": "data\\artifacts\\inrace-ebm-f0f1-v0.4",
+        "files": {
+          "manifest.json": {
+            "sha256": "763220e5fc889b3c605afc54be1e4dc90cfaf82e51dd22442f9a94710a239719",
+            "bytes": 1485
+          },
+          "metrics.json": {
+            "sha256": "dd4ae817587d4e7728b70cf007c21e9c83362d30188bdcbc552ff0b65cb03da9",
+            "bytes": 4471
+          },
+          "predictions.parquet": {
+            "sha256": "826d8b971489f731d2ddec6413d8f0d3ee7e6a752c427ba3b70936d5ecbf5abf",
+            "bytes": 832312
+          }
+        }
+      },
+      "explanations": {
+        "available": true,
+        "path": "2024-20-ebm.json",
+        "sha256": "7c839f1f95ceab62ec0d02bb080ce1c7d43678c1d7828f8be20c15e243ed66ac",
+        "modelVersion": "ebm+F0+F1@v0.4",
+        "language": "en",
+        "explanationVersion": 2,
+        "drivers": 18,
+        "explanations": 1213,
+        "verification": {
+          "against": "inrace-ebm-f0f1-v0.4",
+          "checked": 1213,
+          "matched": 1213,
+          "tolerance": 1e-06,
+          "sameFittedObject": false,
+          "method": "refit from the same configuration and training cut"
+        }
+      },
+      "verification": {
+        "against": "inrace-ebm-f0f1-v0.4",
+        "checked": 1213,
+        "matched": 1213,
+        "tolerance": 1e-06,
+        "sameFittedObject": false,
+        "method": "refit from the same configuration and training cut"
+      }
+    }
+  }
+}

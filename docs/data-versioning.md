@@ -27,6 +27,25 @@ All paths are under `DATA_ROOT`: a local Docker volume (`/data`) or the bucket. 
 * Publish only models whose `metrics.json` checks passed (`train_prerace.py` asserts them before writing).
 * Commit the `.dvc` pointer, `manifest.json`, `metrics.json`, the code change and the `.env.example` version bump together.
 
+## What is tracked per file, and what per directory
+
+Most `.dvc` pointers name one file: a Parquet artifact, a joblib model, one race's explanation
+pack. That suits anything published deliberately, one version at a time.
+
+`data/artifacts/replay-tracks/` is tracked as a **directory** instead, because it grows on its
+own. `build_replay_track.py` writes `replay-tracks/<season>_<round>/{manifest.json,
+progress.bin}` for each race someone builds, and `progress.bin` is around a megabyte. Per-file
+pointers would mean a `dvc add` after every race, and the step that catches a forgotten one -
+the `check-added-large-files` hook, capped at 1000 KB - does not catch it: of the three built so
+far only one is over the limit, at 1082 KB. The other two are 958 and 864 KB and would have gone
+into git unnoticed. A directory pointer has no per-race step to forget.
+
+The cost is that the manifests leave git too, so they are no longer diffable there. They are
+generated files under `data/artifacts/`, so that is where they belong anyway.
+
+Note that the three files already committed before this change stay in the repository's history.
+Tracking them with DVC stops the directory growing; it does not remove what is already there.
+
 ## Commands
 
 ```bash

@@ -1,0 +1,54 @@
+# Upload list for the retrain image only (gcloud builds submit --ignore-file=.gcloudignore.retrain).
+#
+# The default .gcloudignore keeps `data/` because the demo image copies data/artifacts into
+# itself. The retrain image does not: it ships the DVC pointers and fetches the training table at
+# run time, because the table changes every race weekend and the image does not. Excluding the
+# rest takes the upload from 250 MB to a few.
+.git
+.gitignore
+.venv
+**/.venv
+.dvc/cache
+**/node_modules
+frontend
+research
+logs
+secrets
+__pycache__
+*.pyc
+.claude
+.task-temp-dvc
+pytest-cache-files-*
+# Everything under data/ except the pointers the image needs. `data/processed` and `data/raw`
+# name directories; the sibling `data/processed.dvc` and `data/raw.dvc` are different names and
+# are not matched, so they still go up.
+#
+# `data/artifacts/*/` excludes the subdirectories and nothing else, so the handful of small files
+# at the top of `data/artifacts` - `inrace-live.dvc` among them, which the image needs for the
+# tripwire's baseline - still go up. The first attempt was `data/artifacts/**` plus a
+# `!data/artifacts/inrace-live.dvc`, and the build failed on
+#     COPY failed: stat data/artifacts/inrace-live.dvc: file does not exist
+# because the walk prunes an ignored directory before it ever considers a negation underneath it.
+# Excluding only what is actually heavy avoids needing one, and keeps working when a new
+# subdirectory of artifacts appears.
+# Generated/heavy directories are excluded. The three release-model directories remain because
+# the replay backfill command needs their small manifests and DVC prediction pointers.
+data/artifacts/explanations
+data/artifacts/replay-tracks
+data/artifacts/inrace-live
+data/artifacts/inrace-logreg-f0f1-v0.4
+data/artifacts/inrace-logreg-v0.2
+data/artifacts/prerace-v0.2
+data/artifacts/prerace-v02
+data/live
+data/processed
+data/raw
+data/experiments
+
+# A Windows shell that does not expand %USERPROFILE% writes a real directory of that name
+# instead of a home directory. It held npm cache: 1589 files, 46 MB. `gcloud builds submit`
+# does not merely upload that - it crashes walking it, on the literal percent sign in the
+# path, and then exits 0, so the build looks like it succeeded and no image is pushed.
+# The directories were deleted on 2026-11-01; these rules stay so a recurrence is harmless.
+%USERPROFILE%
+frontend/%USERPROFILE%

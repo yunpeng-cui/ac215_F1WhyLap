@@ -39,7 +39,13 @@ def test_catalog_uses_real_prerace_artifact():
     assert len(body) == 172
     assert body[0]["raceId"] == "2025_24"
     assert body[0]["name"] == "Abu Dhabi Grand Prix"
-    assert body[0]["capabilities"] == {"preRace": True, "replay": True}
+    # `track` says whether an animated replay artifact is installed for that race, and
+    # `explanations` whether a per-lap explanation pack is. Both are about files on disk rather
+    # than about the scored artifact, and both are false for far more races than are scored - the
+    # page needs them separate so it can offer a race it can replay but cannot explain.
+    assert body[0]["capabilities"] == {
+        "preRace": True, "replay": True, "track": False, "explanations": False,
+    }  # fmt: skip
 
 
 # Forecast never contains the outcome; results only via the separate endpoint
@@ -135,7 +141,7 @@ def test_replay_allowlist_and_history_truncation(monkeypatch):
             },
         ]
     )
-    monkeypatch.setattr(main, "load_inrace", lambda: fake)
+    monkeypatch.setattr(main, "load_inrace", lambda model_id=main.DEFAULT_INRACE_MODEL: fake)
     snapshot = client.get("/api/races/2025_01/laps/1").json()
     driver = snapshot["drivers"][0]
     assert not {"won", "podium", "FinishPosition", "actual", "finalPosition"} & set(driver)
@@ -146,7 +152,9 @@ def test_replay_allowlist_and_history_truncation(monkeypatch):
     assert "FinishPosition" not in str(history)
 
 
-# --- Monitoring: one JSON log line per request, counters at /api/metrics, errors logged with a traceback ---
+# ---------- monitoring (from main) ----------
+
+
 def test_requests_are_logged_and_counted(capsys):
     before = main.monitoring.metrics.snapshot()["requests_total"]
     assert client.get("/api/models?task=preRace").status_code == 200
@@ -177,3 +185,71 @@ def test_unhandled_errors_are_logged_with_traceback(capsys, monkeypatch):
     line = [json.loads(ln) for ln in capsys.readouterr().out.splitlines() if '"http_error"' in ln][-1]
     assert line["severity"] == "ERROR" and "kaboom" in line["error"] and "RuntimeError" in line["traceback"]
     assert client.get("/api/metrics").json()["errors_by_route"]["/api/agent/status"] == 1
+
+
+# A live-path short name reaches the model registry and must resolve. `live_runner.py` names its
+# models by family - the bundle it refits before a session is not any one published artifact - and
+# the live page passes that name straight to the agent, which has no fuller id to send. Before
+# this resolved, every in-race tool answered 422 and the viewer got "internal server error".
+def test_short_model_names_resolve_to_the_f0f1_artifact():
+    assert main.inrace_model("ebm")["id"] == "inrace-ebm-f0f1-v0.4"
+    assert main.inrace_model("condlogit")["id"] == "inrace-condlogit-f0f1-v0.4"
+    # `logreg` names two registered models. It resolves to the F0+F1 one and not the MS2 v0.2 one
+    # because the live `logreg` is the F0+F1 refit, which is the whole reason the short name is
+    # being asked about - resolving it to v0.2 would answer about a different model in silence.
+    assert main.inrace_model("logreg")["id"] == "inrace-logreg-f0f1-v0.4"
+    # A name that is not a family at all is still refused, rather than falling back to a default.
+    assert client.get("/api/races/2024_20/laps/5?model_id=not-a-model").status_code == 422
+
+
+def test_release_models_expose_artifact_configuration_and_validation_metrics():
+    models = client.get("/api/models?task=inRace").json()
+    release = [model for model in models if model["release"]]
+    assert {model["config"]["model"] for model in release} == {"condlogit", "lightgbm", "ebm"}
+    assert all(model["features"] and model["dataVersion"] == "v0.4" for model in release)
+    response = client.get(
+        "/api/evaluation?task=inRace&model_id=inrace-condlogit-f0f1-v0.4&split=validation"
+    )
+    assert response.status_code == 200
+    body = response.json()
+    assert body["metrics"]["all"]["races"] == 24
+    assert body["config"]["params"]["l2"] == 1e-5
+
+
+# A key that cannot go in an HTTP header is a 503 naming the variable, not a 500. It used to
+# escape as a UnicodeEncodeError from inside httpx, long after the .env line that caused it.
+def test_unusable_api_key_is_reported_rather_than_crashing(monkeypatch):
+    monkeypatch.setenv("DEEPSEEK_API_KEY", "sk-\u5249-not-latin1")
+    status = client.get("/api/agent/status").json()
+    assert status["configured"] is False
+    assert "DEEPSEEK_API_KEY" in status["problem"]
+    response = client.post("/api/agent/query", json={"question": "who wins?"})
+    assert response.status_code == 503
+    assert "DEEPSEEK_API_KEY" in response.json()["detail"]
+    # No part of the key itself is ever in what the server says about it.
+    assert "\u5249" not in response.json()["detail"]
+
+
+# Scored and explained are different coverage. The page offers every race a model can replay and
+# must be able to say which of them also has an explanation pack, rather than showing an empty
+# reasons panel under an invented reason.
+def test_explanations_capability_is_separate_from_replay():
+    rows = client.get("/api/races?task=inRace&model_id=inrace-ebm-f0f1-v0.4").json()
+    assert len(rows) > 1
+    assert all(row["capabilities"]["replay"] for row in rows)
+    explained = [row["raceId"] for row in rows if row["capabilities"]["explanations"]]
+    assert explained == ["2024_20"]
+
+
+def test_qualifying_is_served_from_disk_and_is_not_called_a_grid(tmp_path, monkeypatch):
+    monkeypatch.setattr(main, "LIVE_ROOT", tmp_path)
+    assert client.get("/api/live/qualifying").status_code == 404
+    session = tmp_path / "11404"
+    session.mkdir()
+    (session / "qualifying.json").write_text(
+        json.dumps({"raceSessionKey": 11404, "isStartingGrid": False, "rows": []}), encoding="utf-8"
+    )
+    body = client.get("/api/live/qualifying?session_key=11404").json()
+    assert body["raceSessionKey"] == 11404 and body["isStartingGrid"] is False
+    # Asked for by the race's key, so a caller cannot be handed another weekend's order by accident
+    assert client.get("/api/live/qualifying?session_key=99999").status_code == 404

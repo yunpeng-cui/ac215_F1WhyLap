@@ -1,0 +1,14 @@
+# Bytecode
+__pycache__/
+*.pyc
+.pytest_cache/
+
+# Large row-level outputs: reproducible from the run command and hash-pinned in run.json / W&B.
+results/**/predictions.parquet
+results/**/*.parquet
+
+# W&B local run directories (offline runs live here until `wandb sync`).
+wandb/
+
+# Fitted fold cache (reproducible from --fit-only; fingerprinted by settings, data hash and code).
+results/fold-cache/

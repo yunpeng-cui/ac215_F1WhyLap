@@ -10,3 +10,11 @@ secrets
 logs
 __pycache__
 *.pyc
+
+# A Windows shell that does not expand %USERPROFILE% writes a real directory of that name
+# instead of a home directory. It held npm cache: 1589 files, 46 MB. `gcloud builds submit`
+# does not merely upload that - it crashes walking it, on the literal percent sign in the
+# path, and then exits 0, so the build looks like it succeeded and no image is pushed.
+# The directories were deleted on 2026-11-01; these rules stay so a recurrence is harmless.
+%USERPROFILE%
+frontend/%USERPROFILE%

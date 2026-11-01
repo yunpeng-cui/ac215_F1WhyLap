@@ -33,7 +33,9 @@ LATENCY_WINDOW = 2000  # last N request durations kept for the percentiles
 def log_event(event: str, message: str, severity: str = "INFO", **fields) -> None:
     """Print one JSON line. `message` is the readable summary, the other fields are searchable."""
     record = {"severity": severity, "message": message, "event": event, **fields}
-    print(json.dumps(record, default=str, ensure_ascii=False), flush=True)
+    # JSON escapes preserve the original text while remaining safe on Windows
+    # consoles whose active code page cannot encode every race or driver name.
+    print(json.dumps(record, default=str, ensure_ascii=True), flush=True)
 
 
 class Metrics:

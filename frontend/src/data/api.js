@@ -35,6 +35,10 @@ async function request(path, { signal, method = 'GET', body } = {}) {
 export const api = {
   health: (options) => request('/health', options),
   races: (options) => request('/races', options),
+  // Only the races one in-race model actually scored. The unfiltered list is the union across
+  // models, which offers races a given model cannot replay.
+  racesForModel: (modelId, options) =>
+    request(`/races?task=inRace&model_id=${encodeURIComponent(modelId)}`, options),
   models: (task, options) => request(`/models?task=${encodeURIComponent(task)}`, options),
   prerace: (raceId, modelId, options) =>
     request(`/races/${encodeURIComponent(raceId)}/prerace?model_id=${encodeURIComponent(modelId)}`, options),
@@ -50,6 +54,45 @@ export const api = {
         `?through_lap=${throughLap}&model_id=${encodeURIComponent(modelId)}`,
       options,
     ),
+  // Why one model has one driver where it has him, at one lap. Sentences only by default: the
+  // evidence pack behind them is tens of kilobytes and the replay asks for this on every lap.
+  raceExplanation: (raceId, lap, driverId, modelId, options) =>
+    request(
+      `/races/${encodeURIComponent(raceId)}/explanation?lap=${lap}` +
+        `&driver_id=${encodeURIComponent(driverId)}&model_id=${encodeURIComponent(modelId)}`,
+      options,
+    ),
+  liveStatus: (options) => request('/live/status', options),
+  // The race session's key, not qualifying's: the pack is named for the race it is the order for.
+  // Without one the API serves the newest pack it has, which is right while a weekend is running.
+  qualifying: (sessionKey, options) =>
+    request(sessionKey ? `/live/qualifying?session_key=${encodeURIComponent(sessionKey)}` : '/live/qualifying', options),
+  liveSnapshot: (options) => request('/live/snapshot', options),
+  liveHistory: (options) => request('/live/history', options),
+  liveTrack: (options) => request('/live/track', options),
+  // Just the growing sample count. The geometry beside it never changes, and refetching it on a
+  // timer rebuilt the whole track layer every few seconds.
+  liveTrackHead: (options) => request('/live/track/head', options),
+  track: (raceId, options) => request(`/races/${encodeURIComponent(raceId)}/track`, options),
+  // Positions come back as raw int16 deltas, and only for the stretch of race already revealed:
+  // the whole file would say who wins before the replay starts.
+  trackProgress: async (raceId, fromS, toS, { signal } = {}) => {
+    // `raceId` of null means the live session, whose positions grow as the race runs.
+    const path = raceId
+      ? `/races/${encodeURIComponent(raceId)}/track/progress`
+      : '/live/track/progress'
+    const response = await fetch(
+      `${BASE_URL}${path}?from_s=${fromS}&to_s=${toS}`,
+      { signal, headers: { Accept: 'application/octet-stream' } },
+    )
+    if (!response.ok) throw new ApiError(`Could not load track positions (${response.status})`, response.status)
+    return {
+      firstSample: Number(response.headers.get('X-First-Sample') || 0),
+      deltas: new Int16Array(await response.arrayBuffer()),
+    }
+  },
+  trackEvents: (raceId, toS, options) =>
+    request(`/races/${encodeURIComponent(raceId)}/track/events?to_s=${toS}`, options),
   agentStatus: (options) => request('/agent/status', options),
   agentQuery: (payload, options) => request('/agent/query', { ...options, method: 'POST', body: payload }),
   evaluation: (task, modelId, split = 'test', options) =>

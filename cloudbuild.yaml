@@ -8,16 +8,20 @@ substitutions:
   _SERVICE: whylap-demo
 
 steps:
-  # 1. Pull the DVC-tracked prediction files from GCS (they are not in git)
+  # 1. Pull everything DVC tracks from GCS (none of it is in git)
+  #
+  # No path list. This step used to name two files, and when the three explanation packs
+  # were added they were silently absent from the image: an explanation that fails to load
+  # does not error, it renders an empty panel, so the page would have looked finished and
+  # said nothing. `dvc pull` with no arguments restores whatever the repo's `.dvc` files
+  # point at - today five files, about 36 MB - so the list lives in one place instead of two.
   - id: restore-versioned-artifacts
     name: ghcr.io/astral-sh/uv:python3.12-bookworm-slim
     entrypoint: sh
     args:
       - -ceu
       - |
-        uvx --from dvc-gs dvc pull \
-          data/artifacts/prerace-v0.2/features_and_predictions.parquet.dvc \
-          data/artifacts/inrace-logreg-v0.2/predictions.parquet.dvc
+        uvx --from dvc-gs dvc pull
 
   # 2. Run the API tests; a failure stops the deploy
   - id: test-api
@@ -26,6 +30,14 @@ steps:
     args:
       - -ceu
       - |
+        # The test step has to be told where the explanation packs are, exactly as step 5 tells
+        # the Cloud Run revision. `EXPLANATION_ROOT` defaults to a directory *beside* the
+        # repository - it exists on a laptop and in no clean checkout - while the packs are DVC
+        # tracked at data/artifacts/explanations and were restored by step 1. Without this line
+        # `test_explanations_capability_is_separate_from_replay` sees an empty list and fails,
+        # and the deploy stops on a difference between the test setup and the thing deployed
+        # rather than on anything being wrong. /workspace is Cloud Build's working directory.
+        export WHYLAP_EXPLANATION_ROOT=/workspace/data/artifacts/explanations
         uv sync --project src/api-service --frozen
         uv run --project src/api-service pytest src/api-service/tests -q
 
@@ -60,6 +72,10 @@ steps:
       - --port=8080
       - --cpu=1
       - --memory=1Gi
+      # The explanation packs default to a directory outside the repository, which exists on
+      # a laptop and never in the container. `--update-env-vars` rather than `--set-env-vars`:
+      # the demo credentials and DEEPSEEK_API_KEY are set by hand and must survive a deploy.
+      - --update-env-vars=WHYLAP_EXPLANATION_ROOT=/app/data/artifacts/explanations
       - --concurrency=20     # requests one instance handles at once
       - --min-instances=0    # scale to zero when idle (no cost)
       - --max-instances=3    # cost cap; raised from 1 so demo traffic does not queue

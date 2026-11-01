@@ -1,0 +1,6 @@
+outs:
+- md5: 5b3500507e59121919be6e2eadc330de.dir
+  size: 4560772
+  nfiles: 53
+  hash: md5
+  path: experiments

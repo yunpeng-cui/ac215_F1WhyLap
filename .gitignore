@@ -11,7 +11,10 @@ node_modules/
 frontend/dist/
 
 # Local config, secrets, logs (never commit)
-.env
+# `.env*` rather than `.env`, because a mistyped redirect is how a key actually escapes:
+# `>> .envf` created a real file holding a live API key that git was willing to commit.
+.env*
+!.env.example
 secrets/
 logs/
 *.log
@@ -25,3 +28,29 @@ data/artifacts/**/*.joblib
 .uv-cache*/
 .uv-python/
 .tmp/
+
+# Weights & Biases offline runs (synced with `wandb sync`, never committed)
+wandb/
+
+# Live session runtime: the SQLite accumulator, the frozen entry list and the published
+# snapshots are per-session working state, rewritten every tick.
+#
+# The fitted bundles belong here too. `live_runner.py fit` rebuilds them on the laptop before
+# every session, so they are working state and not a release. The `model.joblib` rule above does
+# not reach them: the three-model bundle is `models.joblib`, which misses that rule by one
+# character and would otherwise land in a diff as 2.6 MB of regenerated binary.
+data/live/
+data/artifacts/live/
+# data/artifacts/inrace-live/ is now DVC-tracked; DVC writes the ignore rule itself.
+
+# A Windows shell that does not expand %USERPROFILE% creates this instead of a home directory,
+# and npm then fills it with its cache. The rule was dropped on main in 7161790 together with
+# the path it describes - but the directory is still sitting in this working tree with 63 files
+# of npm cache in it, so without the rule one `git add -A` before a deploy commits them.
+# Delete the directory and this can go.
+frontend/%USERPROFILE%/
+%USERPROFILE%/
+# Local coding-agent and interrupted tool environments.
+.claude/
+.task-temp-dvc/
+pytest-cache-files-*/
