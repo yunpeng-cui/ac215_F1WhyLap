@@ -11,6 +11,7 @@ from collect_openf1 import (
     build_weather,
     car_number,
     position_at,
+    round_for_start,
     stint_columns,
 )
 
@@ -574,3 +575,43 @@ def test_retirements_do_not_trip_the_check():
 
     rows = pd.concat([_laps(11, 56, 56), _laps(11, 30, 56)], ignore_index=True)
     check_lap_coverage(rows, 2026, 1)
+
+
+# The 2024 calendar as Ergast gives it, around the one race whose date the two sources disagree
+# about. Real values: Las Vegas is round 22 and Ergast dates it 2024-11-23, while OpenF1's
+# `date_start` for the same session (key 9644) is 2024-11-24, because a 22:00 local start in
+# UTC-8 lands after midnight UTC.
+LATE_2024 = {
+    "2024-11-03": 21,  # Sao Paulo
+    "2024-11-23": 22,  # Las Vegas - the local date, not the UTC one
+    "2024-12-01": 23,  # Qatar
+    "2024-12-08": 24,  # Abu Dhabi
+}
+
+
+def test_round_for_start_matches_an_ordinary_race_on_its_own_date():
+    assert round_for_start(LATE_2024, "2024-12-01") == 23
+
+
+def test_round_for_start_finds_las_vegas_across_the_utc_midnight_roll():
+    # The regression this function exists for: an exact lookup returns None here, and the 2024
+    # backfill then produced 23 races without reporting that it had skipped one.
+    assert LATE_2024.get("2024-11-24") is None
+    assert round_for_start(LATE_2024, "2024-11-24") == 22
+
+
+def test_round_for_start_does_not_invent_a_round_for_a_non_championship_event():
+    # OpenF1 carries sessions Ergast's calendar does not (2026 Sakhir, Jeddah). Those must stay
+    # unmatched, or their laps get paired with another race's classification.
+    assert round_for_start(LATE_2024, "2024-07-14") is None
+
+
+def test_round_for_start_never_reaches_back_more_than_one_day():
+    # Two days back from Qatar is empty, and must not fall through to Las Vegas.
+    assert round_for_start(LATE_2024, "2024-11-25") is None
+
+
+def test_round_for_start_tolerates_a_session_with_no_usable_date():
+    # `date_start` missing or malformed arrives here as "" or a truncated string.
+    assert round_for_start(LATE_2024, "") is None
+    assert round_for_start(LATE_2024, "not-a-date") is None

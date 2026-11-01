@@ -27,6 +27,7 @@ PROCESSOR = ROOT / "src" / "data-processor"
 sys.path[:0] = [str(COLLECTOR), str(PROCESSOR)]
 
 from build_replay_track import build as build_track  # noqa: E402
+from collect_openf1 import round_for_start  # noqa: E402
 from openf1_client import OpenF1Client  # noqa: E402
 
 MODELS = ("condlogit", "lightgbm", "ebm")
@@ -48,8 +49,11 @@ def parse_rounds(value: str) -> set[int] | None:
 
 def championship_sessions(client: OpenF1Client, season: int) -> list[tuple[int, int]]:
     """Return (round, session_key), joined by date rather than list position."""
-    # Use the lightweight Jolpica/Ergast JSON endpoint directly. Importing the collector's
-    # `ergast_rounds` would pull FastF1 into this otherwise OpenF1-only batch job.
+    # Call the lightweight Jolpica/Ergast JSON endpoint directly rather than the collector's
+    # `ergast_rounds`, which fits this batch job's shape badly: it goes through FastF1 and returns
+    # the whole schedule as a DataFrame. `round_for_start` is imported from the same module
+    # because the date join is subtler than a dict lookup and must not be written twice - see its
+    # docstring for the race that proved it.
     url = f"https://api.jolpi.ca/ergast/f1/{season}/races.json?limit=100"
     with urllib.request.urlopen(url, timeout=30) as response:  # noqa: S310 - fixed trusted host
         payload = json.load(response)
@@ -57,7 +61,7 @@ def championship_sessions(client: OpenF1Client, season: int) -> list[tuple[int, 
     official = {row["date"]: int(row["round"]) for row in races}
     found = []
     for session in client.sessions(year=season, session_name="Race"):
-        rnd = official.get(str(session.get("date_start", ""))[:10])
+        rnd = round_for_start(official, str(session.get("date_start", ""))[:10])
         if rnd is not None:
             found.append((rnd, int(session["session_key"])))
     return sorted(found)
