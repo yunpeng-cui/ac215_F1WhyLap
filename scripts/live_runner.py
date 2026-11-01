@@ -65,6 +65,10 @@ MODEL_DIR = os.path.join(ARTIFACT_ROOT, "inrace-live")
 # A cloud runner writes here through a GCS volume mount. This must not replace ARTIFACT_ROOT,
 # which also holds the fitted model bundle and replay centre-lines inside the image.
 LIVE_ROOT = os.getenv("WHYLAP_LIVE_ROOT", os.path.join(ARTIFACT_ROOT, "live"))
+# Frozen circuit geometry may live on the shared volume even when the fitted bundle remains in
+# the image. Keeping this independent lets a small cloud-runner image reuse historical centre
+# lines without copying every replay binary into it.
+CENTRELINE_ROOT = os.getenv("WHYLAP_CENTRELINE_ROOT", ARTIFACT_ROOT)
 # F0+F1: the only feature set measured so far that beats the leader baseline late in a race.
 FEATURE_SETS = ["F1"]
 # One request covers the whole field for this long. 60 s of twenty cars is ~580 KB,
@@ -823,7 +827,7 @@ def open_track(client: OpenF1Client, session_key: int, store: SessionStore, out_
     sessions = client.get("sessions", allow_missing=True, session_key=session_key)
     session = sessions[0] if sessions else {}
     circuit = session.get("circuit_short_name")
-    centre = live_track.find_centreline(ARTIFACT_ROOT, circuit)
+    centre = live_track.find_centreline(CENTRELINE_ROOT, circuit)
     if centre is None:
         print(f"[track] no centre line for {circuit!r}; the live page will show timing only", flush=True)
         return None, session

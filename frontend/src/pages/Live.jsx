@@ -363,10 +363,9 @@ export default function Live() {
           </Notice>
         ) : (
           <Notice kind="warning">
-            <b>A session is running, but WhyLap is not recording it.</b> The live collector runs on a
-            laptop, not in the cloud (ADR-004), and has to be started by hand:
-            <code className="live-cmd">python live_session.py --interval 15</code>
-            Until then this page only knows the calendar.
+            <b>A session is running, but the cloud collector has not published a current
+            snapshot.</b> Check the <code className="live-cmd">whylap-live-runner</code> Cloud Run
+            Job. Until it starts producing data this page only knows the calendar.
           </Notice>
         )}
       </Card>
