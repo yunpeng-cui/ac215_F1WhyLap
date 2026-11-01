@@ -23,14 +23,14 @@ import httpx
 # the file wholesale therefore silently moved every path the moment it was introduced, which is
 # a much larger change than supplying a password. Credentials are the problem being solved here.
 #
-# `ANTHROPIC_API_KEY` is on the list although this module never uses it: the API service loads
+# `DEEPSEEK_API_KEY` is on the list although this module never uses it: the API service loads
 # this file for its OpenF1 credentials, and without the key on the list the Race Agent reports
 # itself unconfigured even when the key is sitting in `.env` beside the others. One place to put
-# a secret beats two. (It replaced `DEEPSEEK_API_KEY` when the agent moved to Claude - an
-# allowlist that still names the old provider is a silent "not configured" nobody can explain.)
+# a secret beats two. An allowlist that names the wrong provider is a silent "not configured"
+# nobody can explain, so it has to be changed with the agent and not after it.
 ENV_KEYS = (
     "OPENF1_USERNAME", "OPENF1_PASSWORD", "OPENF1_BASE_URL",
-    "ANTHROPIC_API_KEY", "WHYLAP_AGENT_MODEL",
+    "DEEPSEEK_API_KEY", "DEEPSEEK_MODEL", "DEEPSEEK_BASE_URL",
 )  # fmt: skip
 
 
@@ -62,7 +62,7 @@ def load_env(path: str | None = None, keys: tuple[str, ...] = ENV_KEYS) -> None:
                 name = name.strip()
                 # The shell wins only when it actually supplies a value. `setdefault` would treat
                 # a name that is present but **empty** as already set and silently skip the file -
-                # and an empty `ANTHROPIC_API_KEY` is exactly what some tooling exports into the
+                # and an empty `DEEPSEEK_API_KEY` is exactly what some tooling exports into the
                 # environment. The symptom is the worst kind: the key is in `.env`, the file parses,
                 # and the agent still reports itself unconfigured with nothing to explain why.
                 if name in keys and not os.environ.get(name):

@@ -55,6 +55,7 @@ def make_race(n_laps=10, pit_lap=5, compounds=("SOFT", "HARD")):
     return laps, results
 
 
+# Shortcuts: process the fake race as 2024 round 1; one driver's rows indexed by lap
 def run(laps, results, **tables):
     df, report = process_race(2024, 1, laps, results, **tables)
     return df, report
@@ -64,6 +65,7 @@ def driver(df, code):
     return df[df["Driver"] == code].sort_values("LapNumber").set_index("LapNumber")
 
 
+# Happy path: features, labels and stops come out right
 def test_basic_race():
     laps, results = make_race()
     df, report = run(laps, results)
@@ -80,6 +82,7 @@ def test_basic_race():
     assert df["LapsRemaining"].min() == 0 and df["RaceProgress"].max() == 1
 
 
+# FastF1's fake 'retired on this lap' rows are removed
 def test_generated_retirement_lap_is_dropped():
     laps, results = make_race()
     # CCC retires on lap 4: FastF1 keeps a fake, never completed lap 4 and nothing after
@@ -93,6 +96,7 @@ def test_generated_retirement_lap_is_dropped():
     assert driver(df, "CCC").index.max() == 3
 
 
+# Grid 0 (pit lane start) -> back of the grid + flag
 def test_pit_lane_start_goes_to_back_of_grid():
     laps, results = make_race()
     results.loc[results["Abbreviation"] == "EEE", "GridPosition"] = 0
@@ -101,6 +105,7 @@ def test_pit_lane_start_goes_to_back_of_grid():
     assert e["GridPosition"].iloc[0] == 6 and e["PitLaneStart"].iloc[0] == 1
 
 
+# Free tyre change under red flag is not counted as a stop
 def test_red_flag_tyre_change_is_not_a_stop():
     laps, results = make_race()
     laps.loc[laps["LapNumber"] == 5, "TrackStatus"] = "15"
@@ -113,6 +118,7 @@ def test_red_flag_tyre_change_is_not_a_stop():
     assert a.loc[5, "is_red"] == 1 and a.loc[4, "is_red"] == 0
 
 
+# Drive-through: PitThisLap = 1 but no new stint
 def test_drive_through_is_pit_but_not_tyre_stop():
     laps, results = make_race()
     drive_through = (laps["Driver"] == "BBB") & (laps["LapNumber"] == 3)
@@ -122,6 +128,7 @@ def test_drive_through_is_pit_but_not_tyre_stop():
     assert b.loc[3, "PitThisLap"] == 1 and b.loc[3, "Stops"] == 0
 
 
+# 2018 names (ULTRASOFT ...) map to SOFT / MEDIUM / HARD
 def test_old_compound_names_are_mapped():
     laps, results = make_race(compounds=("ULTRASOFT", "SOFT"))
     laps.loc[(laps["Driver"] == "BBB") & (laps["Stint"] == 1), "Compound"] = "SUPERSOFT"
@@ -132,6 +139,7 @@ def test_old_compound_names_are_mapped():
     assert driver(df, "AAA").loc[6, "Compound"] == "HARD"
 
 
+# Unknown compound filled from the same tyre stint
 def test_missing_compound_filled_from_same_stint():
     laps, results = make_race()
     laps.loc[(laps["Driver"] == "AAA") & (laps["LapNumber"] == 2), "Compound"] = None
@@ -139,12 +147,14 @@ def test_missing_compound_filled_from_same_stint():
     assert driver(df, "AAA").loc[2, "Compound"] == "SOFT"
 
 
+# After wet tyres, OwesStop is 0
 def test_wet_tyres_remove_two_compound_rule():
     laps, results = make_race(compounds=("INTERMEDIATE", "INTERMEDIATE"))
     df, _ = run(laps, results)
     assert (df["OwesStop"] == 0).all()
 
 
+# Missing TyreLife counted from the stint start
 def test_missing_tyre_life_counted_within_stint():
     laps, results = make_race()
     laps.loc[(laps["Driver"] == "AAA") & (laps["LapNumber"].isin([2, 3])), "TyreLife"] = None
@@ -153,6 +163,7 @@ def test_missing_tyre_life_counted_within_stint():
     assert report["tyre_life_filled"] == 2
 
 
+# Leakage check: changing a later lap does not change earlier pace
 def test_pace_never_uses_future_laps():
     laps, results = make_race()
     before, _ = run(laps, results)
@@ -162,6 +173,7 @@ def test_pace_never_uses_future_laps():
     pd.testing.assert_series_equal(early(before), early(after))
 
 
+# Safety car laps are not clean laps for pace
 def test_pace_ignores_safety_car_laps():
     laps, results = make_race()
     laps.loc[laps["LapNumber"] == 3, "TrackStatus"] = "14"
@@ -174,6 +186,7 @@ def test_pace_ignores_safety_car_laps():
     assert a.loc[4, "PaceRel3"] < a.loc[3, "PaceRel3"]
 
 
+# Track status table wins over the per-lap TrackStatus fallback
 def test_track_status_table_is_preferred():
     laps, results = make_race()
     leader_lap4_end = laps[(laps["Driver"] == "AAA") & (laps["LapNumber"] == 4)]["Time"].iloc[0]
@@ -184,6 +197,7 @@ def test_track_status_table_is_preferred():
     assert a.loc[4, "is_sc"] == 1 and a.loc[5, "is_sc"] == 1 and a.loc[3, "is_sc"] == 0 and a.loc[6, "is_sc"] == 0
 
 
+# Scheduled distance comes from event.TotalLaps
 def test_scheduled_laps_from_event_table():
     laps, results = make_race()
     df, report = run(laps, results, event=pd.DataFrame({"TotalLaps": [12], "EventName": ["Test GP"]}))
@@ -192,6 +206,7 @@ def test_scheduled_laps_from_event_table():
     assert df["EventName"].iloc[0] == "Test GP"
 
 
+# Exclusion gates: too short, behind SC, bad result, missing column
 def test_race_too_short_is_excluded():
     laps, results = make_race()
     df, report = run(laps, results, event=pd.DataFrame({"TotalLaps": [44]}))
@@ -218,6 +233,7 @@ def test_missing_required_column_is_excluded():
     assert df is None and "Stint" in report["reason"]
 
 
+# Duplicates removed; broken positions rebuilt from crossing order
 def test_duplicate_rows_dropped_and_broken_positions_rebuilt():
     laps, results = make_race()
     laps = pd.concat([laps, laps.iloc[[0]]])
@@ -229,6 +245,7 @@ def test_duplicate_rows_dropped_and_broken_positions_rebuilt():
     assert lap7["Driver"].tolist() == DRIVERS
 
 
+# Weather join uses past readings only, max 5 minutes old
 def test_weather_only_from_the_past_and_not_too_old():
     laps, results = make_race()
     # AAA finishes lap 1 at 1090 s: the 1095 s reading is in the future for that lap
@@ -240,6 +257,7 @@ def test_weather_only_from_the_past_and_not_too_old():
     assert pd.isna(a.loc[10, "TrackTemp"])  # last reading 805 s old: too old
 
 
+# Gaps capped at GAP_CAP_S (red flag / garage artifacts)
 def test_huge_gaps_are_capped():
     laps, results = make_race()
     # FFF spends 30 minutes in the garage after lap 4 (a red flag between cars looks the same)
@@ -255,6 +273,7 @@ def test_huge_gaps_are_capped():
     assert report["gaps_capped"] > 0
 
 
+# TyreLife never below 1 when early laps are missing
 def test_tyre_life_never_below_one_when_first_laps_missing():
     laps, results = make_race()
     # tyre data only starts on lap 3, counting from 1 again (2018 Hungary, Miami 2025)
@@ -266,6 +285,7 @@ def test_tyre_life_never_below_one_when_first_laps_missing():
     assert not report["excluded"]  # 2 laps of 60 rows missing is fine
 
 
+# Too much missing tyre data -> race excluded
 def test_race_with_too_much_missing_tyre_data_is_excluded():
     laps, results = make_race()
     laps.loc[laps["LapNumber"] <= 3, ["Stint", "Compound", "TyreLife"]] = None  # 30% of rows
@@ -273,6 +293,7 @@ def test_race_with_too_much_missing_tyre_data_is_excluded():
     assert df is None and "tyre data" in report["reason"]
 
 
+# QualiGapPct uses Q1 only and is capped at 7%
 def test_quali_gap_uses_q1_only_and_is_capped():
     laps, results = make_race()
     quali = pd.DataFrame(

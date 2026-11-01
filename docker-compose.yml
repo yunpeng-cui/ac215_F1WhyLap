@@ -1,67 +1,99 @@
-# Runs the whole project with one command:  docker compose up --build
-# Order: collector -> processor -> trainer -> api -> frontend
-# Each step waits until the one before it finished without errors.
-# Settings (data folder or bucket, versions) come from the .env file.
+# One command runs the whole project:  make run  (= docker compose up --build)
+#
+#   collector -> processor-prerace -> trainer-prerace        app:  api (:8000) -> frontend (:8080)
+#             -> processor-inrace  -> trainer-inrace
+#
+# Pipeline steps write to DATA_ROOT (local volume or the bucket) under raw/, processed/, models/.
+# The app serves the frozen artifacts in ./data/artifacts (restored with `make data-pull`); it does not
+# read the pipeline output. `make publish` copies a trained model version into ./data/artifacts.
+# Settings come from .env (see .env.example).
 
+# Env file list shared by every service: defaults from .env.example, then your .env on top
 x-runtime-env: &runtime-env
   - path: .env.example
   - path: .env
     required: false
 
+# Mounts shared by the pipeline steps: the data volume and the service account key (read only)
+x-pipeline-volumes: &pipeline-volumes
+  - data:/data
+  - ../secrets:/secrets:ro
+
 services:
+  # Step 1: download raw races from FastF1 (skips when raw/<DATA_VERSION> already exists)
   collector:
     build: src/data-collector
     env_file: *runtime-env
     environment:
       FASTF1_CACHE: /data/fastf1_cache   # keep downloads between runs
-    volumes:
-      - data:/data
-      - ../secrets:/secrets:ro
+    volumes: *pipeline-volumes
     labels:
       org.whylap.component: collector
-      org.whylap.data-version: ${DATA_VERSION:-v0.1}
+      org.whylap.data-version: ${DATA_VERSION:-v0.2}
 
-  processor:
+  # Step 2a: raw results + quali -> processed/<v>/prerace.parquet (one row per driver per race)
+  processor-prerace:
     build: src/data-processor
+    command: ["python", "process_prerace.py"]
     env_file: *runtime-env
-    volumes:
-      - data:/data
-      - ../secrets:/secrets:ro
+    volumes: *pipeline-volumes
+    depends_on:
+      collector:
+        condition: service_completed_successfully   # start only after the collector exited with 0
+    labels:
+      org.whylap.component: processor-prerace
+      org.whylap.data-version: ${DATA_VERSION:-v0.2}
+
+  # Step 2b: raw laps + results -> processed/<v>/inrace.parquet (one row per driver per lap)
+  processor-inrace:
+    build: src/data-processor
+    command: ["python", "process_inrace.py"]
+    env_file: *runtime-env
+    volumes: *pipeline-volumes
     depends_on:
       collector:
         condition: service_completed_successfully
     labels:
-      org.whylap.component: processor
-      org.whylap.data-version: ${DATA_VERSION:-v0.1}
+      org.whylap.component: processor-inrace
+      org.whylap.data-version: ${DATA_VERSION:-v0.2}
 
-  trainer:
+  # Step 3a: pre-race models -> models/<PRERACE_MODEL_VERSION>/
+  trainer-prerace:
     build: src/model-trainer
+    command: ["python", "train_prerace.py"]
     env_file: *runtime-env
-    volumes:
-      - data:/data
-      - ../secrets:/secrets:ro
+    volumes: *pipeline-volumes
     depends_on:
-      processor:
+      processor-prerace:
         condition: service_completed_successfully
     labels:
-      org.whylap.component: trainer
-      org.whylap.data-version: ${DATA_VERSION:-v0.1}
-      org.whylap.model-version: ${MODEL_VERSION:-baseline-v0.1}
+      org.whylap.component: trainer-prerace
+      org.whylap.model-version: ${PRERACE_MODEL_VERSION:-prerace-v0.2}
 
+  # Step 3b: in-race models -> models/<INRACE_MODEL_VERSION>/
+  trainer-inrace:
+    build: src/model-trainer
+    command: ["python", "train_inrace.py"]
+    env_file: *runtime-env
+    volumes: *pipeline-volumes
+    depends_on:
+      processor-inrace:
+        condition: service_completed_successfully
+    labels:
+      org.whylap.component: trainer-inrace
+      org.whylap.model-version: ${INRACE_MODEL_VERSION:-inrace-logreg-v0.2}
+
+  # App 1: FastAPI on localhost:8000, serves the published artifacts in ./data/artifacts
   api:
     build: src/api-service
     env_file: *runtime-env
     environment:
       WHYLAP_ARTIFACT_ROOT: /app/data/artifacts
     volumes:
-      - data:/data
       - ./data/artifacts:/app/data/artifacts:ro
-      - ../secrets:/secrets:ro
     ports:
       - "8000:8000"
-    depends_on:
-      trainer:
-        condition: service_completed_successfully
+    # Healthy once /api/health answers (Python urllib, since the slim image has no curl)
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/api/health', timeout=3)"]
       interval: 5s
@@ -70,16 +102,16 @@ services:
       start_period: 10s
     labels:
       org.whylap.component: api
-      org.whylap.data-version: ${DATA_VERSION:-v0.1}
-      org.whylap.model-version: ${MODEL_VERSION:-baseline-v0.1}
+      org.whylap.model-version: ${PRERACE_MODEL_VERSION:-prerace-v0.2},${INRACE_MODEL_VERSION:-inrace-logreg-v0.2}
 
+  # App 2: nginx serves the React app on localhost:8080 and forwards /api to the api service
   frontend:
     build: frontend
     ports:
       - "8080:80"
     depends_on:
       api:
-        condition: service_healthy
+        condition: service_healthy   # wait until the API answers, not just started
     healthcheck:
       test: ["CMD", "wget", "-qO-", "http://localhost/"]
       interval: 10s
@@ -87,8 +119,6 @@ services:
       retries: 6
     labels:
       org.whylap.component: frontend
-      org.whylap.data-version: ${DATA_VERSION:-v0.1}
-      org.whylap.model-version: ${MODEL_VERSION:-baseline-v0.1}
 
 volumes:
-  data:   # local data folder shared by all containers (used when DATA_ROOT=/data)
+  data:   # local data folder shared by the pipeline steps (used when DATA_ROOT=/data)

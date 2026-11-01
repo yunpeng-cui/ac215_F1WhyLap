@@ -13,6 +13,7 @@ import fsspec
 import joblib
 import numpy as np
 import pandas as pd
+from pipeline_log import log_event, monitored_step
 from sklearn.compose import ColumnTransformer
 from sklearn.impute import SimpleImputer
 from sklearn.linear_model import LogisticRegression
@@ -21,9 +22,9 @@ from sklearn.pipeline import make_pipeline
 from sklearn.preprocessing import OneHotEncoder, StandardScaler
 
 DATA_ROOT = os.getenv("DATA_ROOT", "/data")
-DATA_VERSION = os.getenv("DATA_VERSION", "v0.1")
-MODEL_VERSION = os.getenv("INRACE_MODEL_VERSION", "inrace-logreg-v0.1")
-TEST_RACES = int(os.getenv("TEST_RACES", "2"))
+DATA_VERSION = os.getenv("DATA_VERSION", "v0.2")
+MODEL_VERSION = os.getenv("INRACE_MODEL_VERSION", "inrace-logreg-v0.2")
+TEST_RACES = int(os.getenv("TEST_RACES", "46"))
 
 TARGETS = {"won": 1, "podium": 3}  # label -> how many drivers have it in every race
 SNAPSHOT = ["Season", "Round", "LapNumber"]  # one moment of one race
@@ -78,10 +79,20 @@ def evaluate(df: pd.DataFrame) -> dict:
 
 
 def main() -> None:
-    src = f"{DATA_ROOT}/processed/{DATA_VERSION}"
+    out = f"{DATA_ROOT}/models/{MODEL_VERSION}"
+    with monitored_step("train-inrace", data_version=DATA_VERSION, model_version=MODEL_VERSION, output=out) as summary:
+        metrics = train(f"{DATA_ROOT}/processed/{DATA_VERSION}", out)
+        summary.update(
+            train_races=metrics["train_races"], test_races=metrics["test_races"], test_metrics=metrics["test"]["all"]
+        )
+
+
+def train(src: str, out: str) -> dict:
     df = pd.read_parquet(f"{src}/inrace.parquet")
     with fsspec.open(f"{src}/_meta_inrace.json") as f:
         meta = json.load(f)
+    log_event("input_loaded", f"[train-inrace] {len(df)} rows from {src}/inrace.parquet", step="train-inrace",
+              rows=len(df), races=int(df[["Season", "Round"]].drop_duplicates().shape[0]))  # fmt: skip
     categorical = meta["categorical"]
     numeric = [c for c in meta["features"] if c not in categorical]
     df[categorical] = df[categorical].astype(str)
@@ -114,9 +125,6 @@ def main() -> None:
         "model": "logistic regression",
         "features": numeric + categorical,
     }
-    print(json.dumps(metrics["test"]["all"], indent=2))
-
-    out = f"{DATA_ROOT}/models/{MODEL_VERSION}"
     if not out.startswith("gs://"):
         os.makedirs(out, exist_ok=True)
     with fsspec.open(f"{out}/model.joblib", "wb") as f:
@@ -127,6 +135,7 @@ def main() -> None:
     keep += ["RaceProgress", "win_prob", "podium_prob", "won", "podium", "FinishPosition", "split"]
     df[keep].to_parquet(f"{out}/predictions.parquet", index=False)
     print(f"done: model saved to {out}")
+    return metrics
 
 
 if __name__ == "__main__":

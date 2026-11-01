@@ -1,3 +1,5 @@
+// Thin client for the FastAPI backend: pages call api.<endpoint>() instead of fetch().
+// Base URL: VITE_API_BASE_URL if set at build time, else '/api' (same origin via nginx, Vite proxy or FastAPI).
 const BASE_URL = (import.meta.env.VITE_API_BASE_URL || '/api').replace(/\/$/, '')
 
 export class ApiError extends Error {
@@ -8,6 +10,7 @@ export class ApiError extends Error {
   }
 }
 
+// One place for every HTTP call: JSON headers, optional abort signal, readable error messages
 async function request(path, { signal, method = 'GET', body } = {}) {
   const headers = { Accept: 'application/json' }
   if (body !== undefined) headers['Content-Type'] = 'application/json'
@@ -28,6 +31,7 @@ async function request(path, { signal, method = 'GET', body } = {}) {
   return response.json()
 }
 
+// One function per endpoint in src/api-service/main.py
 export const api = {
   health: (options) => request('/health', options),
   races: (options) => request('/races', options),

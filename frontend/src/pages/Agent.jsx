@@ -6,6 +6,7 @@ import { Card, Notice } from '../components/ui.jsx'
 import { useAgentPrefs } from '../data/agentPrefs.js'
 import { api } from '../data/api.js'
 
+// Example questions shown on an empty chat
 const STARTERS = [
   'Why did the win probability change in the last few laps?',
   'Who did the pre-race model favour, and was it right?',
@@ -16,16 +17,19 @@ const STARTERS = [
 // Shown while waiting: the real steps arrive with the answer (the endpoint is not streamed).
 const PENDING_STAGES = ['Read app context', 'Agent plans which data it needs', 'Call the race data API', 'Write a grounded answer']
 
+// Icon per step kind returned by the backend (context, llm plan, tool call, answer)
 const STEP_ICON = { context: '◎', llm: '✦', tool: '⇄', answer: '✓' }
 
 // Kept for this browser tab only: navigating to another page and back keeps the conversation.
 const thread = { messages: [], pending: false }
 
+// 850 -> "850 ms", 2300 -> "2.3 s"
 function formatMs(ms) {
   if (ms == null) return ''
   return ms >= 1000 ? `${(ms / 1000).toFixed(1)} s` : `${ms} ms`
 }
 
+// Collapsible list of the agent's real steps: each tool call with endpoint, timing and a data preview
 function WorkingFlow({ steps, open, onToggle, durationMs }) {
   const tools = steps.filter((step) => step.kind === 'tool').length
   return <div className="agent-flow">
@@ -50,6 +54,7 @@ function WorkingFlow({ steps, open, onToggle, durationMs }) {
   </div>
 }
 
+// Placeholder progress while waiting (the endpoint is not streamed): one stage every 1.6 s
 function PendingFlow() {
   const [stage, setStage] = useState(0)
   useEffect(() => {
@@ -66,6 +71,7 @@ function PendingFlow() {
   </div>
 }
 
+// Race Agent page: chat with the DeepSeek agent, optionally sending the race, lap and driver you are viewing
 export default function Agent() {
   const { race, raceId, lap, driverId, preRaceModelId, inRaceModelId } = useApp()
   const [prefs] = useAgentPrefs()
@@ -75,6 +81,7 @@ export default function Agent() {
   const [messages, setThread] = useState(thread.messages)
   const [pending, setPending] = useState(thread.pending)
   const [useContext, setUseContext] = useState(prefs.useContext)
+  // endRef: auto-scroll target. mounted: skip state updates after leaving the page
   const endRef = useRef(null)
   const mounted = useRef(true)
 
@@ -92,14 +99,17 @@ export default function Agent() {
     return () => { mounted.current = false }
   }, [])
 
+  // Ask the server whether the agent is configured (API key) and which tools it has
   useEffect(() => {
     const controller = new AbortController()
     api.agentStatus({ signal: controller.signal }).then(setStatus).catch((error) => error.name !== 'AbortError' && setStatusError(error.message))
     return () => controller.abort()
   }, [])
 
+  // Keep the newest message in view
   useEffect(() => { endRef.current?.scrollIntoView({ behavior: 'smooth', block: 'end' }) }, [messages, pending])
 
+  // App state attached to each question (if enabled), so the agent knows what you are looking at
   const context = {
     raceId: raceId || undefined,
     raceName: race?.name,
@@ -116,6 +126,7 @@ export default function Agent() {
     mode: 'analysis',
   }
 
+  // Send: show the question, POST /api/agent/query with the last 8 turns, then show the answer + its steps
   const send = async (text) => {
     const q = text.trim()
     if (!q || pending) return
@@ -136,6 +147,7 @@ export default function Agent() {
     }
   }
 
+  // Expand or collapse the working flow under one answer
   const toggleFlow = (index) => setMessages((current) => current.map((m, i) => (i === index ? { ...m, flowOpen: !m.flowOpen } : m)))
   const notConfigured = status && !status.configured
 
@@ -144,6 +156,7 @@ export default function Agent() {
     {statusError && <Notice kind="error"><b>Agent unavailable.</b> {statusError}</Notice>}
     {notConfigured && <Notice kind="warning"><b>Agent not configured.</b> This server has no DeepSeek API key, so questions cannot be answered yet.</Notice>}
     <div className="grid-2-1">
+      {/* Left: conversation + composer */}
       <Card className="agent-chat">
         <div className="agent-thread" aria-live="polite">
           {!messages.length && <div className="agent-empty"><span className="agent-mark">AI</span><h2>Ask WhyLap</h2><p>Ask about a race, a driver’s probability, or how the models were built.</p>
@@ -167,6 +180,7 @@ export default function Agent() {
         </form>
         <span className="small muted">Enter to send · Shift+Enter for a new line · answers come from historical model exports, not live data.</span>
       </Card>
+      {/* Right: context being sent + how the agent works */}
       <div className="stack">
         <Card title="Context sent with questions" right={<label className="check small"><input type="checkbox" checked={useContext} onChange={(event) => setUseContext(event.target.checked)} /> Attach</label>}>
           {useContext ? <dl className="context-list">

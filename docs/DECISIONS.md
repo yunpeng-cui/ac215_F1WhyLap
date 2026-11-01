@@ -542,3 +542,55 @@ So the boundary is drawn around *decisions*, not around *rows*:
 **Fit through 2024 and stop.** Keeps the letter of the rule at the cost of deploying a model
 that has never seen the current cars. It also protects nothing, because the risk was never the
 rows - it was looking at the scores.
+
+## ADR-016 OpenF1 answers from cloud IP ranges; the laptop constraint does not apply to it
+
+**Date** 2026-10-31
+**Status** accepted
+
+### Context
+
+ADR-004 says collection runs on a laptop because F1's timing server blocks cloud IP ranges, and
+ADR-012 carried that forward with an explicit caveat: *"Whether that applies to OpenF1 is unknown
+and must not be [assumed]."* The caveat was right and nobody had spent the ten minutes.
+
+The gap mattered more than it looked. The live pipeline built this week reads **OpenF1**, not
+F1's timing server, so the laptop-only rule was being applied to a source it was never measured
+against - and it was being quoted as a reason the cloud could not run live collection.
+
+### Measurement
+
+A single Cloud Build step, no credentials, no persistent resource:
+
+```
+egress IP (Google-owned)   8.235.118.106
+GET /v1/sessions           http 401
+body                       {"detail": "Live F1 session in progress. Global API access ... "}
+```
+
+Byte-identical to what the laptop received for the same request at the same moment. A live
+session was in progress, so every unauthenticated request is refused - which is what makes this
+a clean test of the *IP*: reaching the application's own 401 proves the request was served. A
+block looks nothing like this (connection timeout, CDN 403, challenge page).
+
+### Decision
+
+**ADR-004's cloud-IP restriction applies to F1's timing server via FastF1, and not to OpenF1.**
+Collection through OpenF1 may run in the cloud as far as the source is concerned.
+
+### What this does not say
+
+* It does not say live collection *should* move to the cloud. The runner is a 15-second polling
+  loop, which is a Cloud Run Job or a VM, not the request-serving container; the sponsor
+  credentials are only in a local `.env`; and snapshots are written to local disk. Those are the
+  real obstacles and none of them is solved by this.
+* Cloud Build's egress addresses are not identical to Cloud Run's, though both are Google
+  ranges. Before relying on this for a deployed service, repeat the request from the service
+  itself - one line in a health endpoint.
+* It changes nothing about `collect.py`, which still needs an F1TV login (ADR-004, amendment).
+
+### Why it is written down
+
+Because "unknown" had been quoted twice as though it were "forbidden", once in this project's
+own documentation and once by me to the user. An unmeasured constraint that keeps being repeated
+becomes a fact nobody checks.

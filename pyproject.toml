@@ -12,6 +12,7 @@ dependencies = [
 
 [dependency-groups]
 dev = [
+    "dvc[gs]>=3.60",
     "ipykernel>=7.4.0",
     "pre-commit>=4.6.2",
 ]

@@ -3,7 +3,6 @@
 import json
 
 import agent
-from anthropic.types import Message
 import main
 import pytest
 from fastapi.testclient import TestClient
@@ -11,22 +10,16 @@ from fastapi.testclient import TestClient
 client = TestClient(main.app)
 
 
+# Helpers to build fake DeepSeek responses (a tool call, or a reply with optional tool calls)
 def tool_call(name, args, call_id="call_1"):
-    """A `tool_use` block, with the arguments already parsed - the API sends a dict, not a string."""
-    return {"type": "tool_use", "id": call_id, "name": name, "input": args}
+    return {"id": call_id, "type": "function", "function": {"name": name, "arguments": json.dumps(args)}}
 
 
 def reply(content=None, calls=None):
-    """One assistant turn, built through the SDK's own model so a shape change fails here first."""
-    blocks = []
-    if content:
-        blocks.append({"type": "text", "text": content, "citations": None})
-    blocks.extend(calls or [])
-    return Message.model_validate({
-        "id": "msg_test", "type": "message", "role": "assistant", "model": agent.CLAUDE_MODEL,
-        "content": blocks, "stop_reason": "tool_use" if calls else "end_turn", "stop_sequence": None,
-        "usage": {"input_tokens": 10, "output_tokens": 5},
-    })  # fmt: skip
+    message = {"role": "assistant", "content": content}
+    if calls:
+        message["tool_calls"] = calls
+    return {"choices": [{"message": message}], "usage": {"prompt_tokens": 10, "completion_tokens": 5}}
 
 
 class ScriptedLLM:
@@ -35,17 +28,15 @@ class ScriptedLLM:
     def __init__(self, *replies):
         self.replies, self.requests = list(replies), []
 
-    def __call__(self, messages, tools, api_key, system=""):
-        # `system` is its own parameter now, not messages[0], so it is recorded separately.
-        self.requests.append({
-            "messages": [dict(m) for m in messages], "tools": tools, "api_key": api_key, "system": system,
-        })  # fmt: skip
+    def __call__(self, messages, tools, api_key):
+        self.requests.append({"messages": [dict(m) for m in messages], "tools": tools, "api_key": api_key})
         return self.replies.pop(0)
 
 
+# Fixture: set a test key, lift the rate limit, and swap the real DeepSeek call for a ScriptedLLM
 @pytest.fixture
 def fake_llm(monkeypatch):
-    monkeypatch.setenv("ANTHROPIC_API_KEY", "test-key")
+    monkeypatch.setenv("DEEPSEEK_API_KEY", "test-key")
     monkeypatch.delenv("WHYLAP_DEMO_PASSWORD", raising=False)
     monkeypatch.delenv("WHYLAP_DEMO_PASSWORD_SHA256", raising=False)
     monkeypatch.setattr(main.race_agent, "limiter", agent.RateLimiter(1000))
@@ -58,27 +49,31 @@ def fake_llm(monkeypatch):
     return install
 
 
+# /api/agent/status shows whether a key is set and lists the tools
 def test_status_reports_configuration(monkeypatch):
-    monkeypatch.delenv("ANTHROPIC_API_KEY", raising=False)
+    monkeypatch.delenv("DEEPSEEK_API_KEY", raising=False)
     body = client.get("/api/agent/status").json()
     assert body["configured"] is False
     assert "get_lap_snapshot" in body["tools"]
-    monkeypatch.setenv("ANTHROPIC_API_KEY", "x")
+    monkeypatch.setenv("DEEPSEEK_API_KEY", "x")
     assert client.get("/api/agent/status").json()["configured"] is True
 
 
+# No API key -> 503 with a clear message
 def test_missing_key_is_a_clear_503(monkeypatch):
-    monkeypatch.delenv("ANTHROPIC_API_KEY", raising=False)
+    monkeypatch.delenv("DEEPSEEK_API_KEY", raising=False)
     response = client.post("/api/agent/query", json={"question": "Who led?"})
     assert response.status_code == 503
-    assert "ANTHROPIC_API_KEY" in response.json()["detail"]
+    assert "DEEPSEEK_API_KEY" in response.json()["detail"]
 
 
+# Empty or oversized questions are rejected by pydantic (422)
 def test_question_is_validated():
     assert client.post("/api/agent/query", json={"question": ""}).status_code == 422
     assert client.post("/api/agent/query", json={"question": "x" * 1001}).status_code == 422
 
 
+# A tool call runs the real endpoint and is recorded as a step
 def test_tool_call_uses_real_endpoint_and_records_flow(fake_llm):
     llm = fake_llm(
         reply(calls=[tool_call("get_lap_snapshot", {"race_id": "2025_24", "lap": 29})]),
@@ -99,20 +94,22 @@ def test_tool_call_uses_real_endpoint_and_records_flow(fake_llm):
     assert body["usage"] == {"prompt_tokens": 20, "completion_tokens": 10}
 
     # the app context reaches the model, and the tool result is what the replay endpoint returns
-    system = llm.requests[0]["system"]  # its own request parameter now, not messages[0]
+    system = llm.requests[0]["messages"][0]["content"]
+    assert llm.requests[0]["messages"][0]["role"] == "system"
     # The note no longer calls every lap a "replay" lap - the page may be live - so it states the
     # lap, and says what is being withheld only when a mode is given that withholds anything.
     assert "race 2025_24" in system and "lap 29" in system
     tool_message = llm.requests[1]["messages"][-1]
-    # A tool result is a block inside a user message here, not a message with its own role.
-    assert tool_message["role"] == "user"
-    assert tool_message["content"][0]["tool_use_id"] == "call_1"
-    snapshot = json.loads(tool_message["content"][0]["content"])
+    # One `tool` message per call, tied back to the call by its id.
+    assert tool_message["role"] == "tool"
+    assert tool_message["tool_call_id"] == "call_1"
+    snapshot = json.loads(tool_message["content"])
     assert snapshot["lap"] == 29 and snapshot["drivers"][0]["position"] == 1
     # replay snapshots never carry outcomes, so the agent cannot leak them through this tool
     assert not {"won", "podium", "FinishPosition", "finishPosition"} & set(snapshot["drivers"][0])
 
 
+# Endpoint errors go back to the LLM as data, not as a crash
 def test_tool_errors_are_returned_to_the_model(fake_llm):
     llm = fake_llm(
         reply(calls=[tool_call("get_lap_snapshot", {"race_id": "1999_01", "lap": 3})]),
@@ -120,18 +117,22 @@ def test_tool_errors_are_returned_to_the_model(fake_llm):
     )
     body = client.post("/api/agent/query", json={"question": "Race 1999?"}).json()
     assert body["steps"][2]["status"] == "error"
-    results = llm.requests[1]["messages"][-1]["content"]
-    assert results[0]["type"] == "tool_result" and results[0]["is_error"] is True
-    assert "not found" in json.loads(results[0]["content"])["error"]
+    # There is no error flag on a `tool` message, so the failure has to survive as the content
+    # itself. If it did not, the model would see an empty result and simply ask again.
+    tool_message = llm.requests[1]["messages"][-1]
+    assert tool_message["role"] == "tool"
+    assert "not found" in json.loads(tool_message["content"])["error"]
 
 
+# get_project_docs returns a knowledge section
 def test_project_docs_tool_answers_engineering_questions(fake_llm):
     llm = fake_llm(reply(calls=[tool_call("get_project_docs", {"section": "inrace-model"})]), reply("Logistic."))
     body = client.post("/api/agent/query", json={"question": "How was the in-race model trained?"}).json()
     assert body["steps"][2]["endpoint"] == "agent_knowledge.md#inrace-model"
-    assert "logistic regression" in llm.requests[1]["messages"][-1]["content"][0]["content"]
+    assert "logistic regression" in llm.requests[1]["messages"][-1]["content"]
 
 
+# Unknown tool names and invalid JSON arguments become error results
 def test_unknown_tool_and_bad_arguments_do_not_crash(fake_llm):
     fake_llm(
         reply(calls=[tool_call("drop_tables", {}), tool_call("get_lap_snapshot", {"lap": 2}, "call_2")]),
@@ -141,6 +142,7 @@ def test_unknown_tool_and_bad_arguments_do_not_crash(fake_llm):
     assert [s["status"] for s in body["steps"] if s["kind"] == "tool"] == ["error", "error"]
 
 
+# The final round is sent without tools, so the loop always ends with an answer
 def test_last_round_is_forced_to_answer(fake_llm):
     loop = [reply(calls=[tool_call("list_races", {"season": 2025})]) for _ in range(agent.MAX_TOOL_ROUNDS - 1)]
     llm = fake_llm(*loop, reply("Here is what I found."))
@@ -149,6 +151,7 @@ def test_last_round_is_forced_to_answer(fake_llm):
     assert llm.requests[-1]["tools"] is None
 
 
+# DeepSeek failure -> 502
 def test_upstream_failure_is_502(fake_llm, monkeypatch):
     def broken(messages, tools, api_key, system=""):
         raise agent.AgentUpstreamError("Claude returned 500")
@@ -158,6 +161,7 @@ def test_upstream_failure_is_502(fake_llm, monkeypatch):
     assert response.status_code == 502
 
 
+# Every section in agent_knowledge.md is offered in the tool's enum
 def test_every_knowledge_section_is_reachable():
     sections = agent.knowledge_sections()
     assert {"overview", "inrace-model", "prerace-model", "data", "deployment"} <= set(sections)
@@ -165,6 +169,7 @@ def test_every_knowledge_section_is_reachable():
     assert enum == list(sections)
 
 
+# Fixture: capture the agent's JSON log lines instead of printing them
 @pytest.fixture
 def agent_log(monkeypatch):
     records = []
@@ -172,6 +177,7 @@ def agent_log(monkeypatch):
     return records
 
 
+# One structured log line per question, with tools and context
 def test_each_question_writes_one_log_line(fake_llm, agent_log, monkeypatch):
     fake_llm(reply(calls=[tool_call("get_lap_snapshot", {"race_id": "2025_24", "lap": 29})]), reply("PIA leads."))
     client.post("/api/agent/query", json={"question": "Who leads?", "context": {"raceId": "2025_24", "lap": 29}})
@@ -183,11 +189,12 @@ def test_each_question_writes_one_log_line(fake_llm, agent_log, monkeypatch):
     assert "2025_24 lap 29" in record["message"] and record["answer"] == "PIA leads."
     assert "test-key" not in json.dumps(record)
 
-    monkeypatch.delenv("ANTHROPIC_API_KEY")
+    monkeypatch.delenv("DEEPSEEK_API_KEY")
     client.post("/api/agent/query", json={"question": "Again?"})
     assert agent_log[-1]["outcome"] == "not_configured" and agent_log[-1]["severity"] == "WARNING"
 
 
+# Failed questions are logged too
 def test_failures_are_logged(fake_llm, agent_log, monkeypatch):
     def broken(messages, tools, api_key, system=""):
         raise agent.AgentUpstreamError("Claude returned 500")
@@ -197,6 +204,7 @@ def test_failures_are_logged(fake_llm, agent_log, monkeypatch):
     assert agent_log[-1]["outcome"] == "error" and "Claude returned 500" in agent_log[-1]["error"]
 
 
+# WHYLAP_AGENT_LOG=0 disables the log
 def test_logging_can_be_turned_off(fake_llm, agent_log, monkeypatch):
     monkeypatch.setattr(agent, "AGENT_LOG", False)
     fake_llm(reply("Hi."))

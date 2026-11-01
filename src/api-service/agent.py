@@ -21,18 +21,15 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-import anthropic
+import httpx
+import monitoring
 from fastapi import HTTPException
 
-# Haiku by the user's choice, for cost: this agent looks numbers up through tools and writes a
-# short paragraph, which is the shape Haiku is for, and it is about forty times cheaper per token
-# than the Opus default. Override with WHYLAP_AGENT_MODEL - including back up to
-# `claude-opus-5-5` - without touching code, if the answers turn out to need more.
-CLAUDE_MODEL = os.getenv("WHYLAP_AGENT_MODEL", "claude-haiku-5-5")
-# Thinking is always on for this model and its tokens count against `max_tokens`, so a ceiling
-# sized for the visible answer alone truncates the turn before the answer is written. The replies
-# this app wants are short; the headroom is for the reasoning in front of them.
-MAX_ANSWER_TOKENS = 8000
+# ---------- settings (env vars override the defaults) ----------
+
+DEEPSEEK_BASE_URL = os.getenv("DEEPSEEK_BASE_URL", "https://api.deepseek.com").rstrip("/")
+DEEPSEEK_MODEL = os.getenv("DEEPSEEK_MODEL", "deepseek-flash")
+MAX_ANSWER_TOKENS = 900
 MAX_TOOL_ROUNDS = 6  # LLM calls per question; the last one is forced to answer
 MAX_TOOL_OUTPUT_CHARS = 12_000  # what the LLM sees from one tool call
 MAX_STEP_PREVIEW_CHARS = 1_500  # what the frontend shows for one step
@@ -62,6 +59,7 @@ GATED_MODES = {"live", "simulatedLive", "replay"}
 AGENT_LOG = os.getenv("WHYLAP_AGENT_LOG", "1") != "0"  # one JSON line per question on stdout
 LOG_TEXT_CHARS = 300  # question/answer excerpt kept in the log
 
+# Logger that prints one JSON line per question to stdout (Cloud Run ships stdout to Cloud Logging)
 log = logging.getLogger("whylap.agent")
 if not log.handlers:  # uvicorn only configures its own loggers
     _handler = logging.StreamHandler(sys.stdout)
@@ -70,6 +68,7 @@ if not log.handlers:  # uvicorn only configures its own loggers
     log.setLevel(logging.INFO)
     log.propagate = False
 
+# Instructions sent as the first message of every conversation: tool use, ids, spoilers, answer style
 SYSTEM_PROMPT = """You are the WhyLap Race Agent, an assistant inside an F1 prediction app.
 You answer two kinds of questions:
 1. Race data: forecasts, lap-by-lap win/podium probabilities, positions, tyres, results. Always call tools to get
@@ -104,6 +103,7 @@ Rules:
 - Always answer in English, whatever language the question is written in."""
 
 
+# Errors the API gateway turns into HTTP codes (503 not configured, 502 upstream failure)
 class AgentNotConfigured(RuntimeError):
     """No DeepSeek API key is set."""
 
@@ -112,6 +112,7 @@ class AgentUpstreamError(RuntimeError):
     """DeepSeek failed or returned something unusable."""
 
 
+# One tool the LLM can call: name + description + JSON schema of its arguments + the Python function to run
 @dataclass
 class Tool:
     name: str
@@ -120,14 +121,16 @@ class Tool:
     endpoint: str  # display template, e.g. "GET /api/races/{race_id}/laps/{lap}"
     run: Callable[[dict], Any]
 
+    # OpenAI-style function definition, the format DeepSeek expects in `tools`
     def schema(self) -> dict:
-        """The Messages API tool shape: name, description and `input_schema`."""
-        return {"name": self.name, "description": self.description, "input_schema": self.parameters}
+        return {"type": "function", "function": {"name": self.name, "description": self.description,
+                                                 "parameters": self.parameters}}  # fmt: skip
 
 
 # ---------- knowledge ----------
 
 
+# Split agent_knowledge.md on its '## name' headings: {name: text}. Backs the get_project_docs tool
 def knowledge_sections() -> dict[str, str]:
     text = KNOWLEDGE_PATH.read_text(encoding="utf-8") if KNOWLEDGE_PATH.exists() else ""
     parts = re.split(r"^## (\S+)\s*$", text, flags=re.MULTILINE)
@@ -137,6 +140,7 @@ def knowledge_sections() -> dict[str, str]:
 # ---------- tools: thin wrappers over the existing endpoint functions ----------
 
 
+# Small helper: JSON schema of an object with these properties
 def _obj(properties: dict, required: list[str]) -> dict:
     return {"type": "object", "properties": properties, "required": required}
 
@@ -372,54 +376,35 @@ def build_tools(endpoints: dict[str, Callable]) -> dict[str, Tool]:
 # ---------- LLM transport ----------
 
 
-def chat(messages: list[dict], tools: list[dict] | None, api_key: str, system: str = "") -> Any:
-    """One turn of the Messages API, returning the SDK's `Message`.
-
-    No `thinking` parameter and no `temperature`: this model thinks on every request and rejects
-    both a thinking configuration and a sampling parameter with a 400. Retries are left to the
-    SDK, which already backs off on connection errors, 429 and 5xx.
-    """
-    client = anthropic.Anthropic(api_key=api_key, timeout=REQUEST_TIMEOUT_S)
-    try:
-        return client.messages.create(
-            model=CLAUDE_MODEL,
-            max_tokens=MAX_ANSWER_TOKENS,
-            system=system or anthropic.NOT_GIVEN,
-            messages=messages,
-            tools=tools or anthropic.NOT_GIVEN,
-        )
-    except anthropic.APIStatusError as exc:
-        raise AgentUpstreamError(f"Claude returned {exc.status_code}: {str(exc)[:200]}") from exc
-    except anthropic.APIError as exc:
-        raise AgentUpstreamError(f"could not reach Claude: {exc.__class__.__name__}") from exc
-
-
-def text_of(message: Any) -> str:
-    """The visible answer: the text blocks only.
-
-    Thinking blocks are in `content` too and must be passed back untouched, but they are not the
-    answer - concatenating every block would put the reasoning on screen.
-    """
-    return "\n".join(block.text for block in message.content if block.type == "text").strip()
-
-
-def tool_calls_of(message: Any) -> list:
-    return [block for block in message.content if block.type == "tool_use"]
-
-
-def blocks_to_params(message: Any) -> list[dict]:
-    """The assistant turn, ready to send back.
-
-    Every block goes back, thinking included and unmodified. The model's reasoning is bound to
-    the conversation that produced it, so dropping or editing a block invalidates the ones after
-    it; the SDK's own `model_dump` is used rather than a hand-built copy for exactly that reason.
-    """
-    return [block.model_dump(exclude_none=True) for block in message.content]
+# Plain HTTPS POST to DeepSeek's OpenAI-compatible /chat/completions. tools=None forces a text answer
+def chat(messages: list[dict], tools: list[dict] | None, api_key: str) -> dict:
+    """One DeepSeek chat completion (OpenAI-compatible). Retries once on timeouts and 5xx."""
+    body = {"model": DEEPSEEK_MODEL, "messages": messages, "max_tokens": MAX_ANSWER_TOKENS, "temperature": 0.2}
+    if tools:
+        body["tools"] = tools
+    headers = {"Authorization": f"Bearer {api_key}", "Content-Type": "application/json"}
+    last_error = ""
+    for _ in range(2):
+        try:
+            response = httpx.post(
+                f"{DEEPSEEK_BASE_URL}/chat/completions", json=body, headers=headers, timeout=REQUEST_TIMEOUT_S
+            )
+        except httpx.HTTPError as exc:
+            last_error = f"network error: {exc.__class__.__name__}"
+            continue
+        if response.status_code >= 500:
+            last_error = f"DeepSeek returned {response.status_code}"
+            continue
+        if response.status_code != 200:
+            raise AgentUpstreamError(f"DeepSeek returned {response.status_code}: {response.text[:200]}")
+        return response.json()
+    raise AgentUpstreamError(last_error)
 
 
 # ---------- agent loop ----------
 
 
+# Sliding window limiter: at most N questions in the last 60 s (protects the API key budget)
 class RateLimiter:
     def __init__(self, per_minute: int):
         self.per_minute, self.calls, self.lock = per_minute, deque(), threading.Lock()
@@ -435,6 +420,7 @@ class RateLimiter:
             return True
 
 
+# Tool result -> compact JSON, cut at `limit` chars so one big response can't flood the LLM context
 def _compact(value: Any, limit: int) -> str:
     text = json.dumps(value, ensure_ascii=False, default=str, separators=(",", ":"))
     return text if len(text) <= limit else text[:limit] + f"... [truncated, {len(text)} chars]"
@@ -462,6 +448,7 @@ def _summary(name: str, result: Any) -> str:
     return "done"
 
 
+# Collapse whitespace and shorten text for the log
 def _clip(text: str, limit: int = LOG_TEXT_CHARS) -> str:
     text = " ".join(str(text).split())
     return text if len(text) <= limit else text[: limit - 1] + "…"
@@ -476,6 +463,7 @@ def log_question(
     error: str | None = None,
 ) -> None:
     """Write one structured line per question. Cloud Logging parses it; `message` is the readable summary."""
+    monitoring.metrics.agent[outcome] += 1
     if not AGENT_LOG:
         return
     steps = (result or {}).get("steps", [])
@@ -492,7 +480,7 @@ def log_question(
         "message": f"{summary} | Q: {_clip(question, 120)}" + (f" | {error}" if error else ""),
         "event": "agent_query",
         "outcome": outcome,
-        "model": CLAUDE_MODEL,
+        "model": DEEPSEEK_MODEL,
         "durationMs": ms,
         "question": _clip(question),
         "context": context or {},
@@ -505,6 +493,7 @@ def log_question(
     log.info(json.dumps(record, ensure_ascii=False, default=str))
 
 
+# App context (race, replay lap, driver, model) as one sentence appended to the system prompt
 def context_note(context: dict | None) -> str:
     if not context:
         return "The user has no race selected."
@@ -529,19 +518,23 @@ def context_note(context: dict | None) -> str:
     return "Current app context: " + ", ".join(parts) + "." if parts else "The user has no race selected."
 
 
+# The agent: owns the tools, the LLM function and the rate limiter. main.py creates one instance
 class RaceAgent:
     def __init__(self, endpoints: dict[str, Callable], chat_fn: Callable = chat):
         self.tools = build_tools(endpoints)
         self.chat = chat_fn
         self.limiter = RateLimiter(RATE_LIMIT_PER_MINUTE)
 
+    # Key read on every call, so it can be set without restarting the server
     @staticmethod
     def api_key() -> str:
-        return os.getenv("ANTHROPIC_API_KEY", "").strip()
+        return os.getenv("DEEPSEEK_API_KEY", "").strip()
 
+    # Backs GET /api/agent/status
     def status(self) -> dict:
-        return {"configured": bool(self.api_key()), "model": CLAUDE_MODEL, "tools": list(self.tools)}
+        return {"configured": bool(self.api_key()), "model": DEEPSEEK_MODEL, "tools": list(self.tools)}
 
+    # Run one tool call. Every failure becomes {"error": ...} for the LLM instead of crashing the request
     def run_tool(self, name: str, raw_args: str) -> tuple[dict, Any, bool]:
         tool = self.tools.get(name)
         try:
@@ -557,6 +550,7 @@ class RaceAgent:
         except (KeyError, ValueError, TypeError) as exc:
             return args, {"error": f"bad arguments: {exc}"}, False
 
+    # Public entry point (POST /api/agent/query): run the loop and log one line whatever the outcome
     def answer(self, question: str, context: dict | None = None, history: list[dict] | None = None) -> dict:
         started = time.perf_counter()
         # Publish the request's gate before any tool can run, and take it down afterwards, so a
@@ -578,68 +572,68 @@ class RaceAgent:
         log_question(question, context, "ok", started, result=result)
         return result
 
+    # The tool-calling loop: ask the LLM, run the tools it requests, feed results back, repeat until it answers
     def _answer(self, question: str, context: dict | None, history: list[dict] | None) -> dict:
         key = self.api_key()
         if not key:
-            raise AgentNotConfigured("ANTHROPIC_API_KEY is not set")
+            raise AgentNotConfigured("DEEPSEEK_API_KEY is not set")
         if not self.limiter.allow():
             raise HTTPException(429, "the agent is busy; try again in a minute")
 
-        # The system prompt is its own request parameter here, not the first message.
-        system = SYSTEM_PROMPT + "\n\n" + context_note(context)
-        messages: list[dict] = []
+        # Conversation: system prompt + app context, the last 8 chat turns (capped at 4000 chars), the question
+        messages: list[dict] = [{"role": "system", "content": SYSTEM_PROMPT + "\n\n" + context_note(context)}]
         for turn in (history or [])[-8:]:
             if turn.get("role") in {"user", "assistant"} and turn.get("content"):
                 messages.append({"role": turn["role"], "content": str(turn["content"])[:4000]})
         messages.append({"role": "user", "content": question})
 
+        # `steps` is returned to the frontend as the visible working flow
         steps: list[dict] = [{"kind": "context", "title": "Read app context", "summary": context_note(context)}]
         usage = {"prompt_tokens": 0, "completion_tokens": 0}
         schemas = [tool.schema() for tool in self.tools.values()]
         started = time.perf_counter()
 
+        # Up to MAX_TOOL_ROUNDS LLM calls; the last one gets no tools, so it must write the answer
         for round_number in range(1, MAX_TOOL_ROUNDS + 1):
             final_round = round_number == MAX_TOOL_ROUNDS
             t0 = time.perf_counter()
-            message = self.chat(messages, None if final_round else schemas, key, system=system)
-            usage["prompt_tokens"] += int(getattr(message.usage, "input_tokens", 0) or 0)
-            usage["completion_tokens"] += int(getattr(message.usage, "output_tokens", 0) or 0)
-            calls = tool_calls_of(message)
+            response = self.chat(messages, None if final_round else schemas, key)
+            try:
+                message = response["choices"][0]["message"]
+            except (KeyError, IndexError, TypeError) as exc:
+                raise AgentUpstreamError("DeepSeek returned no message") from exc
+            for k in usage:
+                usage[k] += int((response.get("usage") or {}).get(k, 0))
+            calls = message.get("tool_calls") or []
             steps.append({
                 "kind": "llm", "title": f"Plan (round {round_number})",
-                "summary": (f"Calling {', '.join(c.name for c in calls)}" if calls else "Writing the answer"),
+                "summary": (f"Calling {', '.join(c['function']['name'] for c in calls)}" if calls
+                            else "Writing the answer"),
                 "durationMs": round((time.perf_counter() - t0) * 1000),
             })  # fmt: skip
 
-            # A safety decline is a 200 with no answer in it, so it has to be checked before the
-            # content is read or it surfaces as "empty answer" and hides why.
-            if message.stop_reason == "refusal":
-                category = getattr(message.stop_details, "category", None) or "unspecified"
-                raise AgentUpstreamError(f"Claude declined this request ({category})")
-
+            # No tool calls means the LLM wrote its final answer
             if not calls:
-                answer = text_of(message)
+                answer = (message.get("content") or "").strip()
                 if not answer:
-                    reason = message.stop_reason or "unknown"
-                    raise AgentUpstreamError(f"Claude returned no answer text (stop_reason: {reason})")
+                    raise AgentUpstreamError("DeepSeek returned an empty answer")
                 steps.append({"kind": "answer", "title": "Answer", "summary": f"{len(answer)} characters"})
                 return {
                     "answer": answer,
                     "steps": steps,
-                    "model": CLAUDE_MODEL,
+                    "model": DEEPSEEK_MODEL,
                     "usage": usage,
                     "durationMs": round((time.perf_counter() - started) * 1000),
                 }
 
-            messages.append({"role": "assistant", "content": blocks_to_params(message)})
-            # Every result goes back in ONE user message. Splitting them across messages is valid
-            # but teaches the model not to ask for several tools at once, which costs a round trip
-            # per call for the rest of the conversation.
-            results = []
+            # keep the assistant turn (DeepSeek may include reasoning_content) and answer every tool call
+            messages.append({k: message[k] for k in ("role", "content", "tool_calls", "reasoning_content")
+                             if k in message})  # fmt: skip
+            # Run each requested tool and send its (truncated) JSON result back as a `tool` message
             for call in calls:
-                name = call.name
+                name = call["function"]["name"]
                 t1 = time.perf_counter()
-                args, result, ok = self.run_tool(name, json.dumps(call.input or {}))
+                args, result, ok = self.run_tool(name, call["function"].get("arguments", ""))
                 tool = self.tools.get(name)
                 endpoint = name
                 if tool:  # fill the path template with the arguments the model used
@@ -651,12 +645,8 @@ class RaceAgent:
                     "durationMs": round((time.perf_counter() - t1) * 1000),
                     "preview": _compact(result, MAX_STEP_PREVIEW_CHARS),
                 })  # fmt: skip
-                results.append({
-                    "type": "tool_result", "tool_use_id": call.id,
-                    "content": _compact(result, MAX_TOOL_OUTPUT_CHARS),
-                    # A refused or failed tool is reported as an error rather than dropped: the
-                    # model has to see that the gate closed, or it will simply ask again.
-                    **({} if ok else {"is_error": True}),
-                })  # fmt: skip
-            messages.append({"role": "user", "content": results})
+                # A refused or failed tool goes back as its {"error": ...} JSON rather than being
+                # dropped: the model has to see that the gate closed, or it simply asks again.
+                messages.append({"role": "tool", "tool_call_id": call["id"],
+                                 "content": _compact(result, MAX_TOOL_OUTPUT_CHARS)})  # fmt: skip
         raise AgentUpstreamError("the agent did not finish")  # unreachable: the last round has no tools

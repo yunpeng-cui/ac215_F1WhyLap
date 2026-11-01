@@ -86,6 +86,7 @@ function HistoryChartInner({ histories, models, activeModel, metric, lapToTime, 
 
 const HistoryChart = memo(HistoryChartInner)
 
+// Race Replay: step through laps, show the timing tower and how probabilities move. Never shows future laps
 export default function Replay() {
   const {
     races, race, raceId, changeRace, inRaceModelId, setInRaceModelId,

@@ -3,17 +3,20 @@ import { Link } from 'react-router-dom'
 import { api } from '../data/api.js'
 import { Card, Loading, Notice } from '../components/ui.jsx'
 
+// [key in metrics.json, label, lower is better?]
 const METRICS = [
   ['mae', 'Position MAE', true], ['rmse', 'Position RMSE', true], ['r2', 'R²', false],
   ['winner_pick_accuracy', 'Winner pick accuracy', false], ['podium_overlap', 'Podium overlap', false],
   ['win_brier', 'Win Brier', true], ['podium_brier', 'Podium Brier', true],
 ]
 
+// Metric display: 4 decimals, or a percentage
 function format(value, percent = false) {
   if (value == null) return 'N/A'
   return percent ? (value * 100).toFixed(1) + '%' : Number(value).toFixed(4)
 }
 
+// Calibration plot: predicted vs observed win rate per bin. On the diagonal = well calibrated
 function Calibration({ bins = [] }) {
   const size = 260, pad = 32
   const x = (value) => pad + value * (size - pad * 2)
@@ -26,6 +29,7 @@ function Calibration({ bins = [] }) {
   </svg>
 }
 
+// In-race table: model vs 'current leader wins' baseline, overall and by race stage
 function InRaceEvaluation({ data }) {
   const metrics = data.metrics || {}
   const overall = metrics.all || metrics
@@ -44,6 +48,7 @@ function InRaceEvaluation({ data }) {
   </Card>
 }
 
+// Developer page: held-out metrics for the pre-race or in-race model, from GET /api/evaluation
 export default function Evaluation() {
   const [task, setTask] = useState('preRace')
   const [modelId, setModelId] = useState('original')
@@ -51,6 +56,7 @@ export default function Evaluation() {
   const [data, setData] = useState(null)
   const [error, setError] = useState('')
 
+  // Reload whenever task, model or split changes
   useEffect(() => {
     setData(null); setError('')
     const controller = new AbortController()
@@ -60,11 +66,13 @@ export default function Evaluation() {
     return () => controller.abort()
   }, [task, modelId, split])
 
+  // Changing task resets model and split to that task's defaults
   const switchTask = (next) => {
     setTask(next)
     setModelId(next === 'preRace' ? 'original' : 'inrace-logreg-v0.2')
     setSplit('test')
   }
+  // Pre-race baseline: historical grid rates if present, else plain grid order
   const baseline = data?.baselines?.historicalGrid || data?.baselines?.grid
 
   return <div className="stack">
@@ -75,6 +83,7 @@ export default function Evaluation() {
     </div>
     {error && <Notice kind={task === 'inRace' ? 'warning' : 'error'}>{error}{task === 'inRace' && <> The downloaded branch did not include the exported metrics artifact. Validation is N/A by design for this model.</>}</Notice>}
     {!data && !error && <Loading label="Loading exported evaluation metrics…" />}
+    {/* In-sample warning, summary line, then metrics + calibration (pre-race) or stage table (in-race) */}
     {data && <>
       {split === 'train' && <Notice kind="warning"><b>In-sample metrics.</b> Do not use this split to claim generalization.</Notice>}
       <Notice><b>{data.modelVersion}</b> · {data.sampleUnit} · split: <b>{data.split}</b>{data.counts?.rows != null && <> · {data.counts.rows.toLocaleString()} rows{data.counts.races != null && <> across {data.counts.races} races</>}</>}</Notice>

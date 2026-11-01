@@ -12,45 +12,39 @@ This is simpler and normally cheaper for this small full-stack demo than splitti
 - FastAPI serves the SPA and API from the same origin.
 - `WHYLAP_DEMO_PASSWORD_SHA256` enables HTTP Basic protection without storing the shared password; without it, local development is unchanged.
 - `WHYLAP_DEMO_USER` defaults to `whylap`.
-- Cloud Run should use request-based billing, minimum instances `0`, and maximum instances `1` for this demo.
+- Cloud Run uses request-based billing, minimum instances `0` (scale to zero) and maximum instances `3` (see `cloudbuild.yaml`).
 
-The Parquet exports are intentionally not stored in Git. Their DVC pointers are committed, while the content is stored in the team GCS bucket. Run `dvc pull` after authenticating to GCP. Cloud Build runs the same pull before testing and packaging, so the deployed revision uses the exact hashes committed with that Git revision.
+The Parquet exports are not stored in Git. Their DVC pointers are committed, the content is in the team GCS bucket. Run `make data-pull` after authenticating to GCP. Cloud Build runs the same pull before testing and packaging, so the deployed revision serves the exact hashes committed with that Git revision.
 
 ## One-time deployment
 
 Run these from the repository root after installing the Google Cloud CLI. Replace `PROJECT_ID` with the team's actual GCP project ID.
 
-```powershell
+```bash
 gcloud auth login
 gcloud config set project PROJECT_ID
 gcloud services enable run.googleapis.com cloudbuild.googleapis.com artifactregistry.googleapis.com secretmanager.googleapis.com
 ```
 
-Compute the shared password hash locally without placing the password in Git or shell history:
+Compute the shared password hash locally without putting the password in Git or shell history (`read -s` does not echo it):
 
-```powershell
-$secret = Read-Host "Demo password" -AsSecureString
-$plain = [System.Net.NetworkCredential]::new('', $secret).Password
-$bytes = [System.Text.Encoding]::UTF8.GetBytes($plain)
-$sha256 = [System.Security.Cryptography.SHA256]::Create()
-$hashBytes = $sha256.ComputeHash($bytes)
-$hash = ([System.BitConverter]::ToString($hashBytes)).Replace('-', '').ToLower()
-$sha256.Dispose()
-Remove-Variable secret, plain, bytes, hashBytes -ErrorAction SilentlyContinue
+```bash
+read -s -p "Demo password: " pw; echo
+hash=$(printf '%s' "$pw" | shasum -a 256 | cut -d' ' -f1); unset pw
 ```
 
 Create the `whylap` Artifact Registry Docker repository once, then build and deploy:
 
-```powershell
-dvc pull
+```bash
+make data-pull
 gcloud artifacts repositories create whylap --repository-format=docker --location=us-east1
 gcloud builds submit --tag us-east1-docker.pkg.dev/PROJECT_ID/whylap/demo:latest
-gcloud run deploy whylap-demo `
-  --image us-east1-docker.pkg.dev/PROJECT_ID/whylap/demo:latest `
-  --region us-east1 `
-  --allow-unauthenticated `
-  --min 0 `
-  --max 1 `
+gcloud run deploy whylap-demo \
+  --image us-east1-docker.pkg.dev/PROJECT_ID/whylap/demo:latest \
+  --region us-east1 \
+  --allow-unauthenticated \
+  --min 0 \
+  --max 3 \
   --set-env-vars "WHYLAP_DEMO_USER=whylap,WHYLAP_DEMO_PASSWORD_SHA256=$hash"
 ```
 
@@ -85,6 +79,8 @@ If the service runs as the default compute service account, the `describe` comma
 
 ## Race Agent logs
 
+All other API and pipeline logs (requests, errors, predictions, step summaries) are described in [monitoring.md](monitoring.md).
+
 Every agent question writes one JSON line to stdout (`agent.py`, `log_question`): outcome (`ok`, `error`, `not_configured`, `rate_limited`), duration, race/lap context, each tool call with its endpoint, status and time, token usage, and the first 300 characters of the question and the answer. The API key and the full tool data are never logged. `message` holds a one-line summary such as `[agent] ok 2266ms 1 tool(s) 5027 tok 2025_24 lap 12 | Q: ...`.
 
 - Local `uv run uvicorn ...`: the lines appear in that terminal.
@@ -100,12 +96,12 @@ Questions typed into the demo are therefore stored in the project's Cloud Loggin
 
 ## Manual update fallback
 
-If the trigger is unavailable, commit and merge the next version, pull it locally, install the replay artifact, and rerun the build and `gcloud run deploy` commands. The public URL stays the same. Do not upload frontend source code to GCS; GCS remains for versioned data/model artifacts.
+If the trigger is unavailable, commit and merge the next version, pull it locally, run `make data-pull`, and rerun the build and `gcloud run deploy` commands. The public URL stays the same. Do not upload frontend source code to GCS; GCS remains for versioned data/model artifacts.
 
 ## Pre-deployment checklist
 
 - `npm run build` succeeds in `frontend/`.
-- API tests pass.
-- `data/artifacts/inrace-logreg-v0.2/predictions.parquet` is present.
+- `make test` passes.
+- `make data-pull` restored `data/artifacts/prerace-v0.2/features_and_predictions.parquet` and `data/artifacts/inrace-logreg-v0.2/predictions.parquet`.
 - No `.env`, service-account key, or password appears in `git status`.
 - Confirm the current GCP billing account and remaining credits with the team before the first deployment.
