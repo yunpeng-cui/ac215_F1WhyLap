@@ -18,6 +18,13 @@ ENV UV_COMPILE_BYTECODE=1 \
 COPY src/api-service/pyproject.toml src/api-service/uv.lock ./
 RUN uv sync --frozen --no-dev
 COPY src/api-service/main.py src/api-service/agent.py src/api-service/monitoring.py src/api-service/agent_knowledge.md ./
+# The live page's calendar. `main._openf1()` imports the collector's client by putting
+# src/data-collector on sys.path - a path that exists in a checkout and not in this image, where
+# everything is copied flat into /app. The import therefore raised ModuleNotFoundError, and
+# `_session_calendar` catches every exception and returns an empty list, so the deployed page
+# said "No upcoming sessions on the calendar" with the next race four hours away. Copied flat,
+# which is where that import finds it; it needs only httpx and the standard library.
+COPY src/data-collector/openf1_client.py ./openf1_client.py
 # Frozen v0.2 predictions and metrics (restored by dvc pull in Cloud Build before docker build)
 COPY data/artifacts/ ./data/artifacts/
 COPY --from=frontend-build /frontend/dist ./frontend-dist

@@ -894,8 +894,26 @@ def _session_calendar(bucket: int) -> list[dict]:
     year = datetime.now(timezone.utc).year
     try:
         rows = _openf1().get("sessions", year=year)
-    except Exception:  # noqa: BLE001 - any failure here just means "we don't know yet"
+    except Exception as exc:  # noqa: BLE001 - any failure here just means "we don't know yet"
+        # Said out loud, because the page cannot tell these apart: an empty list renders as "No
+        # upcoming sessions on the calendar", which is a statement about Formula 1 and not about
+        # us. It was wrong for the whole of race day - the client module was missing from the
+        # image - and nothing anywhere said so. Returning [] is still right; being silent was not.
+        monitoring.log_event(
+            "calendar_unavailable",
+            f"[live] OpenF1 calendar lookup failed, the page will show an empty calendar: {exc!r}",
+            severity="ERROR",
+            year=year,
+            error=repr(exc)[:300],
+        )
         return []
+    if not rows:
+        monitoring.log_event(
+            "calendar_empty",
+            f"[live] OpenF1 returned no sessions for {year}",
+            severity="WARNING",
+            year=year,
+        )
     return rows if isinstance(rows, list) else []
 
 
