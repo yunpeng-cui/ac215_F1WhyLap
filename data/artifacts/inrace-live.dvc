@@ -1,0 +1,6 @@
+outs:
+- md5: 6563fa1d34f116cb303ee74583a331bb.dir
+  size: 2691907
+  nfiles: 3
+  hash: md5
+  path: inrace-live

@@ -41,7 +41,7 @@ wandb/
 # character and would otherwise land in a diff as 2.6 MB of regenerated binary.
 data/live/
 data/artifacts/live/
-data/artifacts/inrace-live/
+# data/artifacts/inrace-live/ is now DVC-tracked; DVC writes the ignore rule itself.
 
 # A Windows shell that does not expand %USERPROFILE% creates this instead of a home directory,
 # and npm then fills it with its cache. The rule was dropped on main in 7161790 together with
