@@ -184,7 +184,7 @@ change it would be quietly wrong. Build it from the union held in the store inst
 # (206,875 rows, 187 races); nearly all of it is the EBM, which is fitted twice. Start it well
 # before a session, not during one.
 src/model-trainer/.venv/Scripts/python.exe scripts/live_runner.py fit \
-  --processed ../whylap-data/processed/v0.4 --before-season 2026 --before-round 20
+  --processed ../whylap-data/processed/v0.4 --before-season 2026 --before-round 19
 ```
 
 Writes `data/artifacts/inrace-live/{model.joblib,models.joblib,manifest.json}`. The manifest
@@ -208,9 +208,32 @@ scikit-learn. It imports the collector and processor rather than copying them.
 
 ## After qualifying, before the race
 
-Find the session key, then freeze the entry list. **The grid is typed in by hand** for now:
-OpenF1's `starting_grid` returns 404 and Ergast has no classification for a race that has not run
-(D2 in `LIVE_AND_REPLAY_DESIGN.md`).
+Find the session key, then freeze the entry list.
+
+**Round numbers differ between the two sources, and the wrong one is silent.** OpenF1 orders
+its own session list; FastF1 numbers the championship rounds, and `collect.py` writes
+`2026_<FastF1 RoundNumber>.parquet`, so **the processed table, the entry list and the fit all
+use FastF1's numbering**. For the 2026 Mexico City Grand Prix that is **round 19**, while
+counting OpenF1's race sessions gives 21. Check against the table rather than counting:
+
+```bash
+python -c "import pandas as pd; d=pd.read_parquet('../whylap-data/processed/v0.4/inrace.parquet', columns=['Season','Round','EventName']); print(d[d.Season==2026].groupby(['Round','EventName']).size().tail())"
+```
+
+**The grid no longer has to be typed by hand once qualifying has run.** `starting_grid` for
+the *race* still 404s, because the race has not happened - but `session_result` for the
+*qualifying* session returns the classification, and `drivers` maps the numbers to codes:
+
+```bash
+curl -s "https://api.openf1.org/v1/session_result?session_key=11400"
+```
+
+Read on 2026-10-31 for Mexico: HAM, RUS, LEC, VER, ANT, NOR, HAD, LIN, GAS, HUL, COL, PIA,
+BOR, BEA, SAI, ALB, ALO, HIR, STR, PER, BOT - and LAW with no time and no position, which
+means a grid of 0 (pit lane) unless the stewards say otherwise.
+
+**Qualifying order is not the grid.** Penalties are applied after it and are not in this feed.
+Check the official classification before lights out; this saves the typing, not the checking.
 
 ```bash
 curl -s "https://api.openf1.org/v1/sessions?year=2026&session_name=Race&country_name=Mexico"
@@ -218,7 +241,7 @@ curl -s "https://api.openf1.org/v1/sessions?year=2026&session_name=Race&country_
 
 ```bash
 DATA_ROOT="$PWD/data" src/data-collector/.venv/Scripts/python.exe src/data-collector/entry_list.py \
-  --session-key 11404 --season 2026 --round 20 --total-laps 71 \
+  --session-key 11404 --season 2026 --round 19 --total-laps 71 \
   --event-name "Mexico City Grand Prix" \
   --grid "VER=1,NOR=2,LEC=3,..."     # 0 means a pit lane start
 ```
