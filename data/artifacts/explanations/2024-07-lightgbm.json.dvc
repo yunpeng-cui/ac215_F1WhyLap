@@ -1,0 +1,5 @@
+outs:
+- md5: 901c15a13d5fa16ec7f6a786c66e8b7f
+  size: 10024214
+  hash: md5
+  path: 2024-07-lightgbm.json

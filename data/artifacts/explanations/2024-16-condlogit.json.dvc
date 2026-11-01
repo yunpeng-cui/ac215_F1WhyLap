@@ -1,0 +1,5 @@
+outs:
+- md5: 195b71218edb22fd6e771ac60e902aa0
+  size: 8164867
+  hash: md5
+  path: 2024-16-condlogit.json
