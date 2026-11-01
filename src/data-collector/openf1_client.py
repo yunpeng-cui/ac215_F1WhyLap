@@ -8,6 +8,7 @@ Access tokens expire after one hour, so this client refreshes them before they r
 Credentials and tokens are never printed or logged.
 """
 
+import locale
 import os
 import threading
 import time
@@ -52,25 +53,65 @@ def load_env(path: str | None = None, keys: tuple[str, ...] = ENV_KEYS) -> None:
         path = os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))), ".env")
     if not os.path.exists(path):
         return
+    # `.env` is not always UTF-8, and it is not always *one* encoding either.
+    #
+    # On Windows the file is usually written UTF-8 once and then appended to by whatever shell is
+    # at hand. Windows PowerShell 5.1 writes UTF-16LE for `>>` and `Out-File`, and `Add-Content`
+    # writes the system ANSI codepage (GBK on this machine). So a UTF-8 file grows a UTF-16 line,
+    # and no single encoding reads the whole thing.
+    #
+    # Decoding the file as one blob makes that worse rather than better: GBK is multi-byte, so one
+    # stray byte swallows the next and every character after it shifts. That is not theoretical -
+    # it turned a perfectly good API key into CJK text, and the only symptom was the agent failing
+    # with `UnicodeEncodeError` from inside the HTTP header, nowhere near the file it came from.
+    #
+    # So each line is decoded on its own. Damage stays on the line that has it, NUL bytes are
+    # dropped first (which collapses an appended UTF-16 line back to ASCII, and cannot affect
+    # UTF-8 content, where NUL does not occur), and a key - always ASCII - survives all of it.
     try:
-        with open(path, encoding="utf-8-sig") as handle:
-            for line in handle:
-                line = line.strip()
-                if not line or line.startswith("#") or "=" not in line:
-                    continue
-                name, value = line.split("=", 1)
-                name = name.strip()
-                # The shell wins only when it actually supplies a value. `setdefault` would treat
-                # a name that is present but **empty** as already set and silently skip the file -
-                # and an empty `DEEPSEEK_API_KEY` is exactly what some tooling exports into the
-                # environment. The symptom is the worst kind: the key is in `.env`, the file parses,
-                # and the agent still reports itself unconfigured with nothing to explain why.
-                if name in keys and not os.environ.get(name):
-                    os.environ[name] = value.strip().strip('"').strip("'")
+        raw = open(path, "rb").read()
     except OSError:
         # A missing or unreadable .env is not an error: the environment may already carry
         # everything, which is how this runs anywhere other than a laptop.
-        pass
+        return
+
+    suspect: list[str] = []
+
+    def decode(chunk: bytes) -> str:
+        chunk = chunk.replace(bytes([0]), b"").strip(bytes([13]))
+        for encoding in ("utf-8-sig", locale.getpreferredencoding(False), "latin-1"):
+            try:
+                text = chunk.decode(encoding)
+            except (UnicodeDecodeError, LookupError):
+                continue
+            if encoding != "utf-8-sig":  # recorded on success, not on the attempt
+                # Name the variable, not the line number: a reader has to know *which* value may
+                # have been mangled, and a bare count sends them looking through the whole file.
+                # The name is safe to print; the value it carries never is.
+                suspect.append(text.split("=", 1)[0].strip() or "a line with no name")
+            return text
+        return ""
+
+    lines = [decode(chunk) for chunk in raw.split(bytes([10]))]
+    if suspect:
+        # A fallback decode of a multi-byte codepage shifts every character after the offending
+        # byte, so the value on such a line can be read without error and still be wrong. That is
+        # how a good API key arrived at the HTTP layer as CJK text. Worth a line on stdout.
+        print(f"  [env] {path} is not valid UTF-8 throughout. These were read with a fallback and "
+              f"may be mangled: {', '.join(suspect)}. Rewrite the file as UTF-8.", flush=True)  # fmt: skip
+    for line in lines:
+        line = line.strip()
+        if not line or line.startswith("#") or "=" not in line:
+            continue
+        name, value = line.split("=", 1)
+        name = name.strip()
+        # The shell wins only when it actually supplies a value. `setdefault` would treat
+        # a name that is present but **empty** as already set and silently skip the file -
+        # and an empty `DEEPSEEK_API_KEY` is exactly what some tooling exports into the
+        # environment. The symptom is the worst kind: the key is in `.env`, the file parses,
+        # and the agent still reports itself unconfigured with nothing to explain why.
+        if name in keys and not os.environ.get(name):
+            os.environ[name] = value.strip().strip('"').strip("'")
 
 
 load_env()

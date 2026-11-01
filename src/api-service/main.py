@@ -48,8 +48,15 @@ def _load_credentials() -> None:
         from openf1_client import load_env
 
         load_env()
-    except Exception:  # noqa: BLE001 - a service that cannot read .env still serves artifacts
-        pass
+    except Exception as exc:  # noqa: BLE001 - a service that cannot read .env still serves artifacts
+        # Carrying on is right; saying nothing is not. This swallowed a `UnicodeDecodeError` from a
+        # `.env` that had been appended to in the system codepage, and the cost was every credential
+        # in the process - OpenF1's as well as the agent's - with a clean startup log and an agent
+        # that simply called itself unconfigured. The exception type and message are printed; no
+        # value from the file is, and none is in the exception.
+        print(f"  [env] could not read .env ({type(exc).__name__}: {str(exc)[:160]}); "
+              f"continuing without it - OpenF1 and the Race Agent will report themselves "
+              f"unconfigured unless the shell already exports their keys", flush=True)  # fmt: skip
 
 
 _load_credentials()
