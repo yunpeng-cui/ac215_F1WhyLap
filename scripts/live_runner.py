@@ -733,7 +733,11 @@ def tick(
     # healthy collector waiting for cars to go out logs an exception every fifteen seconds that
     # is indistinguishable from a real failure. Say what is actually true instead.
     started = time.monotonic()
-    if not store.count("laps"):
+    # OpenF1 may create placeholder lap rows shortly before lights out. They count as rows but
+    # carry no `date_start`, so they cannot anchor the session clock yet. Treat that exactly like
+    # an empty lap table: it is a healthy collector waiting for the start, not a failed tick.
+    lap_rows = store.rows("laps")
+    if not lap_rows or not any(row.get("date_start") for row in lap_rows):
         note(out_dir, payload, "no lap has been recorded yet", store)
         tick_log(payload, None, started, "no lap has been recorded yet")
         if verbose:

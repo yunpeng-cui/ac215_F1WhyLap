@@ -392,6 +392,11 @@ export default function Live() {
       </Card>
     )}
 
+    {/* Put the frozen qualifying result beside the current/next race summary. Before lap one it
+        is the only concrete race data available, so leaving it below the entire live dashboard
+        made a working pack look absent unless the viewer scrolled to the foot of the page. */}
+    {upNext && <QualifyingResult sessionKey={upNext.sessionKey} />}
+
     {snapshot && (
       <>
         <div className="live-head">
@@ -619,10 +624,6 @@ export default function Live() {
         <LiveCadence bufferRef={buffer} nowRef={nowRef} />
       </>
     )}
-
-    {/* Above the calendar: before the race it is the only concrete thing on the page, and during
-        it, it is what every probability is implicitly being compared against. */}
-    {upNext && <QualifyingResult sessionKey={upNext.sessionKey} />}
 
     <Card title="Next sessions" right={<span className="small muted">from OpenF1</span>}>
       {!next?.length ? <div className="empty">No upcoming sessions on the calendar.</div> : (
