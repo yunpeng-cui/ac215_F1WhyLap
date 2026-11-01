@@ -297,9 +297,15 @@ conditional logit, LightGBM and EBM scored on every tick. Win probabilities sum 
 one of the 70 settled laps **for each of the three models separately**, and no car exceeds 99.2%.
 The three disagree exactly as the backtest said they would and the page shows it: at lap 70 Sainz
 is 81.2% (conditional logit), 92.5% (LightGBM) and 99.2% (EBM), and all three name Norris as the
-threat. Podium sums land at 2.90-2.97 rather than 3.00 for the two tree models, because ADR-005
-clips any car at 100% and does not redistribute the remainder — the same behaviour the single
-model has always had, not something the three introduced.
+threat.
+
+**Re-measured 2026-10-31, after the merge with main.** Same race, same replay, from an empty
+store: 71 laps, 24,761 track samples, no failed tick and no warning. Win probabilities sum to
+1.000000 for each model separately, and **podium sums are now 3.000000 for all three**. The
+figure recorded above, 2.90-2.97 for the two tree models, was ADR-005 clipping a car at 100%
+and discarding the remainder; that clip has since been replaced by water-filling, which
+redistributes it instead. `history.json` stores five decimals, so a sum recomputed from the
+served file drifts by up to 3e-5 - transport rounding, not arithmetic.
 
 Three minutes after the runner stopped, `/api/live/status` flipped `connected` to false by itself
 and said so. That staleness rule is the one thing standing between a frozen page and a viewer who
