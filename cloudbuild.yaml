@@ -30,6 +30,14 @@ steps:
     args:
       - -ceu
       - |
+        # The test step has to be told where the explanation packs are, exactly as step 5 tells
+        # the Cloud Run revision. `EXPLANATION_ROOT` defaults to a directory *beside* the
+        # repository - it exists on a laptop and in no clean checkout - while the packs are DVC
+        # tracked at data/artifacts/explanations and were restored by step 1. Without this line
+        # `test_explanations_capability_is_separate_from_replay` sees an empty list and fails,
+        # and the deploy stops on a difference between the test setup and the thing deployed
+        # rather than on anything being wrong. /workspace is Cloud Build's working directory.
+        export WHYLAP_EXPLANATION_ROOT=/workspace/data/artifacts/explanations
         uv sync --project src/api-service --frozen
         uv run --project src/api-service pytest src/api-service/tests -q
 
