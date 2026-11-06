@@ -1,0 +1,19 @@
+{
+  "features": [
+    "GridPosition",
+    "QualiPosition",
+    "DriverForm3",
+    "QualiGapPct",
+    "DriverPodiumRate3",
+    "TeamForm3",
+    "PitLaneStart",
+    "PriorRaceCount",
+    "QualiPositionMissing",
+    "Q1Missing"
+  ],
+  "baseline_features": [
+    "GridPosition",
+    "QualiPosition",
+    "DriverForm3"
+  ]
+}

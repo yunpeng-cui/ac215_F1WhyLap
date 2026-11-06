@@ -2,9 +2,11 @@
 
 .PHONY: run app pipeline publish monitoring-setup logs-errors verify test data-pull data-push data-status down clean
 
+SHELL := /bin/bash
+
 # Every run, app and pipeline command saves its output to logs/<target>_<time>.log (see docs/monitoring.md)
 #   $$ is a literal $ for the shell. make sees tee's exit code, so a failed run is not a make error
-LOG = 2>&1 | tee logs/$@_$$(date +%Y%m%d_%H%M%S).log
+LOG = 2>&1 | tee logs/$@_$$(date +%Y%m%d_%H%M%S).log; test $${PIPESTATUS[0]} -eq 0
 
 # Everything: pipeline (collect, process, train) and the app (api + frontend)
 run:

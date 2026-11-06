@@ -12,7 +12,7 @@ Two mechanisms, used together:
 | `collector` | FastF1 | `raw/<DATA_VERSION>/{results,quali,laps,weather,track_status,race_control,event}/<season>_<round>.parquet` + `_meta.json` | `DATA_VERSION` |
 | `processor-prerace` | raw results, quali | `processed/<DATA_VERSION>/prerace.parquet`, `prerace_excluded.json`, `_meta_prerace.json` | `DATA_VERSION` |
 | `processor-inrace` | raw laps, results, quali, weather, track_status, event | `processed/<DATA_VERSION>/inrace.parquet`, `race_quality.parquet`, `_meta_inrace.json` | `DATA_VERSION` |
-| `trainer-prerace` | `prerace.parquet` | `models/<PRERACE_MODEL_VERSION>/features_and_predictions.parquet`, `model.joblib`, `metrics.json`, `historical_grid_rates.csv` | `PRERACE_MODEL_VERSION` |
+| `trainer-prerace` | `prerace.parquet` | `models/<MODEL_VERSION>/features_and_predictions.parquet`, `model.joblib`, `features.json`, `metrics.json`, `historical_grid_rates.csv`, `provenance.json` | `MODEL_VERSION` (falls back to `PRERACE_MODEL_VERSION`) |
 | `trainer-inrace` | `inrace.parquet`, `_meta_inrace.json` | `models/<INRACE_MODEL_VERSION>/predictions.parquet`, `model.joblib`, `metrics.json` | `INRACE_MODEL_VERSION` |
 | `make publish` | `models/<version>/` in `DATA_ROOT` | `data/artifacts/<version>/` + `manifest.json` (SHA-256 per file) + `.dvc` pointers | same |
 | `api` | `data/artifacts/<version>/` | JSON endpoints | folder name = version, `.dvc` hash |
@@ -56,3 +56,32 @@ make data-status    # which local files differ from the bucket
 ```
 
 `make publish` accepts `--task prerace|inrace` and `--no-dvc` when called directly: `uv run python scripts/publish_artifacts.py --task prerace`.
+
+Trusted pre-race experiment results can use the same publisher without retraining:
+
+```bash
+uv run python scripts/publish_artifacts.py --task prerace \
+  --experiment-source data/experiments/prerace-lgbm-v01 \
+  --artifact-version prerace-lgbm-ms3-v01 --no-dvc
+uv run python scripts/publish_artifacts.py --task prerace \
+  --experiment-source data/experiments/prerace-rf-v01 \
+  --artifact-version prerace-rf-ms3-v01 --no-dvc
+```
+
+This mode validates the experiment prediction keys and required original/expanded columns, joins
+`Driver` and `Team` from the verified `data/processed/prerace_v02_clean.parquet`, and writes the
+standard `model.joblib`, `features.json`, `metrics.json`, and
+`features_and_predictions.parquet` contract. It also preserves the model-specific bundle/config,
+selected settings, provenance, historical grid rates, cleaning report, excluded entries, and a
+fresh manifest. LightGBM's `baseline_bundles.joblib` is included as an additional artifact.
+
+The LightGBM bundle contains `events` (custom `gbm.LightGBMModel`), `position` (`LGBMRegressor`),
+features, settings, and split metadata; loading it requires the model-trainer environment with
+`src/model-trainer` on `PYTHONPATH` and its locked LightGBM/scikit-learn dependencies. The RF
+bundle contains scikit-learn `Pipeline` objects for `regressor` and `classifier`, feature names,
+and resolved settings; loading requires compatible scikit-learn/numpy/joblib versions.
+
+The experiment mode refuses an existing release. With `--no-dvc` it changes only the local release
+directory. A later targeted `dvc add` should include every packaged `.joblib` and
+`features_and_predictions.parquet`; it must not add `data/processed.dvc`, `data/raw.dvc`, or
+`data/experiments.dvc`.

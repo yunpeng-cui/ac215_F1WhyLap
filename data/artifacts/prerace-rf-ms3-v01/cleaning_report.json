@@ -1,0 +1,23 @@
+{
+  "source_results_rows": 3438,
+  "source_quali_rows": 3439,
+  "clean_rows": 3435,
+  "races": 172,
+  "excluded_entries": 3,
+  "pit_lane_starts": 43,
+  "qualifying_position_fallbacks": 24,
+  "missing_q1": 87,
+  "races_without_q1": [
+    {
+      "Season": 2022,
+      "Round": 16
+    },
+    {
+      "Season": 2025,
+      "Round": 6
+    }
+  ],
+  "missing_raw_race": "2018_14 (per supplied metadata)",
+  "unusual_race_policy": "2021_12 retained and flagged for review; no lap-data-based exclusions applied",
+  "imputation_policy": "Qualifying rank falls back to grid with flag; missing times retained for training-only imputation. Q2/Q3 not imputed. Target never imputed."
+}

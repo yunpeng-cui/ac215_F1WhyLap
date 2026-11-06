@@ -60,7 +60,7 @@ services:
   # Step 3a: pre-race models -> models/<PRERACE_MODEL_VERSION>/
   trainer-prerace:
     build: src/model-trainer
-    command: ["python", "train_prerace.py"]
+    command: ["python", "train.py"]
     env_file: *runtime-env
     volumes: *pipeline-volumes
     depends_on:

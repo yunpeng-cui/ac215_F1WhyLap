@@ -1,0 +1,33 @@
+{
+  "status": "completed",
+  "git": {
+    "commit": "05cb637861d5eb430c7466016b9f7039164878ef",
+    "branch": "MS3/pre-race",
+    "status": "?? ../../docs/prerace-rf-experiment.md\n?? ../../docs/prerace-work-log.md\n?? run_prerace_lgbm_experiment.py\n?? run_prerace_rf_experiment.py\n?? tests/test_prerace_lgbm_experiment.py\n?? tests/test_prerace_rf_experiment.py",
+    "dirty": true
+  },
+  "source_hashes": {
+    "/workspaces/ac215_F1WhyLap/src/model-trainer/run_prerace_rf_experiment.py": "c34886af854d0d0d2940c97fdee870ade711c6943b8365af5f7fa883001c9d0e",
+    "/workspaces/ac215_F1WhyLap/src/model-trainer/train_prerace.py": "cfe5308779114daddf8e3533921cf3f63017fbdd324fab787e7c2656233c160b",
+    "/workspaces/ac215_F1WhyLap/src/model-trainer/tests/test_train_prerace.py": "b0a802842f603fef09f56e40cca8f62be92c37b3b19df48438d6ddfb0a4cbb3b",
+    "/workspaces/ac215_F1WhyLap/src/model-trainer/tests/test_features.py": "fdc0ec5fde3a58b6223aa215b637deeb90bb15e0124a4796993467feca73157b"
+  },
+  "input": {
+    "path": "/workspaces/ac215_F1WhyLap/data/processed/prerace_v02_clean.parquet",
+    "sha256": "2790318d7a71482752bf50c56d3b9bd9b78c759b9dd6c673c4603ef9b0974bba",
+    "rows": 3435
+  },
+  "reference": {
+    "path": "/workspaces/ac215_F1WhyLap/data/experiments/prerace-lgbm-v01/predictions.parquet",
+    "sha256": "580baab4891644b1b268c5b1e0a8c01384dfc026f8938183e11c9cc1f25212db"
+  },
+  "runtime": {
+    "python": "3.12.3",
+    "pandas": "3.0.6",
+    "numpy": "2.5.3",
+    "scikit_learn": "1.9.1"
+  },
+  "command": "cd src/model-trainer && .venv/bin/python run_prerace_rf_experiment.py",
+  "output": "/workspaces/ac215_F1WhyLap/data/experiments/prerace-rf-v01",
+  "exploratory_comparison": true
+}

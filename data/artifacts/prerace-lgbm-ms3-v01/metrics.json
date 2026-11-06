@@ -1,0 +1,2042 @@
+{
+  "experiment": "prerace-lgbm-v01",
+  "input": {
+    "path": "/workspaces/ac215_F1WhyLap/data/processed/prerace_v02_clean.parquet",
+    "sha256": "2790318d7a71482752bf50c56d3b9bd9b78c759b9dd6c673c4603ef9b0974bba",
+    "rows": 3435
+  },
+  "protocol": {
+    "train_seasons": [
+      2018,
+      2019,
+      2020,
+      2021,
+      2022
+    ],
+    "validation_season": 2023,
+    "test_seasons": [
+      2024,
+      2025
+    ],
+    "selection": "validation podium Brier, then win Brier, then position MAE",
+    "evaluation_previously_examined": true,
+    "excluded_predictors": [
+      "FinishPosition",
+      "DriverId",
+      "Round",
+      "Season",
+      "Split",
+      "DriverNumber",
+      "Driver",
+      "TeamId",
+      "Team"
+    ]
+  },
+  "features": [
+    "GridPosition",
+    "QualiPosition",
+    "DriverForm3",
+    "QualiGapPct",
+    "DriverPodiumRate3",
+    "TeamForm3",
+    "PitLaneStart",
+    "PriorRaceCount",
+    "QualiPositionMissing",
+    "Q1Missing"
+  ],
+  "candidates": [
+    {
+      "settings": {
+        "num_leaves": 7,
+        "min_child_samples": 20
+      },
+      "validation_sort_key": [
+        0.07305903745187281,
+        0.02418673057176318,
+        3.355256428248577
+      ],
+      "metrics": {
+        "rows": 439,
+        "races": 22,
+        "mae": 3.355256428248577,
+        "rmse": 4.4501911802713225,
+        "r2": 0.4020414790272304,
+        "winner_pick_accuracy": 0.6363636363636364,
+        "podium_overlap": 0.6212121212121212,
+        "podium_exact": 0.22727272727272727,
+        "win_brier": 0.02418673057176318,
+        "podium_brier": 0.07305903745187281,
+        "win_auc": 0.9786352735993024,
+        "podium_auc": 0.924201803558372,
+        "calibration": {
+          "win": [
+            {
+              "bin": 0,
+              "count": 395,
+              "predicted": 0.00850076289529755,
+              "observed": 0.005063291139240506
+            },
+            {
+              "bin": 1,
+              "count": 11,
+              "predicted": 0.14767287950986854,
+              "observed": 0.0
+            },
+            {
+              "bin": 2,
+              "count": 10,
+              "predicted": 0.24288227735217074,
+              "observed": 0.4
+            },
+            {
+              "bin": 3,
+              "count": 5,
+              "predicted": 0.33814388710208126,
+              "observed": 0.8
+            },
+            {
+              "bin": 4,
+              "count": 4,
+              "predicted": 0.43497064752818215,
+              "observed": 0.25
+            },
+            {
+              "bin": 5,
+              "count": 6,
+              "predicted": 0.5396951471467865,
+              "observed": 0.6666666666666666
+            },
+            {
+              "bin": 6,
+              "count": 7,
+              "predicted": 0.6368182851944816,
+              "observed": 0.8571428571428571
+            },
+            {
+              "bin": 8,
+              "count": 1,
+              "predicted": 0.8245988306583096,
+              "observed": 1.0
+            }
+          ],
+          "podium": [
+            {
+              "bin": 0,
+              "count": 318,
+              "predicted": 0.01572084300630005,
+              "observed": 0.0220125786163522
+            },
+            {
+              "bin": 1,
+              "count": 21,
+              "predicted": 0.15367271293326942,
+              "observed": 0.19047619047619047
+            },
+            {
+              "bin": 2,
+              "count": 22,
+              "predicted": 0.25419997184713944,
+              "observed": 0.4090909090909091
+            },
+            {
+              "bin": 3,
+              "count": 9,
+              "predicted": 0.3597178552097238,
+              "observed": 0.4444444444444444
+            },
+            {
+              "bin": 4,
+              "count": 11,
+              "predicted": 0.45048449806283986,
+              "observed": 0.36363636363636365
+            },
+            {
+              "bin": 5,
+              "count": 12,
+              "predicted": 0.5617732125762299,
+              "observed": 0.5833333333333334
+            },
+            {
+              "bin": 6,
+              "count": 15,
+              "predicted": 0.6411572588983058,
+              "observed": 0.3333333333333333
+            },
+            {
+              "bin": 7,
+              "count": 12,
+              "predicted": 0.7562449881160705,
+              "observed": 0.6666666666666666
+            },
+            {
+              "bin": 8,
+              "count": 11,
+              "predicted": 0.8470424359104225,
+              "observed": 1.0
+            },
+            {
+              "bin": 9,
+              "count": 8,
+              "predicted": 0.9224575361149356,
+              "observed": 0.875
+            }
+          ]
+        }
+      }
+    },
+    {
+      "settings": {
+        "num_leaves": 7,
+        "min_child_samples": 50
+      },
+      "validation_sort_key": [
+        0.07242226303877064,
+        0.023560485135439905,
+        3.379329955572493
+      ],
+      "metrics": {
+        "rows": 439,
+        "races": 22,
+        "mae": 3.379329955572493,
+        "rmse": 4.435477502903075,
+        "r2": 0.4059890056383547,
+        "winner_pick_accuracy": 0.6363636363636364,
+        "podium_overlap": 0.6363636363636364,
+        "podium_exact": 0.22727272727272727,
+        "win_brier": 0.023560485135439905,
+        "podium_brier": 0.07242226303877064,
+        "win_auc": 0.9813603662524525,
+        "podium_auc": 0.9236331139816395,
+        "calibration": {
+          "win": [
+            {
+              "bin": 0,
+              "count": 393,
+              "predicted": 0.008200878245399707,
+              "observed": 0.005089058524173028
+            },
+            {
+              "bin": 1,
+              "count": 13,
+              "predicted": 0.13540706800374747,
+              "observed": 0.07692307692307693
+            },
+            {
+              "bin": 2,
+              "count": 10,
+              "predicted": 0.2503331647544417,
+              "observed": 0.4
+            },
+            {
+              "bin": 3,
+              "count": 5,
+              "predicted": 0.3382993289652446,
+              "observed": 0.4
+            },
+            {
+              "bin": 4,
+              "count": 4,
+              "predicted": 0.4488453456715935,
+              "observed": 0.5
+            },
+            {
+              "bin": 5,
+              "count": 7,
+              "predicted": 0.5574661303214549,
+              "observed": 0.5714285714285714
+            },
+            {
+              "bin": 6,
+              "count": 6,
+              "predicted": 0.6325858685237188,
+              "observed": 1.0
+            },
+            {
+              "bin": 7,
+              "count": 1,
+              "predicted": 0.7575990511670516,
+              "observed": 1.0
+            }
+          ],
+          "podium": [
+            {
+              "bin": 0,
+              "count": 315,
+              "predicted": 0.015558751437658608,
+              "observed": 0.01904761904761905
+            },
+            {
+              "bin": 1,
+              "count": 23,
+              "predicted": 0.14788396591282799,
+              "observed": 0.21739130434782608
+            },
+            {
+              "bin": 2,
+              "count": 20,
+              "predicted": 0.2501184913995951,
+              "observed": 0.4
+            },
+            {
+              "bin": 3,
+              "count": 13,
+              "predicted": 0.3516020058104222,
+              "observed": 0.38461538461538464
+            },
+            {
+              "bin": 4,
+              "count": 12,
+              "predicted": 0.456845971425246,
+              "observed": 0.3333333333333333
+            },
+            {
+              "bin": 5,
+              "count": 10,
+              "predicted": 0.5513818315588844,
+              "observed": 0.6
+            },
+            {
+              "bin": 6,
+              "count": 15,
+              "predicted": 0.6436540026612295,
+              "observed": 0.4666666666666667
+            },
+            {
+              "bin": 7,
+              "count": 14,
+              "predicted": 0.7605880392902998,
+              "observed": 0.6428571428571429
+            },
+            {
+              "bin": 8,
+              "count": 12,
+              "predicted": 0.8515164528611123,
+              "observed": 0.9166666666666666
+            },
+            {
+              "bin": 9,
+              "count": 5,
+              "predicted": 0.9145667398821299,
+              "observed": 1.0
+            }
+          ]
+        }
+      }
+    },
+    {
+      "settings": {
+        "num_leaves": 15,
+        "min_child_samples": 20
+      },
+      "validation_sort_key": [
+        0.07671086523858385,
+        0.02596405747105761,
+        3.4017104491784864
+      ],
+      "metrics": {
+        "rows": 439,
+        "races": 22,
+        "mae": 3.4017104491784864,
+        "rmse": 4.52305659375181,
+        "r2": 0.38229976687891554,
+        "winner_pick_accuracy": 0.5909090909090909,
+        "podium_overlap": 0.6515151515151514,
+        "podium_exact": 0.22727272727272727,
+        "win_brier": 0.02596405747105761,
+        "podium_brier": 0.07671086523858385,
+        "win_auc": 0.9742751253542621,
+        "podium_auc": 0.9228613209846452,
+        "calibration": {
+          "win": [
+            {
+              "bin": 0,
+              "count": 397,
+              "predicted": 0.005562648131055924,
+              "observed": 0.005037783375314861
+            },
+            {
+              "bin": 1,
+              "count": 10,
+              "predicted": 0.14577459864047157,
+              "observed": 0.4
+            },
+            {
+              "bin": 2,
+              "count": 6,
+              "predicted": 0.238936848958597,
+              "observed": 0.16666666666666666
+            },
+            {
+              "bin": 3,
+              "count": 8,
+              "predicted": 0.328714707105354,
+              "observed": 0.375
+            },
+            {
+              "bin": 4,
+              "count": 5,
+              "predicted": 0.45116906878818347,
+              "observed": 0.4
+            },
+            {
+              "bin": 5,
+              "count": 3,
+              "predicted": 0.5780163132881694,
+              "observed": 0.6666666666666666
+            },
+            {
+              "bin": 6,
+              "count": 8,
+              "predicted": 0.6378183206782568,
+              "observed": 0.75
+            },
+            {
+              "bin": 8,
+              "count": 2,
+              "predicted": 0.857860467578225,
+              "observed": 1.0
+            }
+          ],
+          "podium": [
+            {
+              "bin": 0,
+              "count": 324,
+              "predicted": 0.010870967514437627,
+              "observed": 0.027777777777777776
+            },
+            {
+              "bin": 1,
+              "count": 24,
+              "predicted": 0.14887382868563973,
+              "observed": 0.16666666666666666
+            },
+            {
+              "bin": 2,
+              "count": 16,
+              "predicted": 0.2404376057923036,
+              "observed": 0.5625
+            },
+            {
+              "bin": 3,
+              "count": 6,
+              "predicted": 0.3546332688176879,
+              "observed": 0.3333333333333333
+            },
+            {
+              "bin": 4,
+              "count": 11,
+              "predicted": 0.45873841419592853,
+              "observed": 0.45454545454545453
+            },
+            {
+              "bin": 5,
+              "count": 12,
+              "predicted": 0.5510394615638959,
+              "observed": 0.5
+            },
+            {
+              "bin": 6,
+              "count": 10,
+              "predicted": 0.6369372870867454,
+              "observed": 0.6
+            },
+            {
+              "bin": 7,
+              "count": 13,
+              "predicted": 0.752266438043775,
+              "observed": 0.3076923076923077
+            },
+            {
+              "bin": 8,
+              "count": 16,
+              "predicted": 0.8547657178499475,
+              "observed": 0.875
+            },
+            {
+              "bin": 9,
+              "count": 7,
+              "predicted": 0.9433864105214671,
+              "observed": 1.0
+            }
+          ]
+        }
+      }
+    },
+    {
+      "settings": {
+        "num_leaves": 15,
+        "min_child_samples": 50
+      },
+      "validation_sort_key": [
+        0.07477506818294435,
+        0.02436113764854644,
+        3.425689145654196
+      ],
+      "metrics": {
+        "rows": 439,
+        "races": 22,
+        "mae": 3.425689145654196,
+        "rmse": 4.53214685325359,
+        "r2": 0.3798144131122507,
+        "winner_pick_accuracy": 0.6363636363636364,
+        "podium_overlap": 0.6515151515151515,
+        "podium_exact": 0.22727272727272727,
+        "win_brier": 0.02436113764854644,
+        "podium_brier": 0.07477506818294435,
+        "win_auc": 0.9778722476564203,
+        "podium_auc": 0.9237549760337964,
+        "calibration": {
+          "win": [
+            {
+              "bin": 0,
+              "count": 396,
+              "predicted": 0.006033762797724476,
+              "observed": 0.005050505050505051
+            },
+            {
+              "bin": 1,
+              "count": 9,
+              "predicted": 0.14345301196672514,
+              "observed": 0.2222222222222222
+            },
+            {
+              "bin": 2,
+              "count": 8,
+              "predicted": 0.2559669121191142,
+              "observed": 0.25
+            },
+            {
+              "bin": 3,
+              "count": 9,
+              "predicted": 0.34908539495057916,
+              "observed": 0.5555555555555556
+            },
+            {
+              "bin": 4,
+              "count": 3,
+              "predicted": 0.44483101931037267,
+              "observed": 0.0
+            },
+            {
+              "bin": 5,
+              "count": 5,
+              "predicted": 0.540960755548882,
+              "observed": 0.6
+            },
+            {
+              "bin": 6,
+              "count": 7,
+              "predicted": 0.6246839713892124,
+              "observed": 0.8571428571428571
+            },
+            {
+              "bin": 7,
+              "count": 1,
+              "predicted": 0.7427115858232294,
+              "observed": 1.0
+            },
+            {
+              "bin": 8,
+              "count": 1,
+              "predicted": 0.8346298861849065,
+              "observed": 1.0
+            }
+          ],
+          "podium": [
+            {
+              "bin": 0,
+              "count": 319,
+              "predicted": 0.010637161001266398,
+              "observed": 0.0219435736677116
+            },
+            {
+              "bin": 1,
+              "count": 26,
+              "predicted": 0.1492272873210286,
+              "observed": 0.2692307692307692
+            },
+            {
+              "bin": 2,
+              "count": 15,
+              "predicted": 0.2443683721248277,
+              "observed": 0.4
+            },
+            {
+              "bin": 3,
+              "count": 9,
+              "predicted": 0.3459654842754524,
+              "observed": 0.2222222222222222
+            },
+            {
+              "bin": 4,
+              "count": 9,
+              "predicted": 0.4545393905793627,
+              "observed": 0.4444444444444444
+            },
+            {
+              "bin": 5,
+              "count": 13,
+              "predicted": 0.5418611989420541,
+              "observed": 0.6923076923076923
+            },
+            {
+              "bin": 6,
+              "count": 15,
+              "predicted": 0.6505656928863275,
+              "observed": 0.3333333333333333
+            },
+            {
+              "bin": 7,
+              "count": 14,
+              "predicted": 0.758446245159944,
+              "observed": 0.5714285714285714
+            },
+            {
+              "bin": 8,
+              "count": 13,
+              "predicted": 0.8494133406470419,
+              "observed": 0.9230769230769231
+            },
+            {
+              "bin": 9,
+              "count": 6,
+              "predicted": 0.9259000667216761,
+              "observed": 1.0
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "selected_settings": {
+    "num_leaves": 7,
+    "min_child_samples": 50
+  },
+  "metrics": {
+    "train": {
+      "lightgbm": {
+        "rows": 2038,
+        "races": 102,
+        "mae": 3.1885775212277148,
+        "rmse": 4.110507884150111,
+        "r2": 0.49098369170301226,
+        "winner_pick_accuracy": 0.7156862745098039,
+        "podium_overlap": 0.7908496732026146,
+        "podium_exact": 0.4803921568627451,
+        "win_brier": 0.022948159147663072,
+        "podium_brier": 0.046471990476038116,
+        "win_auc": 0.983785042942797,
+        "podium_auc": 0.9746420700689822,
+        "calibration": {
+          "win": [
+            {
+              "bin": 0,
+              "count": 1784,
+              "predicted": 0.0074611601542421534,
+              "observed": 0.002242152466367713
+            },
+            {
+              "bin": 1,
+              "count": 74,
+              "predicted": 0.14354798349037134,
+              "observed": 0.0945945945945946
+            },
+            {
+              "bin": 2,
+              "count": 46,
+              "predicted": 0.2428762051740719,
+              "observed": 0.13043478260869565
+            },
+            {
+              "bin": 3,
+              "count": 35,
+              "predicted": 0.35396327146682166,
+              "observed": 0.42857142857142855
+            },
+            {
+              "bin": 4,
+              "count": 39,
+              "predicted": 0.4434699478952881,
+              "observed": 0.6410256410256411
+            },
+            {
+              "bin": 5,
+              "count": 27,
+              "predicted": 0.5413849353161386,
+              "observed": 0.5555555555555556
+            },
+            {
+              "bin": 6,
+              "count": 26,
+              "predicted": 0.6503522155108534,
+              "observed": 0.8846153846153846
+            },
+            {
+              "bin": 7,
+              "count": 7,
+              "predicted": 0.7526184001438158,
+              "observed": 1.0
+            }
+          ],
+          "podium": [
+            {
+              "bin": 0,
+              "count": 1472,
+              "predicted": 0.013274277316249406,
+              "observed": 0.0033967391304347825
+            },
+            {
+              "bin": 1,
+              "count": 100,
+              "predicted": 0.14516874356845622,
+              "observed": 0.11
+            },
+            {
+              "bin": 2,
+              "count": 73,
+              "predicted": 0.2507049041782182,
+              "observed": 0.2876712328767123
+            },
+            {
+              "bin": 3,
+              "count": 57,
+              "predicted": 0.3443140396163249,
+              "observed": 0.2631578947368421
+            },
+            {
+              "bin": 4,
+              "count": 35,
+              "predicted": 0.4510048582591523,
+              "observed": 0.4857142857142857
+            },
+            {
+              "bin": 5,
+              "count": 59,
+              "predicted": 0.5560600190070165,
+              "observed": 0.5254237288135594
+            },
+            {
+              "bin": 6,
+              "count": 65,
+              "predicted": 0.6471383910525967,
+              "observed": 0.6923076923076923
+            },
+            {
+              "bin": 7,
+              "count": 85,
+              "predicted": 0.7486479563013522,
+              "observed": 0.8705882352941177
+            },
+            {
+              "bin": 8,
+              "count": 77,
+              "predicted": 0.846891924742573,
+              "observed": 0.935064935064935
+            },
+            {
+              "bin": 9,
+              "count": 15,
+              "predicted": 0.9265030143520508,
+              "observed": 1.0
+            }
+          ]
+        }
+      },
+      "original": {
+        "rows": 2038,
+        "races": 102,
+        "mae": 3.488828617485357,
+        "rmse": 4.501555623900882,
+        "r2": 0.38952769316619185,
+        "winner_pick_accuracy": 0.46078431372549017,
+        "podium_overlap": 0.6797385620915034,
+        "podium_exact": 0.27450980392156865,
+        "win_brier": 0.034168270175539056,
+        "podium_brier": 0.06805962817093962,
+        "win_auc": 0.937953228812186,
+        "podium_auc": 0.9302112107352564,
+        "calibration": {
+          "win": [
+            {
+              "bin": 0,
+              "count": 1712,
+              "predicted": 0.008874352796669116,
+              "observed": 0.007593457943925234
+            },
+            {
+              "bin": 1,
+              "count": 115,
+              "predicted": 0.14838814152587806,
+              "observed": 0.0782608695652174
+            },
+            {
+              "bin": 2,
+              "count": 91,
+              "predicted": 0.24418709043884496,
+              "observed": 0.2857142857142857
+            },
+            {
+              "bin": 3,
+              "count": 62,
+              "predicted": 0.3459196387891417,
+              "observed": 0.3548387096774194
+            },
+            {
+              "bin": 4,
+              "count": 58,
+              "predicted": 0.44794184776321483,
+              "observed": 0.5517241379310345
+            }
+          ],
+          "podium": [
+            {
+              "bin": 0,
+              "count": 1387,
+              "predicted": 0.016886150560483332,
+              "observed": 0.014419610670511895
+            },
+            {
+              "bin": 1,
+              "count": 148,
+              "predicted": 0.14571655019356983,
+              "observed": 0.10135135135135136
+            },
+            {
+              "bin": 2,
+              "count": 86,
+              "predicted": 0.24672900159374864,
+              "observed": 0.2558139534883721
+            },
+            {
+              "bin": 3,
+              "count": 95,
+              "predicted": 0.3457042702525808,
+              "observed": 0.3157894736842105
+            },
+            {
+              "bin": 4,
+              "count": 61,
+              "predicted": 0.44879853257152974,
+              "observed": 0.5573770491803278
+            },
+            {
+              "bin": 5,
+              "count": 72,
+              "predicted": 0.5525062497642624,
+              "observed": 0.625
+            },
+            {
+              "bin": 6,
+              "count": 68,
+              "predicted": 0.6481847515126432,
+              "observed": 0.6764705882352942
+            },
+            {
+              "bin": 7,
+              "count": 63,
+              "predicted": 0.7481689560898418,
+              "observed": 0.7142857142857143
+            },
+            {
+              "bin": 8,
+              "count": 58,
+              "predicted": 0.8366490447620151,
+              "observed": 0.8448275862068966
+            }
+          ]
+        }
+      },
+      "expanded": {
+        "rows": 2038,
+        "races": 102,
+        "mae": 3.4409521015860007,
+        "rmse": 4.456024837906345,
+        "r2": 0.4018144309880325,
+        "winner_pick_accuracy": 0.5,
+        "podium_overlap": 0.6830065359477127,
+        "podium_exact": 0.28431372549019607,
+        "win_brier": 0.03423304768325945,
+        "podium_brier": 0.06688663943180757,
+        "win_auc": 0.9382950494247285,
+        "podium_auc": 0.9382377469848602,
+        "calibration": {
+          "win": [
+            {
+              "bin": 0,
+              "count": 1701,
+              "predicted": 0.007707277958937621,
+              "observed": 0.006466784244562022
+            },
+            {
+              "bin": 1,
+              "count": 131,
+              "predicted": 0.14392999595968922,
+              "observed": 0.10687022900763359
+            },
+            {
+              "bin": 2,
+              "count": 75,
+              "predicted": 0.24539406256268487,
+              "observed": 0.28
+            },
+            {
+              "bin": 3,
+              "count": 75,
+              "predicted": 0.3468107897285307,
+              "observed": 0.36
+            },
+            {
+              "bin": 4,
+              "count": 45,
+              "predicted": 0.4424770598692397,
+              "observed": 0.4444444444444444
+            },
+            {
+              "bin": 5,
+              "count": 11,
+              "predicted": 0.5177606140762507,
+              "observed": 0.8181818181818182
+            }
+          ],
+          "podium": [
+            {
+              "bin": 0,
+              "count": 1401,
+              "predicted": 0.015616816666596412,
+              "observed": 0.01284796573875803
+            },
+            {
+              "bin": 1,
+              "count": 154,
+              "predicted": 0.1453106601380252,
+              "observed": 0.1038961038961039
+            },
+            {
+              "bin": 2,
+              "count": 79,
+              "predicted": 0.2453548543409382,
+              "observed": 0.31645569620253167
+            },
+            {
+              "bin": 3,
+              "count": 69,
+              "predicted": 0.34332667215696555,
+              "observed": 0.2898550724637681
+            },
+            {
+              "bin": 4,
+              "count": 72,
+              "predicted": 0.4502523733312752,
+              "observed": 0.5833333333333334
+            },
+            {
+              "bin": 5,
+              "count": 63,
+              "predicted": 0.5498329217240036,
+              "observed": 0.6349206349206349
+            },
+            {
+              "bin": 6,
+              "count": 56,
+              "predicted": 0.6559891553619553,
+              "observed": 0.6071428571428571
+            },
+            {
+              "bin": 7,
+              "count": 69,
+              "predicted": 0.7433878316628891,
+              "observed": 0.7246376811594203
+            },
+            {
+              "bin": 8,
+              "count": 73,
+              "predicted": 0.8451734588164245,
+              "observed": 0.8082191780821918
+            },
+            {
+              "bin": 9,
+              "count": 2,
+              "predicted": 0.9079227124870348,
+              "observed": 1.0
+            }
+          ]
+        }
+      },
+      "grid": {
+        "rows": 2038,
+        "races": 102,
+        "mae": 3.6648675171736995,
+        "rmse": 5.216086313307177,
+        "r2": 0.18034656296266627,
+        "winner_pick_accuracy": 0.4803921568627451,
+        "podium_overlap": 0.6960784313725492,
+        "podium_exact": 0.28431372549019607,
+        "win_brier": 0.052011776251226695,
+        "podium_brier": 0.09126594700686948,
+        "win_auc": 0.726508061902447,
+        "podium_auc": 0.8211916406285378,
+        "calibration": {
+          "win": [
+            {
+              "bin": 0,
+              "count": 1936,
+              "predicted": 0.0,
+              "observed": 0.02737603305785124
+            },
+            {
+              "bin": 9,
+              "count": 102,
+              "predicted": 1.0,
+              "observed": 0.4803921568627451
+            }
+          ],
+          "podium": [
+            {
+              "bin": 0,
+              "count": 1732,
+              "predicted": 0.0,
+              "observed": 0.05369515011547344
+            },
+            {
+              "bin": 9,
+              "count": 306,
+              "predicted": 1.0,
+              "observed": 0.696078431372549
+            }
+          ]
+        }
+      },
+      "historical_grid": {
+        "rows": 2038,
+        "races": 102,
+        "mae": 3.569272123167193,
+        "rmse": 4.558831358656502,
+        "r2": 0.37389412389137455,
+        "winner_pick_accuracy": 0.4803921568627451,
+        "podium_overlap": 0.6960784313725492,
+        "podium_exact": 0.28431372549019607,
+        "win_brier": 0.0344362729359682,
+        "podium_brier": 0.06874170274889176,
+        "win_auc": 0.9355225044563281,
+        "podium_auc": 0.9246120696161452,
+        "calibration": {
+          "win": [
+            {
+              "bin": 0,
+              "count": 1732,
+              "predicted": 0.01811932189653128,
+              "observed": 0.008660508083140877
+            },
+            {
+              "bin": 1,
+              "count": 102,
+              "predicted": 0.125,
+              "observed": 0.11764705882352941
+            },
+            {
+              "bin": 2,
+              "count": 102,
+              "predicted": 0.2596153846153845,
+              "observed": 0.2549019607843137
+            },
+            {
+              "bin": 4,
+              "count": 102,
+              "predicted": 0.48076923076923095,
+              "observed": 0.4803921568627451
+            }
+          ],
+          "podium": [
+            {
+              "bin": 0,
+              "count": 1426,
+              "predicted": 0.030262222212449022,
+              "observed": 0.021037868162692847
+            },
+            {
+              "bin": 1,
+              "count": 204,
+              "predicted": 0.1538461538461538,
+              "observed": 0.14705882352941177
+            },
+            {
+              "bin": 3,
+              "count": 102,
+              "predicted": 0.32692307692307715,
+              "observed": 0.3235294117647059
+            },
+            {
+              "bin": 6,
+              "count": 102,
+              "predicted": 0.605769230769231,
+              "observed": 0.6078431372549019
+            },
+            {
+              "bin": 7,
+              "count": 204,
+              "predicted": 0.7355769230769231,
+              "observed": 0.7401960784313726
+            }
+          ]
+        }
+      }
+    },
+    "validation": {
+      "lightgbm": {
+        "rows": 439,
+        "races": 22,
+        "mae": 3.379329955572493,
+        "rmse": 4.435477502903075,
+        "r2": 0.4059890056383547,
+        "winner_pick_accuracy": 0.6363636363636364,
+        "podium_overlap": 0.6363636363636364,
+        "podium_exact": 0.22727272727272727,
+        "win_brier": 0.023560485135439905,
+        "podium_brier": 0.07242226303877064,
+        "win_auc": 0.9813603662524525,
+        "podium_auc": 0.9236331139816395,
+        "calibration": {
+          "win": [
+            {
+              "bin": 0,
+              "count": 393,
+              "predicted": 0.008200878245399707,
+              "observed": 0.005089058524173028
+            },
+            {
+              "bin": 1,
+              "count": 13,
+              "predicted": 0.13540706800374747,
+              "observed": 0.07692307692307693
+            },
+            {
+              "bin": 2,
+              "count": 10,
+              "predicted": 0.2503331647544417,
+              "observed": 0.4
+            },
+            {
+              "bin": 3,
+              "count": 5,
+              "predicted": 0.3382993289652446,
+              "observed": 0.4
+            },
+            {
+              "bin": 4,
+              "count": 4,
+              "predicted": 0.4488453456715935,
+              "observed": 0.5
+            },
+            {
+              "bin": 5,
+              "count": 7,
+              "predicted": 0.5574661303214549,
+              "observed": 0.5714285714285714
+            },
+            {
+              "bin": 6,
+              "count": 6,
+              "predicted": 0.6325858685237188,
+              "observed": 1.0
+            },
+            {
+              "bin": 7,
+              "count": 1,
+              "predicted": 0.7575990511670516,
+              "observed": 1.0
+            }
+          ],
+          "podium": [
+            {
+              "bin": 0,
+              "count": 315,
+              "predicted": 0.015558751437658608,
+              "observed": 0.01904761904761905
+            },
+            {
+              "bin": 1,
+              "count": 23,
+              "predicted": 0.14788396591282799,
+              "observed": 0.21739130434782608
+            },
+            {
+              "bin": 2,
+              "count": 20,
+              "predicted": 0.2501184913995951,
+              "observed": 0.4
+            },
+            {
+              "bin": 3,
+              "count": 13,
+              "predicted": 0.3516020058104222,
+              "observed": 0.38461538461538464
+            },
+            {
+              "bin": 4,
+              "count": 12,
+              "predicted": 0.456845971425246,
+              "observed": 0.3333333333333333
+            },
+            {
+              "bin": 5,
+              "count": 10,
+              "predicted": 0.5513818315588844,
+              "observed": 0.6
+            },
+            {
+              "bin": 6,
+              "count": 15,
+              "predicted": 0.6436540026612295,
+              "observed": 0.4666666666666667
+            },
+            {
+              "bin": 7,
+              "count": 14,
+              "predicted": 0.7605880392902998,
+              "observed": 0.6428571428571429
+            },
+            {
+              "bin": 8,
+              "count": 12,
+              "predicted": 0.8515164528611123,
+              "observed": 0.9166666666666666
+            },
+            {
+              "bin": 9,
+              "count": 5,
+              "predicted": 0.9145667398821299,
+              "observed": 1.0
+            }
+          ]
+        }
+      },
+      "original": {
+        "rows": 439,
+        "races": 22,
+        "mae": 3.4692568042908984,
+        "rmse": 4.461673798045513,
+        "r2": 0.39895172982916016,
+        "winner_pick_accuracy": 0.8636363636363636,
+        "podium_overlap": 0.6666666666666666,
+        "podium_exact": 0.22727272727272727,
+        "win_brier": 0.025532855036678827,
+        "podium_brier": 0.06973211600560375,
+        "win_auc": 0.9754741661216482,
+        "podium_auc": 0.9148184255422862,
+        "calibration": {
+          "win": [
+            {
+              "bin": 0,
+              "count": 377,
+              "predicted": 0.010087648448644682,
+              "observed": 0.005305039787798408
+            },
+            {
+              "bin": 1,
+              "count": 24,
+              "predicted": 0.14372750870538906,
+              "observed": 0.0
+            },
+            {
+              "bin": 2,
+              "count": 13,
+              "predicted": 0.24198533195932417,
+              "observed": 0.23076923076923078
+            },
+            {
+              "bin": 3,
+              "count": 11,
+              "predicted": 0.3482137407347761,
+              "observed": 0.36363636363636365
+            },
+            {
+              "bin": 4,
+              "count": 14,
+              "predicted": 0.46613914299410236,
+              "observed": 0.9285714285714286
+            }
+          ],
+          "podium": [
+            {
+              "bin": 0,
+              "count": 296,
+              "predicted": 0.01691333723911205,
+              "observed": 0.02702702702702703
+            },
+            {
+              "bin": 1,
+              "count": 34,
+              "predicted": 0.14592606289224702,
+              "observed": 0.11764705882352941
+            },
+            {
+              "bin": 2,
+              "count": 26,
+              "predicted": 0.25264456855905354,
+              "observed": 0.23076923076923078
+            },
+            {
+              "bin": 3,
+              "count": 23,
+              "predicted": 0.3475703316054751,
+              "observed": 0.21739130434782608
+            },
+            {
+              "bin": 4,
+              "count": 11,
+              "predicted": 0.4547639375018088,
+              "observed": 0.5454545454545454
+            },
+            {
+              "bin": 5,
+              "count": 12,
+              "predicted": 0.5267324440093669,
+              "observed": 0.5
+            },
+            {
+              "bin": 6,
+              "count": 11,
+              "predicted": 0.6299362459048627,
+              "observed": 0.7272727272727273
+            },
+            {
+              "bin": 7,
+              "count": 12,
+              "predicted": 0.7461123941314857,
+              "observed": 0.75
+            },
+            {
+              "bin": 8,
+              "count": 14,
+              "predicted": 0.8497598068561161,
+              "observed": 1.0
+            }
+          ]
+        }
+      },
+      "expanded": {
+        "rows": 439,
+        "races": 22,
+        "mae": 3.4168663130224575,
+        "rmse": 4.387613050008309,
+        "r2": 0.4187401028668578,
+        "winner_pick_accuracy": 0.8636363636363636,
+        "podium_overlap": 0.6666666666666666,
+        "podium_exact": 0.22727272727272727,
+        "win_brier": 0.02394292391822359,
+        "podium_brier": 0.06781894174361464,
+        "win_auc": 0.9787442773054283,
+        "podium_auc": 0.9174587700056869,
+        "calibration": {
+          "win": [
+            {
+              "bin": 0,
+              "count": 377,
+              "predicted": 0.009066504157842534,
+              "observed": 0.005305039787798408
+            },
+            {
+              "bin": 1,
+              "count": 27,
+              "predicted": 0.13509880631411775,
+              "observed": 0.0
+            },
+            {
+              "bin": 2,
+              "count": 9,
+              "predicted": 0.24132646328290852,
+              "observed": 0.2222222222222222
+            },
+            {
+              "bin": 3,
+              "count": 11,
+              "predicted": 0.3572230933787873,
+              "observed": 0.36363636363636365
+            },
+            {
+              "bin": 4,
+              "count": 8,
+              "predicted": 0.44053140545442027,
+              "observed": 0.875
+            },
+            {
+              "bin": 5,
+              "count": 7,
+              "predicted": 0.5215993998365034,
+              "observed": 1.0
+            }
+          ],
+          "podium": [
+            {
+              "bin": 0,
+              "count": 298,
+              "predicted": 0.015863704539682798,
+              "observed": 0.026845637583892617
+            },
+            {
+              "bin": 1,
+              "count": 38,
+              "predicted": 0.15122056789260468,
+              "observed": 0.15789473684210525
+            },
+            {
+              "bin": 2,
+              "count": 30,
+              "predicted": 0.24469885762427904,
+              "observed": 0.23333333333333334
+            },
+            {
+              "bin": 3,
+              "count": 13,
+              "predicted": 0.35047025672099463,
+              "observed": 0.15384615384615385
+            },
+            {
+              "bin": 4,
+              "count": 16,
+              "predicted": 0.4567457946886976,
+              "observed": 0.4375
+            },
+            {
+              "bin": 5,
+              "count": 12,
+              "predicted": 0.5510686177197174,
+              "observed": 0.5833333333333334
+            },
+            {
+              "bin": 6,
+              "count": 8,
+              "predicted": 0.6669393226196509,
+              "observed": 0.75
+            },
+            {
+              "bin": 7,
+              "count": 7,
+              "predicted": 0.7417942625333633,
+              "observed": 0.8571428571428571
+            },
+            {
+              "bin": 8,
+              "count": 16,
+              "predicted": 0.8589977725544353,
+              "observed": 1.0
+            },
+            {
+              "bin": 9,
+              "count": 1,
+              "predicted": 0.9051612697274977,
+              "observed": 1.0
+            }
+          ]
+        }
+      },
+      "grid": {
+        "rows": 439,
+        "races": 22,
+        "mae": 3.7630979498861046,
+        "rmse": 5.251748813837601,
+        "r2": 0.1672366306013292,
+        "winner_pick_accuracy": 0.6363636363636364,
+        "podium_overlap": 0.6363636363636364,
+        "podium_exact": 0.18181818181818182,
+        "win_brier": 0.03644646924829157,
+        "podium_brier": 0.10933940774487472,
+        "win_auc": 0.8085894920427295,
+        "podium_auc": 0.7860102364123811,
+        "calibration": {
+          "win": [
+            {
+              "bin": 0,
+              "count": 417,
+              "predicted": 0.0,
+              "observed": 0.019184652278177457
+            },
+            {
+              "bin": 9,
+              "count": 22,
+              "predicted": 1.0,
+              "observed": 0.6363636363636364
+            }
+          ],
+          "podium": [
+            {
+              "bin": 0,
+              "count": 373,
+              "predicted": 0.0,
+              "observed": 0.064343163538874
+            },
+            {
+              "bin": 9,
+              "count": 66,
+              "predicted": 1.0,
+              "observed": 0.6363636363636364
+            }
+          ]
+        }
+      },
+      "historical_grid": {
+        "rows": 439,
+        "races": 22,
+        "mae": 3.6274881576043807,
+        "rmse": 4.64287197379331,
+        "r2": 0.34914066495806195,
+        "winner_pick_accuracy": 0.6363636363636364,
+        "podium_overlap": 0.6363636363636364,
+        "podium_exact": 0.18181818181818182,
+        "win_brier": 0.030522865380101977,
+        "podium_brier": 0.07779654625527599,
+        "win_auc": 0.9184652278177459,
+        "podium_auc": 0.8800471199935007,
+        "calibration": {
+          "win": [
+            {
+              "bin": 0,
+              "count": 373,
+              "predicted": 0.01818246256737488,
+              "observed": 0.00804289544235925
+            },
+            {
+              "bin": 1,
+              "count": 22,
+              "predicted": 0.125,
+              "observed": 0.09090909090909091
+            },
+            {
+              "bin": 2,
+              "count": 22,
+              "predicted": 0.25961538461538475,
+              "observed": 0.13636363636363635
+            },
+            {
+              "bin": 4,
+              "count": 22,
+              "predicted": 0.4807692307692306,
+              "observed": 0.6363636363636364
+            }
+          ],
+          "podium": [
+            {
+              "bin": 0,
+              "count": 307,
+              "predicted": 0.03020293034822117,
+              "observed": 0.029315960912052116
+            },
+            {
+              "bin": 1,
+              "count": 44,
+              "predicted": 0.15384615384615388,
+              "observed": 0.20454545454545456
+            },
+            {
+              "bin": 3,
+              "count": 22,
+              "predicted": 0.32692307692307687,
+              "observed": 0.2727272727272727
+            },
+            {
+              "bin": 6,
+              "count": 22,
+              "predicted": 0.6057692307692305,
+              "observed": 0.3181818181818182
+            },
+            {
+              "bin": 7,
+              "count": 44,
+              "predicted": 0.735576923076923,
+              "observed": 0.7954545454545454
+            }
+          ]
+        }
+      }
+    },
+    "test": {
+      "lightgbm": {
+        "rows": 958,
+        "races": 48,
+        "mae": 3.1743917340686694,
+        "rmse": 4.100732550274921,
+        "r2": 0.49243288643857375,
+        "winner_pick_accuracy": 0.5,
+        "podium_overlap": 0.6666666666666666,
+        "podium_exact": 0.20833333333333334,
+        "win_brier": 0.03234033768955041,
+        "podium_brier": 0.07104347705043017,
+        "win_auc": 0.9608402014652015,
+        "podium_auc": 0.9327139639639639,
+        "calibration": {
+          "win": [
+            {
+              "bin": 0,
+              "count": 834,
+              "predicted": 0.009327118203382872,
+              "observed": 0.005995203836930456
+            },
+            {
+              "bin": 1,
+              "count": 44,
+              "predicted": 0.1484409222338855,
+              "observed": 0.22727272727272727
+            },
+            {
+              "bin": 2,
+              "count": 24,
+              "predicted": 0.2565140809306597,
+              "observed": 0.16666666666666666
+            },
+            {
+              "bin": 3,
+              "count": 14,
+              "predicted": 0.35570166348656457,
+              "observed": 0.5
+            },
+            {
+              "bin": 4,
+              "count": 14,
+              "predicted": 0.44579771856125777,
+              "observed": 0.5
+            },
+            {
+              "bin": 5,
+              "count": 15,
+              "predicted": 0.5622188781596098,
+              "observed": 0.5333333333333333
+            },
+            {
+              "bin": 6,
+              "count": 10,
+              "predicted": 0.6278439735913343,
+              "observed": 0.6
+            },
+            {
+              "bin": 7,
+              "count": 2,
+              "predicted": 0.7294180095389763,
+              "observed": 0.5
+            },
+            {
+              "bin": 8,
+              "count": 1,
+              "predicted": 0.80843539125448,
+              "observed": 0.0
+            }
+          ],
+          "podium": [
+            {
+              "bin": 0,
+              "count": 671,
+              "predicted": 0.015739861349674405,
+              "observed": 0.014903129657228018
+            },
+            {
+              "bin": 1,
+              "count": 64,
+              "predicted": 0.14212719237080504,
+              "observed": 0.171875
+            },
+            {
+              "bin": 2,
+              "count": 34,
+              "predicted": 0.2548543145419257,
+              "observed": 0.17647058823529413
+            },
+            {
+              "bin": 3,
+              "count": 22,
+              "predicted": 0.3480384537348419,
+              "observed": 0.4090909090909091
+            },
+            {
+              "bin": 4,
+              "count": 25,
+              "predicted": 0.44356403520883975,
+              "observed": 0.48
+            },
+            {
+              "bin": 5,
+              "count": 32,
+              "predicted": 0.5548298195529808,
+              "observed": 0.65625
+            },
+            {
+              "bin": 6,
+              "count": 37,
+              "predicted": 0.6406524131694333,
+              "observed": 0.6756756756756757
+            },
+            {
+              "bin": 7,
+              "count": 41,
+              "predicted": 0.761286347633723,
+              "observed": 0.6097560975609756
+            },
+            {
+              "bin": 8,
+              "count": 24,
+              "predicted": 0.8408839538578247,
+              "observed": 0.875
+            },
+            {
+              "bin": 9,
+              "count": 8,
+              "predicted": 0.9271583532489169,
+              "observed": 0.5
+            }
+          ]
+        }
+      },
+      "original": {
+        "rows": 958,
+        "races": 48,
+        "mae": 3.121185784967214,
+        "rmse": 4.02829530037163,
+        "r2": 0.5102063124115934,
+        "winner_pick_accuracy": 0.5833333333333334,
+        "podium_overlap": 0.7013888888888888,
+        "podium_exact": 0.2708333333333333,
+        "win_brier": 0.03211979260048793,
+        "podium_brier": 0.06368730349069826,
+        "win_auc": 0.9567193223443224,
+        "podium_auc": 0.9342751842751844,
+        "calibration": {
+          "win": [
+            {
+              "bin": 0,
+              "count": 789,
+              "predicted": 0.008141917587930099,
+              "observed": 0.0025348542458808617
+            },
+            {
+              "bin": 1,
+              "count": 59,
+              "predicted": 0.1424552855193318,
+              "observed": 0.0847457627118644
+            },
+            {
+              "bin": 2,
+              "count": 49,
+              "predicted": 0.25293230212262985,
+              "observed": 0.2653061224489796
+            },
+            {
+              "bin": 3,
+              "count": 36,
+              "predicted": 0.3418309425925551,
+              "observed": 0.3888888888888889
+            },
+            {
+              "bin": 4,
+              "count": 25,
+              "predicted": 0.4451839523080637,
+              "observed": 0.56
+            }
+          ],
+          "podium": [
+            {
+              "bin": 0,
+              "count": 650,
+              "predicted": 0.015866846503166592,
+              "observed": 0.012307692307692308
+            },
+            {
+              "bin": 1,
+              "count": 64,
+              "predicted": 0.14372360841907744,
+              "observed": 0.109375
+            },
+            {
+              "bin": 2,
+              "count": 36,
+              "predicted": 0.2452035655770948,
+              "observed": 0.027777777777777776
+            },
+            {
+              "bin": 3,
+              "count": 46,
+              "predicted": 0.35050991007559523,
+              "observed": 0.41304347826086957
+            },
+            {
+              "bin": 4,
+              "count": 30,
+              "predicted": 0.45255499126062654,
+              "observed": 0.36666666666666664
+            },
+            {
+              "bin": 5,
+              "count": 30,
+              "predicted": 0.5441315674041916,
+              "observed": 0.6
+            },
+            {
+              "bin": 6,
+              "count": 39,
+              "predicted": 0.6535546179244586,
+              "observed": 0.7948717948717948
+            },
+            {
+              "bin": 7,
+              "count": 38,
+              "predicted": 0.7429841029724645,
+              "observed": 0.8157894736842105
+            },
+            {
+              "bin": 8,
+              "count": 25,
+              "predicted": 0.8347859567478102,
+              "observed": 0.72
+            }
+          ]
+        }
+      },
+      "expanded": {
+        "rows": 958,
+        "races": 48,
+        "mae": 3.147504440369067,
+        "rmse": 4.060246438677605,
+        "r2": 0.5024057278276137,
+        "winner_pick_accuracy": 0.5416666666666666,
+        "podium_overlap": 0.7152777777777777,
+        "podium_exact": 0.3125,
+        "win_brier": 0.03209670609083892,
+        "podium_brier": 0.07165030464437676,
+        "win_auc": 0.9544299450549449,
+        "podium_auc": 0.922783579033579,
+        "calibration": {
+          "win": [
+            {
+              "bin": 0,
+              "count": 802,
+              "predicted": 0.008462376477928234,
+              "observed": 0.003740648379052369
+            },
+            {
+              "bin": 1,
+              "count": 53,
+              "predicted": 0.14286399364764932,
+              "observed": 0.11320754716981132
+            },
+            {
+              "bin": 2,
+              "count": 39,
+              "predicted": 0.2436416940950931,
+              "observed": 0.1794871794871795
+            },
+            {
+              "bin": 3,
+              "count": 43,
+              "predicted": 0.34825607186043384,
+              "observed": 0.4883720930232558
+            },
+            {
+              "bin": 4,
+              "count": 19,
+              "predicted": 0.45068675322169477,
+              "observed": 0.47368421052631576
+            },
+            {
+              "bin": 5,
+              "count": 2,
+              "predicted": 0.5391495139503635,
+              "observed": 1.0
+            }
+          ],
+          "podium": [
+            {
+              "bin": 0,
+              "count": 637,
+              "predicted": 0.014352958377342379,
+              "observed": 0.012558869701726845
+            },
+            {
+              "bin": 1,
+              "count": 68,
+              "predicted": 0.142551199230192,
+              "observed": 0.10294117647058823
+            },
+            {
+              "bin": 2,
+              "count": 47,
+              "predicted": 0.24590033196242478,
+              "observed": 0.1276595744680851
+            },
+            {
+              "bin": 3,
+              "count": 35,
+              "predicted": 0.35286479062606024,
+              "observed": 0.4
+            },
+            {
+              "bin": 4,
+              "count": 34,
+              "predicted": 0.4517219457020021,
+              "observed": 0.4411764705882353
+            },
+            {
+              "bin": 5,
+              "count": 26,
+              "predicted": 0.5503324229006558,
+              "observed": 0.5
+            },
+            {
+              "bin": 6,
+              "count": 37,
+              "predicted": 0.6499788871442611,
+              "observed": 0.7567567567567568
+            },
+            {
+              "bin": 7,
+              "count": 34,
+              "predicted": 0.7504500164937906,
+              "observed": 0.8235294117647058
+            },
+            {
+              "bin": 8,
+              "count": 28,
+              "predicted": 0.849821434654037,
+              "observed": 0.75
+            },
+            {
+              "bin": 9,
+              "count": 12,
+              "predicted": 0.9633835668065207,
+              "observed": 0.3333333333333333
+            }
+          ]
+        }
+      },
+      "grid": {
+        "rows": 958,
+        "races": 48,
+        "mae": 3.1189979123173277,
+        "rmse": 4.521117234029807,
+        "r2": 0.38303273555815154,
+        "winner_pick_accuracy": 0.5625,
+        "podium_overlap": 0.7083333333333334,
+        "podium_exact": 0.2708333333333333,
+        "win_brier": 0.04384133611691023,
+        "podium_brier": 0.08768267223382047,
+        "win_auc": 0.7697115384615385,
+        "podium_auc": 0.8283681408681409,
+        "calibration": {
+          "win": [
+            {
+              "bin": 0,
+              "count": 910,
+              "predicted": 0.0,
+              "observed": 0.023076923076923078
+            },
+            {
+              "bin": 9,
+              "count": 48,
+              "predicted": 1.0,
+              "observed": 0.5625
+            }
+          ],
+          "podium": [
+            {
+              "bin": 0,
+              "count": 814,
+              "predicted": 0.0,
+              "observed": 0.051597051597051594
+            },
+            {
+              "bin": 9,
+              "count": 144,
+              "predicted": 1.0,
+              "observed": 0.7083333333333334
+            }
+          ]
+        }
+      },
+      "historical_grid": {
+        "rows": 958,
+        "races": 48,
+        "mae": 3.240515318470839,
+        "rmse": 4.126783049891966,
+        "r2": 0.48596361526788756,
+        "winner_pick_accuracy": 0.5625,
+        "podium_overlap": 0.7083333333333334,
+        "podium_exact": 0.2708333333333333,
+        "win_brier": 0.031528079752436974,
+        "podium_brier": 0.06413031225130271,
+        "win_auc": 0.9384615384615385,
+        "podium_auc": 0.925982800982801,
+        "calibration": {
+          "win": [
+            {
+              "bin": 0,
+              "count": 814,
+              "predicted": 0.01818032681287137,
+              "observed": 0.006142506142506142
+            },
+            {
+              "bin": 1,
+              "count": 48,
+              "predicted": 0.125,
+              "observed": 0.10416666666666667
+            },
+            {
+              "bin": 2,
+              "count": 48,
+              "predicted": 0.25961538461538464,
+              "observed": 0.22916666666666666
+            },
+            {
+              "bin": 4,
+              "count": 48,
+              "predicted": 0.4807692307692308,
+              "observed": 0.5625
+            }
+          ],
+          "podium": [
+            {
+              "bin": 0,
+              "count": 670,
+              "predicted": 0.03020409176701967,
+              "observed": 0.014925373134328358
+            },
+            {
+              "bin": 1,
+              "count": 96,
+              "predicted": 0.15384615384615383,
+              "observed": 0.13541666666666666
+            },
+            {
+              "bin": 3,
+              "count": 48,
+              "predicted": 0.3269230769230769,
+              "observed": 0.3958333333333333
+            },
+            {
+              "bin": 6,
+              "count": 48,
+              "predicted": 0.6057692307692307,
+              "observed": 0.5416666666666666
+            },
+            {
+              "bin": 7,
+              "count": 96,
+              "predicted": 0.735576923076923,
+              "observed": 0.7916666666666666
+            }
+          ]
+        }
+      }
+    }
+  },
+  "checks": {
+    "past_only_history": true,
+    "season_resets": true,
+    "unique_keys": true,
+    "probability_bounds_and_order": true,
+    "training_only_imputation": true
+  },
+  "runtime": {
+    "python": "3.12.3",
+    "pandas": "3.0.6",
+    "numpy": "2.5.3",
+    "sklearn": "1.9.1",
+    "lightgbm": "4.7.0"
+  },
+  "reproduction": "cd src/model-trainer && .venv/bin/python run_prerace_lgbm_experiment.py"
+}

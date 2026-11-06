@@ -14,6 +14,7 @@ dependencies = [
     "scipy>=1.18.1",
     "lightgbm>=4.7.0",
     "interpret-core>=0.7.8",
+    "wandb>=0.31.0",
 ]
 
 [tool.pytest.ini_options]
@@ -23,5 +24,4 @@ pythonpath = ["."]
 [dependency-groups]
 dev = [
     "pytest>=9.2.0",
-    "wandb>=0.31.0",
 ]
