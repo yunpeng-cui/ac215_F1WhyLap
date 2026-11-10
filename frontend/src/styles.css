@@ -818,5 +818,3 @@ select, input[type='text'], .chat-input input { font: inherit; font-size: 13px; 
 .explain-technical ul { margin-top: 6px; }
 @media (max-width: 560px) { .factor-row { grid-template-columns: minmax(0, 8rem) minmax(0, 1fr) 4.2rem; } }
 .factor-row.two { grid-template-columns: minmax(0, 1fr) auto; }
-/* the model's SHAP view sits under the lap's line, in the text column */
-.feed-row .feed-why { grid-column: 2; margin-top: -4px; }

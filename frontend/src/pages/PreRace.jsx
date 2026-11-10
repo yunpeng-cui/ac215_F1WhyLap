@@ -23,7 +23,7 @@ function ErrorPlot({ rows }) {
   )
 }
 
-// Why the model rates the three favourites as it does: exact SHAP values against an average entry
+// Why the three favourites are favourites: exact SHAP values against an average entry
 function WhyFavourites({ drivers }) {
   const top = drivers.filter((driver) => driver.shap).slice()
     .sort((a, b) => (b.winProbability ?? 0) - (a.winProbability ?? 0)).slice(0, 3)
@@ -48,9 +48,8 @@ function WhyFavourites({ drivers }) {
           </section>
         ))}
       </div>
-      <p className="small muted">Each number is how much one input moved the model's win probability compared with
-        an average entry; together they add up to the probability in the table. They describe the model, not
-        what will happen.</p>
+      <p className="small muted">Points are added to an average driver's {(100 * (top[0].shap.referenceProbability ?? 0)).toFixed(1)}%
+        win chance; together they make the number in the table.</p>
     </Card>
   )
 }

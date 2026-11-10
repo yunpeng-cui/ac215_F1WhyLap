@@ -1,0 +1,22 @@
+default familiarity: new
+pre-race options: ['Simple · default', 'Complex']
+screenshot 01_settings_not_familiar.png
+model chips: ['Simple', 'More complex', 'Complex']
+why (plain): ["Sainz's chance of winning rose from 26.5% to 30.9% (+4.4 pts).", "Mostly because of the other cars: Verstappen's chances dropped and Norris's chances dropped.", "On Sainz's side, pushing it up: track position and gaps (+14.6 pts); pulling it down: tyres and pit stops (−19.2 pts), recent lap times (−4.6 pts).", 'Sainz is P1, on 9-lap-old medium tyres.', 'Main rival: Norris (27.3% to win). Compared with Norris, the model rates Sainz better on track position and gaps, and on recent lap times, and Norris better on tyres and pit stops, and on grid slot and team form.']
+factor bars: ['tyres and pit stops\n−19.2 pts', 'track position and gaps\n+14.6 pts', 'recent lap times\n−4.6 pts', 'track temperature and rain\n−1.5 pts']
+technical detail shown: 0
+commentary rows: 9 | model's view rows: 4
+   Model's view on VER: Verstappen's chance of winning rose from 24.3% to 31.4% (+7.1 pts). Mostly because of the other cars: Norris's chances dropped and Sainz's chances dropped.
+   Model's view on SAI: Sainz's chance of winning rose from 26.5% to 30.9% (+4.4 pts). Mostly because of the other cars: Verstappen's chances dropped and Norris's chances dropped.
+screenshot 02_simulated_live_why_not_familiar.png
+familiar model chips: ['Conditional logit', 'LightGBM', 'EBM']
+familiar technical detail: 1
+screenshot 03_simulated_live_why_familiar.png
+pre-race model options: ['Simple · default', 'Complex']
+why-favourites card: 1
+   The model gives Verstappen a 30.9% chance of winning, against 0.1% for an average entry. Pushing it up: qualifying position (+15.0 pts), starting grid slot (+8.1 pts).
+   The model gives Sainz a 23.7% chance of winning, against 0.1% for an average entry. Pushing it up: qualifying position (+13.9 pts), starting grid slot (+8.1 pts).
+   The model gives Norris a 22.8% chance of winning, against 0.1% for an average entry. Pushing it up: qualifying position (+10.6 pts), recent results (last 3 races) (+6.3 pts).
+screenshot 04_prerace_shap.png
+screenshot 05_mobile_simulated_live.png
+console errors: none

@@ -39,8 +39,8 @@ For any "why" question the agent calls `get_driver_explanation` (the explanation
 
 `GET /api/races/{raceId}/explanation` returns, besides the technical `lines`:
 
-- `plain`: two to five sentences for a general viewer (change in percentage points, which factors pushed it up or down, which rivals moved it, what can be checked on the timing screen, the main rival).
-- `factors`: `[{factor, label, points}]`, the driver's part of the change split over seven factors (track position and gaps, recent lap times, tyres and pit stops, safety car and flags, laps left, grid slot and team form, track temperature and rain; `other` only for older packs). Points are fractions of probability and add up to the driver's part.
+- `plain`: two to five short, direct sentences for a general viewer: the change (`Sainz: 26.5% → 30.9% chance to win (+4.4 pts).`), the main reason, what helped and what held the driver back, what is on the timing screen now, and the biggest rival.
+- `factors`: `[{factor, label, points}]`, the driver's part of the change split over seven factors (position & gaps, recent pace, tyres & pit stops, safety car & flags, laps remaining, grid & team form, weather; `other` only for older packs). Points are fractions of probability and add up to the driver's part.
 - `shap`: the summary they come from (`probability`, `change`, `driver`, `field.rivals`, `versus` = factor split of the gap to the main rival, `method`).
 
 Live snapshots carry the same `plain` and `factors` next to each model's `lines`.

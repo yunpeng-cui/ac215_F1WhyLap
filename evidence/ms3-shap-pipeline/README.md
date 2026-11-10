@@ -12,25 +12,33 @@ volume so the collector could skip the download, which F1's timing server now bl
 | 3. reproduction + pre-race SHAP | comparison script | [03_prerace_reproduction_and_shap.log](03_prerace_reproduction_and_shap.log) | the re-trained pre-race models reproduce the published `prerace-v0.2` predictions on all 3,435 rows (max difference 1.1e-11); reference + SHAP rebuilds every win probability (max error 3.3e-16) |
 | 4. tests | pytest in every container, `npm run build` | [04_tests.log](04_tests.log) | collector 75, processor 63, trainer 328 of 329, api 43 passed; frontend builds. The one failure (`test_the_field_move_splits_into_three_named_pieces[ebm]`) also fails on `main` without these changes: it compares a float to exactly 0.0 and gets 1.4e-17 |
 | 5. app + agent | uvicorn + Vite, real DeepSeek key | [05_api_server.log](05_api_server.log), [06_agent_shap_answers.log](06_agent_shap_answers.log) | real DeepSeek calls: every "why" answer calls `get_driver_explanation` (in-race) or reads the pre-race SHAP, and quotes its factors; asked about lap 60 during a lap-9 replay it declines |
-| 6. browser | Playwright | [07_browser_check.log](07_browser_check.log), [screenshots/](screenshots/) | Settings default "Not familiar"; model chips read Simple / More complex / Complex, and Conditional logit / LightGBM / EBM when familiar; Why panel shows plain SHAP sentences and factor bars; commentary shows the model's SHAP view; pre-race "Why these favourites"; no console errors |
+| 6. browser | Playwright | [07_browser_check.log](07_browser_check.log), [08_concise_wording_check.log](08_concise_wording_check.log), [screenshots/](screenshots/) | Settings default "Not familiar"; model chips read Simple / More complex / Complex, and Conditional logit / LightGBM / EBM when familiar; Why panel shows plain SHAP sentences and factor bars; commentary is one line per lap (biggest change only); pre-race "Why these favourites"; no console errors |
 
 ## What the SHAP layer produces
 
-In-race, as the Why panel showed it (2024 Mexico City, Simple model, lap 9, from
-[07_browser_check.log](07_browser_check.log)):
+In-race, as the Why panel shows it after the wording pass (2024 Mexico City, Simple model, lap 12,
+from [08_concise_wording_check.log](08_concise_wording_check.log)):
 
 ```
-Sainz's chance of winning rose from 26.5% to 30.9% (+4.4 pts).
-Mostly because of the other cars: Verstappen's chances dropped and Norris's chances dropped.
-On Sainz's side, pushing it up: track position and gaps (+14.6 pts); pulling it down: tyres and pit stops (−19.2 pts), ...
-Sainz is P1, on 9-lap-old medium tyres.
+Sainz: 43.3% → 41.8% chance to win (−1.5 pts).
+Main reason: Verstappen's and Leclerc's chances rose.
+Held back by tyres & pit stops (−1.3 pts) and weather (−0.3 pts); helped by recent pace (+5.0 pts).
+Now: P1, 1.2s ahead, on 12-lap-old medium tyres.
+Biggest rival: Leclerc (29.6%). Sainz is stronger on position & gaps; Leclerc on tyres & pit stops.
+```
+
+Commentary, one line per lap (the agent's lines are briefed with the lap's biggest change and the
+first two SHAP lines):
+
+```
+L9   SAI is up to P1 ahead of VER, whose win chance dropped 13.7 points to 18.2%.
+L10  Sainz's win chance jumped from 31% to 53% on lap 10 as Norris and Verstappen slipped back.
 ```
 
 Pre-race (2024 Mexico City, Simple model):
 
 ```
-The model gives Verstappen a 30.9% chance of winning, against 0.1% for an average entry.
-Pushing it up: qualifying position (+15.0 pts), starting grid slot (+8.1 pts).
+Verstappen: 30.9% chance to win. Helped by qualifying position (+15.0 pts) and grid slot (+8.1 pts).
 ```
 
 How it is computed and what is exact: `docs/INTERPRETABILITY_DESIGN.md`, section 8.

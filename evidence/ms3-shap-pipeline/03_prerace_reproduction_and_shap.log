@@ -1,0 +1,17 @@
+pipeline re-run vs published prerace-v0.2: 3435 of 3435 rows joined
+  original  Position           max |published - rerun| = 2.13e-14
+  original  WinProbability     max |published - rerun| = 1.36e-15
+  original  PodiumProbability  max |published - rerun| = 1.39e-15
+  expanded  Position           max |published - rerun| = 2.31e-14
+  expanded  WinProbability     max |published - rerun| = 8.17e-12
+  expanded  PodiumProbability  max |published - rerun| = 1.12e-11
+shap.parquet: 6870 rows, models ['expanded', 'original']
+  original: reference (average entry) = 0.0008; max |reference + sum(SHAP) - win probability| = 5.55e-17
+  expanded: reference (average entry) = 0.0009; max |reference + sum(SHAP) - win probability| = 3.33e-16
+mean |SHAP| per input, points of win probability:
+  expanded: QualiPosition 2.47, GridPosition 1.43, DriverForm3 0.76, DriverPodiumRate3 0.60, TeamForm3 0.14, Q1Missing 0.05, PriorRaceCount 0.02, PitLaneStart 0.02, QualiGapPct 0.02, QualiPositionMissing 0.02
+  original: QualiPosition 2.57, GridPosition 1.36, DriverForm3 1.20
+2024 R20 (original), top three by win probability:
+  max_verstappen   p=0.309 ref=0.001 grid=+0.081 quali=+0.150 form=+0.077
+  sainz            p=0.237 ref=0.001 grid=+0.081 quali=+0.139 form=+0.016
+  norris           p=0.228 ref=0.001 grid=+0.058 quali=+0.106 form=+0.063

@@ -1,0 +1,21 @@
+# unit tests, 2026-11-10T18:43:32Z
+## src/data-collector
+........................................................................ [ 96%]
+...                                                                      [100%]
+75 passed in 5.97s
+## src/data-processor
+...............................................................          [100%]
+63 passed in 4.12s
+## src/model-trainer
+tests/test_explain_models.py:142: AssertionError
+=========================== short test summary info ============================
+FAILED tests/test_explain_models.py::test_the_field_move_splits_into_three_named_pieces[ebm]
+1 failed, 328 passed in 22.60s
+## src/api-service
+...........................................                              [100%]
+43 passed in 1.98s
+## frontend: npm run build
+dist/assets/index-B11tuEPp.css   43.70 kB │ gzip:   9.93 kB
+dist/assets/index-R8bbx4zy.js   390.50 kB │ gzip: 120.20 kB
+
+✓ built in 181ms

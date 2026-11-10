@@ -76,23 +76,28 @@ def pack(change=0.034, driver=-0.009, field=0.043, cancelled=False):
 
 def test_plain_lines_use_points_names_and_no_jargon():
     text = " ".join(sv.plain(pack()))
-    assert "rose from 36.5% to 39.9% (+3.4 pts)" in text
-    assert "Verstappen" in text and "max_verstappen" not in text
-    assert "Norris's chances dropped" in text
-    assert "on 12-lap-old medium tyres" in text and "pitted this lap" in text
-    for jargon in ("SHAP", "logit", "margin", "coefficient", "feature", "%  fall", "caused"):
+    lines = sv.plain(pack())
+    assert lines[0] == "Verstappen: 36.5% → 39.9% chance to win (+3.4 pts)."
+    assert "max_verstappen" not in text
+    assert "Main reason: Norris's chances fell." in lines
+    assert "Now: P1, on 12-lap-old medium tyres, pitted this lap." in lines
+    assert lines[-1] == (
+        "Biggest rival: Norris (33.6%). Verstappen is stronger on position & gaps; Norris on grid & team form."
+    )
+    # Direct: no "the model rates / gives / predicts", no jargon, no causes
+    for jargon in ("SHAP", "logit", "margin", "coefficient", "feature", "model", "caused"):
         assert jargon not in text
 
 
 def test_cancelled_parts_are_not_given_a_size():
     text = " ".join(sv.plain(pack(cancelled=True)))
     assert "cancelled each other out" in text
-    assert "pushing it up" not in text
+    assert "Helped by" not in text
 
 
 def test_chinese_lines():
     text = "".join(sv.plain(pack(), "zh"))
-    assert "从36.5%升到39.9%" in text and "个百分点" in text and "最大的对手是Norris" in text
+    assert "36.5% → 39.9%" in text and "个百分点" in text and "最大对手：Norris" in text and "模型" not in text
 
 
 def test_old_packs_are_summarised_from_their_top_inputs():
@@ -111,4 +116,4 @@ def test_old_packs_are_summarised_from_their_top_inputs():
     }
     shap = sv.summary(old)
     assert shap["driver"]["factors"] == {"position": 0.04, "tyres": 0.01}
-    assert sv.plain(old)[0] == "Sainz's chance of winning rose from 50.0% to 56.0% (+6.0 pts)."
+    assert sv.plain(old)[0] == "Sainz: 50.0% → 56.0% chance to win (+6.0 pts)."

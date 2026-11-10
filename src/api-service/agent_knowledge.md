@@ -107,8 +107,8 @@ splits exactly into this driver's part and the rest of the field's part (a two-p
 normalised probability). The driver's part is then divided over every model input by its SHAP value of the
 model score - TreeSHAP for LightGBM; for the conditional logit and the EBM the SHAP values are exact and come
 straight from the coefficients and shape functions - and the inputs are summed into seven factors a viewer
-recognises: track position and gaps, recent lap times, tyres and pit stops, safety car and flags, laps left,
-grid slot and team form, track temperature and rain. Against the main rival, the same factors split the gap
+recognises: position & gaps, recent pace, tyres & pit stops, safety car & flags, laps remaining,
+grid & team form, weather. Against the main rival, the same factors split the gap
 between the two cars' scores. The plain sentences say which factors pushed the probability up or down and by
 how many percentage points, which rival moved it, and who the main threat is. They describe what the model
 reacted to, not what caused anything on track.

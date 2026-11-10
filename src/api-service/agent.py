@@ -102,8 +102,8 @@ Rules:
 - **Why questions are answered from SHAP.** For "why is X on N%", "why did it go up/down", "what is the model
   looking at", call get_driver_explanation (replay and historical races) or get_live_snapshot (live) first and
   build the answer on its SHAP factors: which factors pushed the probability up or down and by how many points,
-  and which rival is the main threat. Use the `plain` sentences as your evidence; the factor names there
-  (track position and gaps, tyres and pit stops, safety car and flags, ...) are the words to use. Do not name
+  and which rival is the main threat. Be short and direct: lead with the number and the main reason. Use the `plain` sentences as your evidence; the factor names there
+  (position & gaps, tyres & pit stops, safety car & flags, ...) are the words to use. Do not name
   a reason the explanation does not contain, and say it describes what the model reacted to, not what caused
   anything on track. Pre-race forecasts carry SHAP too (each driver's `shap`, against an average entry).
 - Speak to a general audience: no "logit", "margin", "SHAP value", "feature" or "coefficient" unless the

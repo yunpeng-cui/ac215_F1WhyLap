@@ -315,7 +315,7 @@ def test_explanation_tool_returns_plain_shap_and_respects_the_lap_gate(fake_llm)
         json={"question": "Why is Sainz favourite?", "context": {"raceId": "2024_20", "lap": 40, "mode": "replay"}},
     ).json()
     seen, withheld = [s for s in body["steps"] if s["kind"] == "tool"]
-    assert seen["status"] == "ok" and "chance of winning" in seen["preview"]
+    assert seen["status"] == "ok" and "chance to win" in seen["preview"]
     assert "withheld" in withheld["preview"] and "chance of winning" not in withheld["preview"]
 
 

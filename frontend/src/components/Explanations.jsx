@@ -64,10 +64,7 @@ export default function Explanations({ explanations, models, active, driverCode,
             shape functions for the EBM, TreeSHAP for LightGBM — grouped into factors. The split between this
             driver and the rest of the field is an exact Shapley value; inside the driver's part, points are
             shared in proportion to each input's SHAP value, and the parts add back up to the change shown.</>
-          : <>These reasons come from the selected model itself: each bar is how much one part of the race
-            situation pushed the win probability up or down since the last lap, and the bars add up to this
-            driver's part of the change. They describe what the model reacted to, not what caused anything
-            on track.</>}
+          : <>Bars: how much each factor moved the win chance since the last lap.</>}
       </p>
     </>
   )

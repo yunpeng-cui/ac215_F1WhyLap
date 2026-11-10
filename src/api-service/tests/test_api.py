@@ -278,7 +278,7 @@ def test_explanation_has_plain_shap_lines_and_factors():
         f"/api/races/{race}/explanation?lap={lap}&driver_id={driver}&model_id=inrace-lightgbm-f0f1-v0.4"
     ).json()
     assert data["lines"] and data["plain"]
-    assert "chance of winning" in data["plain"][0]
+    assert "chance to win" in data["plain"][0]
     text = " ".join(data["plain"])
     assert driver not in text, "ids are for machines; the plain lines use the name"
     for jargon in ("logit", "margin", "SHAP", "coefficient"):
@@ -306,8 +306,9 @@ def test_prerace_shap_is_attached_when_installed(tmp_path, monkeypatch):
     finally:
         main.load_prerace_shap.cache_clear()
     top = drivers[0]["shap"]
-    assert top["factors"][0]["label"] == "starting grid slot"
+    assert top["factors"][0]["label"] == "grid slot"
     assert top["referenceProbability"] + sum(f["points"] for f in top["factors"]) == pytest.approx(
         drivers[0]["winProbability"]
     )
-    assert "against 5.0% for an average entry" in top["plain"]
+    assert "chance to win. Helped by grid slot" in top["plain"]
+    assert "model" not in top["plain"].lower()

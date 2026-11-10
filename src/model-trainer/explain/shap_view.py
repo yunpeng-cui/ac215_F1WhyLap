@@ -102,54 +102,55 @@ FACTOR_OF = {
 
 LABELS = {
     "en": {
-        "position": "track position and gaps",
-        "pace": "recent lap times",
-        "tyres": "tyres and pit stops",
-        "neutral": "safety car and flags",
-        "distance": "laps left",
-        "start": "grid slot and team form",
-        "weather": "track temperature and rain",
-        "other": "other inputs",
+        "position": "position & gaps",
+        "pace": "recent pace",
+        "tyres": "tyres & pit stops",
+        "neutral": "safety car & flags",
+        "distance": "laps remaining",
+        "start": "grid & team form",
+        "weather": "weather",
+        "other": "other factors",
     },
     "zh": {
-        "position": "场上位置和差距",
-        "pace": "最近几圈的速度",
+        "position": "位置和差距",
+        "pace": "最近圈速",
         "tyres": "轮胎和进站",
         "neutral": "安全车和旗帜",
         "distance": "剩余圈数",
         "start": "发车位和车队状态",
-        "weather": "赛道温度和降雨",
+        "weather": "天气",
         "other": "其他因素",
     },
 }
 
 # The pre-race inputs, for `prerace_shap` and the forecast endpoint.
 PRERACE_LABELS = {
-    "GridPosition": "starting grid slot",
+    "GridPosition": "grid slot",
     "QualiPosition": "qualifying position",
-    "DriverForm3": "recent results (last 3 races)",
-    "QualiGapPct": "gap to pole in qualifying",
-    "DriverPodiumRate3": "recent podium rate",
+    "DriverForm3": "recent results",
+    "QualiGapPct": "gap to pole",
+    "DriverPodiumRate3": "recent podiums",
     "TeamForm3": "team's recent results",
-    "PitLaneStart": "starting from the pit lane",
-    "PriorRaceCount": "races already run this season",
+    "PitLaneStart": "pit-lane start",
+    "PriorRaceCount": "races so far this season",
     "QualiPositionMissing": "no qualifying position",
     "Q1Missing": "no Q1 lap time",
 }
 
 
 def prerace_plain(name: str, probability: float, reference: float, factors: list[dict]) -> str:
-    """One sentence for a pre-race forecast: against an average entry, what moved it most."""
+    """One direct sentence for a pre-race forecast: the chance, then what lifts and holds it back.
+
+    The points are measured from an average entry (`reference`), which the page states once under
+    the cards rather than in every sentence.
+    """
     up = [f for f in factors if f["points"] >= NOTABLE][:2]
     down = [f for f in factors if f["points"] <= -NOTABLE][:1]
-    text = (
-        f"The model gives {name} a {_pct(probability)} chance of winning, "
-        f"against {_pct(reference)} for an average entry."
-    )
+    text = f"{name}: {_pct(probability)} chance to win."
     if up:
-        text += " Pushing it up: " + ", ".join(f"{f['label']} ({_pts(f['points'], 'en')})" for f in up) + "."
+        text += " Helped by " + " and ".join(f"{f['label']} ({_pts(f['points'], 'en')})" for f in up) + "."
     if down:
-        text += " Pulling it down: " + ", ".join(f"{f['label']} ({_pts(f['points'], 'en')})" for f in down) + "."
+        text += " Held back by " + " and ".join(f"{f['label']} ({_pts(f['points'], 'en')})" for f in down) + "."
     return text
 
 
@@ -274,9 +275,10 @@ def _ranked(factors: dict[str, float], sign: int) -> list[tuple[str, float]]:
     return sorted(picked, key=lambda kv: -abs(kv[1]))[:2]
 
 
-def _join(ranked, label) -> str:
-    # The labels themselves contain "and", so a second "and" between them reads as one long list.
-    return ", and on ".join(label[k] for k, _ in ranked)
+def _join(ranked, label, lang: str = "en", points: bool = False) -> str:
+    parts = [f"{label[k]}（{_pts(v, lang)}）" if points and lang == "zh"
+             else f"{label[k]} ({_pts(v, lang)})" if points else label[k] for k, v in ranked]  # fmt: skip
+    return "、".join(parts) if lang == "zh" else " and ".join(parts)
 
 
 def _facts(pack: dict, who: str, lang: str) -> str | None:
@@ -301,25 +303,23 @@ def _facts(pack: dict, who: str, lang: str) -> str | None:
             parts.append(f"{name}已跑{int(age)}圈" if zh else f"on {int(age)}-lap-old {name} tyres")
         else:
             parts.append(name if zh else f"on {name} tyres")
-    events = []
     if seen.get("PitThisLap", {}).get("after"):
-        events.append("本圈进站" if zh else "he pitted this lap")
+        parts.append("本圈进站" if zh else "pitted this lap")
     if seen.get("is_sc", {}).get("after"):
-        events.append("安全车出动" if zh else "the safety car is out")
+        parts.append("安全车出动" if zh else "safety car out")
     elif seen.get("is_vsc", {}).get("after"):
-        events.append("虚拟安全车" if zh else "a virtual safety car is on")
-    if not parts and not events:
+        parts.append("虚拟安全车" if zh else "virtual safety car")
+    if not parts:
         return None
-    if zh:
-        return f"{who}现在" + "，".join(parts + events) + "。"
-    text = f"{who} is " + ", ".join(parts) if parts else who
-    if events:
-        text += ("; " if parts else ": ") + ", ".join(events)
-    return text + "."
+    return ("现在：" + "，".join(parts) + "。") if zh else ("Now: " + ", ".join(parts) + ".")
 
 
 def plain(pack: dict, language: str = "en", names: dict | None = None) -> list[str]:
-    """Two to five sentences a viewer with no machine learning can read, from the SHAP summary."""
+    """Two to five short, direct sentences from the SHAP summary, for a viewer with no ML.
+
+    Headline number first, then the reason, then what is on the timing screen, then the rival.
+    No "the model rates / predicts": the panel already says whose number this is.
+    """
     lang = language if language in LABELS else "en"
     zh = lang == "zh"
     label = LABELS[lang]
@@ -330,22 +330,16 @@ def plain(pack: dict, language: str = "en", names: dict | None = None) -> list[s
 
     if change is None or "driver" not in shap:
         if p is not None:
-            lines.append(f"模型认为{who}的夺冠概率是{_pct(p)}。" if zh
-                         else f"The model gives {who} a {_pct(p)} chance of winning.")  # fmt: skip
+            lines.append(f"{who}夺冠概率：{_pct(p)}。" if zh else f"{who}: {_pct(p)} chance to win.")
     else:
-        before = p - change
         if abs(change) < STEADY:
-            lines.append(f"{who}的夺冠概率基本不变，约{_pct(p)}。" if zh
-                         else f"{who}'s chance of winning is about the same, at {_pct(p)}.")  # fmt: skip
+            lines.append(f"{who}夺冠概率基本不变：{_pct(p)}。" if zh
+                         else f"{who}: {_pct(p)} chance to win, about the same as last lap.")  # fmt: skip
         else:
-            up = change > 0
-            if zh:
-                verb = "升" if up else "降"
-                lines.append(f"{who}的夺冠概率从{_pct(before)}{verb}到{_pct(p)}（{_pts(change, lang)}）。")
-            else:
-                lines.append(f"{who}'s chance of winning {'rose' if up else 'fell'} from {_pct(before)} to "
-                             f"{_pct(p)} ({_pts(change, lang)}).")  # fmt: skip
-        lines.extend(_why_moved(shap, who, lang, names))
+            before = p - change
+            lines.append(f"{who}夺冠概率：{_pct(before)} → {_pct(p)}（{_pts(change, lang)}）。" if zh
+                         else f"{who}: {_pct(before)} → {_pct(p)} chance to win ({_pts(change, lang)}).")  # fmt: skip
+        lines.extend(_why_moved(shap, who, lang, names, change))
 
     facts = _facts(pack, who, lang)
     if facts:
@@ -356,26 +350,28 @@ def plain(pack: dict, language: str = "en", names: dict | None = None) -> list[s
         rival = display_name(versus["rival"], names)
         rp = versus.get("rivalProbability")
         factors = versus.get("factors") or {}
-        mine, theirs = _ranked(factors, 1), _ranked(factors, -1)
+        mine, theirs = _ranked(factors, 1)[:1], _ranked(factors, -1)[:1]
+        odds = f"（{_pct(rp)}）" if zh and rp is not None else f" ({_pct(rp)})" if rp is not None else ""
         if zh:
-            text = f"最大的对手是{rival}" + (f"（夺冠概率{_pct(rp)}）" if rp is not None else "") + "。"
+            text = f"最大对手：{rival}{odds}。"
             if mine:
-                text += f"和{rival}相比，模型认为{who}在{'、'.join(label[k] for k, _ in mine)}上占优"
-                text += f"，{rival}在{'、'.join(label[k] for k, _ in theirs)}上占优。" if theirs else "。"
+                text += f"{who}强在{_join(mine, label, lang)}"
+                text += f"，{rival}强在{_join(theirs, label, lang)}。" if theirs else "。"
             elif theirs:
-                text += f"模型认为{rival}在{'、'.join(label[k] for k, _ in theirs)}上占优。"
+                text += f"{rival}强在{_join(theirs, label, lang)}。"
         else:
-            text = f"Main rival: {rival}" + (f" ({_pct(rp)} to win)" if rp is not None else "") + "."
+            text = f"Biggest rival: {rival}{odds}."
             if mine:
-                text += f" Compared with {rival}, the model rates {who} better on {_join(mine, label)}"
-                text += f", and {rival} better on {_join(theirs, label)}." if theirs else "."
+                text += f" {who} is stronger on {_join(mine, label)}"
+                text += f"; {rival} on {_join(theirs, label)}." if theirs else "."
             elif theirs:
-                text += f" The model rates {rival} better on {_join(theirs, label)}."
+                text += f" {rival} is stronger on {_join(theirs, label)}."
         lines.append(text)
     return lines
 
 
-def _why_moved(shap: dict, who: str, lang: str, names: dict | None) -> list[str]:
+def _why_moved(shap: dict, who: str, lang: str, names: dict | None, change: float = 0.0) -> list[str]:
+    """At most two lines: the main reason, then what helped and what held the driver back."""
     zh = lang == "zh"
     label = LABELS[lang]
     driver, field = shap["driver"], shap.get("field") or {}
@@ -386,52 +382,45 @@ def _why_moved(shap: dict, who: str, lang: str, names: dict | None) -> list[str]
 
     left = [display_name(d, names) for d in shap.get("left") or []]
     if left:
-        lines.append(
-            f"{'、'.join(left)}已不在计时数据里，少了需要击败的对手。"
-            if zh
-            else f"{', '.join(left)} dropped out of the timing, so there is one car fewer to beat."
-        )
+        lines.append(f"{'、'.join(left)}退出，少了一个对手。" if zh
+                     else f"{' and '.join(left)} dropped out: one fewer car to beat.")  # fmt: skip
 
     if abs(others) > abs(own) and abs(others) >= NOTABLE:
         movers = sorted(field.get("rivals") or [], key=lambda r: -abs(r["points"]))
         named = [r for r in movers if abs(r["points"]) >= NOTABLE][:2]
-        if named:
-            # A rival's part is in this driver's points: positive means the rival got weaker.
-            bits = []
-            for r in named:
-                rival = display_name(r["driver"], names)
-                if zh:
-                    bits.append(f"{rival}的机会{'下降' if r['points'] > 0 else '上升'}")
-                else:
-                    bits.append(f"{rival}'s chances {'dropped' if r['points'] > 0 else 'improved'}")
-            lines.append(("主要是因为其他车：" + "，".join(bits) + "。") if zh
-                         else "Mostly because of the other cars: " + " and ".join(bits) + ".")  # fmt: skip
+        # A rival's part is in this driver's points: positive means the rival's chances fell.
+        fell = [display_name(r["driver"], names) for r in named if r["points"] > 0]
+        rose = [display_name(r["driver"], names) for r in named if r["points"] <= 0]
+        bits = []
+        for group_, down_ in ((fell, True), (rose, False)):
+            if not group_:
+                continue
+            if zh:
+                bits.append(f"{'和'.join(group_)}的机会{'下降' if down_ else '上升'}")
+            else:
+                owners = " and ".join(f"{n}'s" for n in group_)
+                bits.append(f"{owners} chances {'fell' if down_ else 'rose'}")
+        if zh:
+            lines.append("主要原因：" + ("，".join(bits) if bits else "其他车的变化") + "。")
         else:
-            lines.append("主要是因为其他车的变化。" if zh else "Mostly because of what the other cars did.")
+            lines.append("Main reason: " + (" and ".join(bits) if bits else "what the other cars did") + ".")
 
     if driver.get("cancelled"):
-        lines.append(f"{who}自己这边有好几个因素同时变化，互相抵消了。" if zh
-                     else f"Several things changed for {who} at once and cancelled each other out.")  # fmt: skip
+        lines.append(f"{who}自身的几个因素互相抵消了。" if zh
+                     else f"{who}'s own factors cancelled each other out.")  # fmt: skip
         return lines
     factors = driver.get("factors") or {}
     up, down = _ranked(factors, 1), _ranked(factors, -1)
     if not up and not down:
         return lines
-    if zh:
-        bits = []
-        if up:
-            bits.append("推高的是" + "、".join(f"{label[k]}（{_pts(v, lang)}）" for k, v in up))
-        if down:
-            bits.append("拉低的是" + "、".join(f"{label[k]}（{_pts(v, lang)}）" for k, v in down))
-        lines.append(f"{who}自己这边，" + "；".join(bits) + "。")
-    else:
-        bits = []
-        if up:
-            bits.append("pushing it up: " + ", ".join(f"{label[k]} ({_pts(v, lang)})" for k, v in up))
-        if down:
-            bits.append("pulling it down: " + ", ".join(f"{label[k]} ({_pts(v, lang)})" for k, v in down))
-        text = "; ".join(bits)
-        lines.append(f"On {who}'s side, {text}.")
+    # Lead with the side that matches the direction of the change, two factors; the other side one.
+    lead_up = change >= 0
+    up, down = (up, down[:1]) if lead_up else (up[:1], down)
+    helped = (("有利：" if zh else "helped by ") + _join(up, label, lang, points=True)) if up else None
+    held = (("不利：" if zh else "held back by ") + _join(down, label, lang, points=True)) if down else None
+    bits = [b for b in ((helped, held) if lead_up else (held, helped)) if b]
+    text = ("；" if zh else "; ").join(bits)
+    lines.append(text[0].upper() + text[1:] + ("。" if zh else "."))
     return lines
 
 

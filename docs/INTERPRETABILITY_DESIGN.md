@@ -464,25 +464,29 @@ exact chain in section 6, changes nothing underneath it, and makes every reader 
 | `field.rivals` | each rival's share of the field block, with its own factors | yes, as in `explain_change` |
 | `versus` | the gap to the main rival in score space, split over factors | yes - it sums to `z_i - z_k` |
 
-**Factors.** `explain/shap_view.py` maps every input to one of seven: track position and gaps,
-recent lap times, tyres and pit stops, safety car and flags, laps left, grid slot and team form,
-track temperature and rain. An EBM interaction is split evenly between its two inputs' factors,
+**Factors.** `explain/shap_view.py` maps every input to one of seven: position & gaps, recent
+pace, tyres & pit stops, safety car & flags, laps remaining, grid & team form, weather. An EBM
+interaction is split evenly between its two inputs' factors,
 the usual convention for SHAP interaction values. A test fails if any labelled input has no
 factor, because an input in "other" can never be named as a reason.
 
 **Plain sentences.** `shap_view.plain` writes two to five sentences from the summary: the change
 in percentage points, whether the driver or the other cars moved it, the factors that pushed it
 up and down, what a viewer can check on the timing screen (position, gap, tyre and age, a stop,
-the safety car), and the main rival with the factors on which the model prefers each. The rules
+the safety car), and the biggest rival with the factor on which each is stronger. The rules
 of section 3 carry over and are tested: points not percent, no causal verbs, and a cancelled
-block is said to have cancelled instead of being given a size. Standard library only, so the API
+block is said to have cancelled instead of being given a size. The wording is short and direct
+after viewer feedback: the number first (`Sainz: 26.5% → 30.9% chance to win (+4.4 pts).`), then
+`Main reason:`, `Helped by ... ; held back by ...`, `Now:` and `Biggest rival:`, never "the model
+rates / gives / predicts" - the panel already says whose number it is. Standard library only, so the API
 loads it by file exactly like `render.py`.
 
 **Who reads it.** The explanation endpoint returns `plain`, `factors` and `shap` beside the
 technical `lines`; live snapshots get the same. The Why panel shows the plain sentences and a
 factor bar chart to everyone, and the technical lines under a fold to viewers who chose
-"familiar" in Settings. The commentary waits up to four seconds for the lap's explanation, shows
-its first lines under the lap ("Model's view"), and briefs the agent with it. The agent has a new
+"familiar" in Settings. The commentary is one line per lap - the lap's biggest change only, at
+most 20 words - and waits up to four seconds for the lap's explanation so that line can say what
+it did to the win chance; the explanation itself stays in the Why panel. The agent has a new
 tool, `get_driver_explanation`, gated at the viewer's lap like the snapshot tools, and its prompt
 says to answer every "why" from it.
 
