@@ -25,7 +25,7 @@ import joblib
 import numpy as np
 import pandas as pd
 from backtest import FACTORIES, Config
-from explain import evidence, explain_change, explain_level, render, render_level, scorer_for
+from explain import evidence, explain_change, explain_level, render, render_level, scorer_for, shap_summary
 
 MODEL_IDS = ("condlogit", "lightgbm", "ebm")
 TARGETS = {"won": 1, "podium": 3}
@@ -271,6 +271,7 @@ def explain_all(
                 "driver": driver,
                 "level": level.to_dict(),
             }
+            pack["shap"] = shap_summary(after, driver, None, model_id)
             out[model_id] = {"pack": pack, "lines": render_level(pack, language)}
             continue
 
@@ -293,6 +294,7 @@ def explain_all(
             after_row=_row(now, driver_column, driver),
             observed_columns=columns,
         )
+        pack["shap"] = shap_summary(after, driver, change, model_id)
         out[model_id] = {"pack": pack, "lines": render(pack, language) + render_level(pack, language)}
     return out
 

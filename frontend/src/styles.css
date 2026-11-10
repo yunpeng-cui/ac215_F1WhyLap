@@ -799,3 +799,24 @@ select, input[type='text'], .chat-input input { font: inherit; font-size: 13px; 
 .model-config-list > div { display: grid; grid-template-columns: minmax(86px, .7fr) minmax(0, 1.3fr); gap: 10px; border-top: 1px solid var(--line); padding-top: 7px; }
 .model-config-list dt { color: var(--ink-3); font-size: 12px; }
 .model-config-list dd { margin: 0; font-size: 12px; overflow-wrap: anywhere; }
+
+/* SHAP factors in the Why panel: signed bars around a centre line, in percentage points */
+.explain-plain li { font-size: 13.5px; }
+.factor-bars { display: flex; flex-direction: column; gap: 5px; margin: 10px 0 2px; }
+.factor-row { display: grid; grid-template-columns: minmax(0, 11rem) minmax(0, 1fr) 4.6rem; align-items: center; gap: 8px; font-size: 12px; }
+.factor-label { color: var(--ink-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.factor-track { position: relative; height: 10px; border-left: 1px solid transparent; }
+.factor-track::before { content: ""; position: absolute; left: 50%; top: -2px; bottom: -2px; border-left: 1px solid var(--line); }
+.factor-bar { position: absolute; top: 0; height: 100%; border-radius: 3px; }
+.factor-bar.up { left: 50%; background: var(--pos); }
+.factor-bar.down { right: 50%; background: var(--neg); }
+.factor-value { text-align: right; font-variant-numeric: tabular-nums; }
+.factor-value.up { color: var(--pos); }
+.factor-value.down { color: var(--neg); }
+.explain-technical { margin-top: 10px; }
+.explain-technical summary { cursor: pointer; }
+.explain-technical ul { margin-top: 6px; }
+@media (max-width: 560px) { .factor-row { grid-template-columns: minmax(0, 8rem) minmax(0, 1fr) 4.2rem; } }
+.factor-row.two { grid-template-columns: minmax(0, 1fr) auto; }
+/* the model's SHAP view sits under the lap's line, in the text column */
+.feed-row .feed-why { grid-column: 2; margin-top: -4px; }

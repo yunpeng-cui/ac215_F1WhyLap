@@ -1,6 +1,6 @@
 # Shortcuts for the commands we use most. Each one is just the command underneath.
 
-.PHONY: run app pipeline publish monitoring-setup logs-errors verify test data-pull data-push data-status down clean
+.PHONY: run app pipeline explain publish monitoring-setup logs-errors verify test data-pull data-push data-status down clean
 
 # Every run, app and pipeline command saves its output to logs/<target>_<time>.log (see docs/monitoring.md)
 #   $$ is a literal $ for the shell. make sees tee's exit code, so a failed run is not a make error
@@ -20,6 +20,11 @@ app:
 pipeline:
 	mkdir -p logs
 	docker compose up --build trainer-prerace trainer-inrace $(LOG)
+
+# SHAP explanation packs for the published replays (refit per race, verified against the artifacts)
+explain:
+	mkdir -p logs
+	bash scripts/regenerate_explanations.sh $(LOG)
 
 # Copy the trained models from DATA_ROOT into ./data/artifacts and track the big files with DVC
 publish:

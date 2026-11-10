@@ -1,0 +1,114 @@
+"""SHAP grouped into viewer factors, and the plain sentences built from it.
+
+The grouping is only worth showing if it is still the model's arithmetic: the factors have to add
+back up to the block they divide, for all three models, and the sentences must not slip back into
+the mistakes `render.py` guards against (wrong unit, a cause, a confident line over cancelled parts).
+"""
+
+import numpy as np
+import pytest
+from explain import explain_change, scorer_for, shap_summary
+from explain import shap_view as sv
+from test_explain_models import COLUMNS, KINDS, fitted, lap_of
+
+
+def summaries(kind: str, lap: int = 5):
+    model, X, groups, names = fitted(kind)
+    scorer = scorer_for(model, COLUMNS)
+    before = scorer.score(*lap_of(X, groups, names, lap - 1))
+    after = scorer.score(*lap_of(X, groups, names, lap))
+    driver = after.drivers[int(np.argmax(after.z))]
+    change = explain_change(before, after, driver)
+    return shap_summary(after, driver, change, f"{kind}+F0+F1@test"), change, after, driver
+
+
+@pytest.mark.parametrize("kind", KINDS)
+def test_factors_add_up_to_the_driver_block(kind):
+    shap, change, _, _ = summaries(kind)
+    if shap["driver"]["cancelled"]:
+        assert all(v == 0 for v in shap["driver"]["factors"].values())
+    else:
+        assert sum(shap["driver"]["factors"].values()) == pytest.approx(change.driver_points, abs=1e-12)
+    assert shap["driver"]["points"] + shap["field"]["points"] == pytest.approx(shap["change"], abs=1e-12)
+
+
+@pytest.mark.parametrize("kind", KINDS)
+def test_versus_factors_add_up_to_the_pairwise_margin(kind):
+    shap, _, now, driver = summaries(kind)
+    rival = shap["versus"]["rival"]
+    margin = now.z[now.index(driver)] - now.z[now.index(rival)]
+    assert sum(shap["versus"]["factors"].values()) == pytest.approx(margin, abs=1e-9)
+
+
+def test_every_input_has_a_named_factor():
+    """An input that falls into "other" is never named as a reason, so it should be rare."""
+    from explain.render import LABELS
+
+    unnamed = [term for term in LABELS["en"] if term != "_baseline" and term not in sv.FACTOR_OF]
+    assert unnamed == []
+
+
+def test_an_interaction_is_split_between_its_two_factors():
+    assert sv.group(["Position & TrackTemp"], [0.4]) == {"position": 0.2, "weather": 0.2}
+
+
+def pack(change=0.034, driver=-0.009, field=0.043, cancelled=False):
+    return {
+        "driver": "max_verstappen",
+        "model_version": "lightgbm+F0+F1@v0.4",
+        "observed": [
+            {"feature": "Position", "after": 1, "missing": False},
+            {"feature": "Compound", "after": "MEDIUM", "missing": False},
+            {"feature": "TyreLife", "after": 12.0, "missing": False},
+            {"feature": "PitThisLap", "after": 1, "missing": False},
+        ],
+        "shap": {
+            "probability": 0.399,
+            "change": change,
+            "driver": {"points": driver, "factors": {"tyres": 0.011, "position": -0.02}, "cancelled": cancelled},
+            "field": {"points": field, "rivals": [{"driver": "norris", "points": 0.03, "factors": {}}]},
+            "left": [],
+            "joined": [],
+            "versus": {"rival": "norris", "rivalProbability": 0.336, "factors": {"position": 0.5, "start": -0.2}},
+        },
+    }
+
+
+def test_plain_lines_use_points_names_and_no_jargon():
+    text = " ".join(sv.plain(pack()))
+    assert "rose from 36.5% to 39.9% (+3.4 pts)" in text
+    assert "Verstappen" in text and "max_verstappen" not in text
+    assert "Norris's chances dropped" in text
+    assert "on 12-lap-old medium tyres" in text and "pitted this lap" in text
+    for jargon in ("SHAP", "logit", "margin", "coefficient", "feature", "%  fall", "caused"):
+        assert jargon not in text
+
+
+def test_cancelled_parts_are_not_given_a_size():
+    text = " ".join(sv.plain(pack(cancelled=True)))
+    assert "cancelled each other out" in text
+    assert "pushing it up" not in text
+
+
+def test_chinese_lines():
+    text = "".join(sv.plain(pack(), "zh"))
+    assert "从36.5%升到39.9%" in text and "个百分点" in text and "最大的对手是Norris" in text
+
+
+def test_old_packs_are_summarised_from_their_top_inputs():
+    old = {
+        "driver": "sainz",
+        "model_version": "condlogit+F0+F1@v0.4",
+        "probability": {"before": 0.5, "after": 0.56, "change": 0.06},
+        "blocks": {"driver": 0.05, "field": 0.01},
+        "driver_features": {
+            "cancelled": False,
+            "top": [["GapToAhead", 0.2, 0.04], ["TyreLife", 0.05, 0.01]],
+            "other": {"terms": 30, "in_points": 0.0},
+        },  # fmt: skip
+        "field_move": {"per_rival": {"norris": 0.1}},
+        "rival_features": {},
+    }
+    shap = sv.summary(old)
+    assert shap["driver"]["factors"] == {"position": 0.04, "tyres": 0.01}
+    assert sv.plain(old)[0] == "Sainz's chance of winning rose from 50.0% to 56.0% (+6.0 pts)."

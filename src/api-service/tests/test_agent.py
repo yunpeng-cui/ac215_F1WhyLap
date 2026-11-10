@@ -301,3 +301,25 @@ def test_the_agent_reads_the_model_the_page_is_drawing(watching):
 def test_without_a_mode_nothing_is_gated_so_existing_callers_are_unaffected():
     assert agent.visible_through_lap() is None
     assert agent.not_yet_visible("2024_21") is None
+
+
+def test_explanation_tool_returns_plain_shap_and_respects_the_lap_gate(fake_llm):
+    fake_llm(
+        reply(calls=[tool_call("get_driver_explanation", {"race_id": "2024_20", "lap": 30, "driver_id": "sainz"}),
+                     tool_call("get_driver_explanation", {"race_id": "2024_20", "lap": 50, "driver_id": "sainz"},
+                               "call_2")]),
+        reply("Sainz leads."),
+    )  # fmt: skip
+    body = client.post(
+        "/api/agent/query",
+        json={"question": "Why is Sainz favourite?", "context": {"raceId": "2024_20", "lap": 40, "mode": "replay"}},
+    ).json()
+    seen, withheld = [s for s in body["steps"] if s["kind"] == "tool"]
+    assert seen["status"] == "ok" and "chance of winning" in seen["preview"]
+    assert "withheld" in withheld["preview"] and "chance of winning" not in withheld["preview"]
+
+
+def test_familiarity_reaches_the_prompt(fake_llm):
+    llm = fake_llm(reply("Hi."))
+    client.post("/api/agent/query", json={"question": "Hi", "context": {"mlFamiliarity": "new"}})
+    assert "new to machine learning" in llm.requests[0]["messages"][0]["content"]

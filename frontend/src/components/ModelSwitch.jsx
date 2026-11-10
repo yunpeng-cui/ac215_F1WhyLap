@@ -1,4 +1,5 @@
 import { modelColour } from './ProbabilityChart.jsx'
+import { isFamiliar, plainModelName, useMlFamiliarity } from '../data/mlFamiliarity.js'
 
 // The three the backtest shortlisted and could not separate. The long names are here rather than
 // in the payload because they are presentation, and the payload carries ids.
@@ -17,7 +18,10 @@ export const MODEL_NAMES = {
   'inrace-logreg-v0.2': 'Logistic v0.2',
 }
 
-export const modelName = (id) => MODEL_NAMES[id] || id
+// Viewers who chose "new to ML" in Settings see a complexity label instead of the family name.
+// `fallback` is the server's own name for an id this table does not know.
+export const modelName = (id, fallback) =>
+  (!isFamiliar() && plainModelName(id)) || MODEL_NAMES[id] || fallback || id
 
 /**
  * Which model is highlighted - not which one is running.
@@ -27,6 +31,7 @@ export const modelName = (id) => MODEL_NAMES[id] || id
  * hiding two and calling the third "the model" would claim a result the backtest did not get.
  */
 export default function ModelSwitch({ models, active, onSelect, disabled }) {
+  useMlFamiliarity() // re-render the labels when the setting changes
   if (!models?.length) return null
   return (
     <div className="seg small model-switch" role="group" aria-label="Highlight a model">

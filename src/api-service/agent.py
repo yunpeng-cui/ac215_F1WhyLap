@@ -47,6 +47,8 @@ KNOWLEDGE_PATH = Path(__file__).with_name("agent_knowledge.md")
 # from 2018 on, while the three candidates were backtested over 2024 alone. A fallback that
 # covers less than the question might ask about turns "no model selected" into "race not found".
 INRACE_MODEL_ID = "inrace-logreg-v0.2"
+# The app's default in-race model, and one that has explanation packs (the logistic baseline has none)
+EXPLAINED_DEFAULT = "inrace-condlogit-f0f1-v0.4"
 
 # Everything the agent is allowed to know about this one request: which race and model the page is
 # showing, how far through it the viewer has been allowed to see, and which mode they are in.
@@ -97,6 +99,17 @@ Rules:
   deliberately excluded, ADR-014). So "he has won here three times" is fine, and "the model
   rates him because he has won here" is false and must never be written, however natural it
   sounds. If you mention both in one answer, keep them in separate sentences.
+- **Why questions are answered from SHAP.** For "why is X on N%", "why did it go up/down", "what is the model
+  looking at", call get_driver_explanation (replay and historical races) or get_live_snapshot (live) first and
+  build the answer on its SHAP factors: which factors pushed the probability up or down and by how many points,
+  and which rival is the main threat. Use the `plain` sentences as your evidence; the factor names there
+  (track position and gaps, tyres and pit stops, safety car and flags, ...) are the words to use. Do not name
+  a reason the explanation does not contain, and say it describes what the model reacted to, not what caused
+  anything on track. Pre-race forecasts carry SHAP too (each driver's `shap`, against an average entry).
+- Speak to a general audience: no "logit", "margin", "SHAP value", "feature" or "coefficient" unless the
+  viewer is familiar with machine learning (see the app context). For viewers who are not, call the in-race
+  models Simple (conditional logit), Complex (EBM) and More complex (LightGBM), and the pre-race models Simple
+  (original) and Complex (expanded).
 - If a tool returns an error or the data is unavailable, say so plainly.
 - Report a probability change in percentage points, not as a relative percentage: "from 35% to 42%, up 7
   percentage points", never "up 20%".
@@ -297,6 +310,38 @@ def build_tools(endpoints: dict[str, Callable]) -> dict[str, Tool]:
             "drivers": drivers,
         }
 
+    def explanation(args):
+        """The SHAP explanation of one driver's win probability at one lap, in plain words and factors.
+
+        Gated exactly like a lap snapshot: the explanation of lap N is built from laps N-1 and N
+        only, so it can be shown once lap N is visible and not before.
+        """
+        lap = int(args["lap"])
+        gate = visible_through_lap()
+        refusal = not_yet_visible(args["race_id"])
+        if refusal and race_order(args["race_id"]) != race_order(request_context().get("raceId", "")):
+            return refusal
+        if gate is not None and lap > gate:
+            return {
+                "error": f"withheld: lap {lap} has not been reached; this session can see up to lap {gate}",
+                "visibleThroughLap": gate,
+            }
+        body = endpoints["race_explanation"](
+            args["race_id"],
+            lap=lap,
+            driver_id=args["driver_id"],
+            model_id=args.get("model_id") or request_context().get("inRaceModelId") or EXPLAINED_DEFAULT,
+            with_pack=False,
+        )
+        shap = body.get("shap") or {}
+        return {
+            "raceId": body["raceId"], "lap": body["lap"], "driverId": body["driverId"], "modelId": body["modelId"],
+            "plain": body.get("plain"),
+            "factors": body.get("factors"),
+            "change": shap.get("change"), "probability": shap.get("probability"),
+            "field": shap.get("field"), "versus": shap.get("versus"), "method": shap.get("method"),
+        }  # fmt: skip
+
     def driver_profile(args):
         """A driver's record before the race in question - background, never a model input.
 
@@ -352,6 +397,16 @@ def build_tools(endpoints: dict[str, Callable]) -> dict[str, Tool]:
              _obj({"race_id": RACE_ID, "driver_id": {"type": "string"}, "through_lap": {"type": "integer"}},
                   ["race_id", "driver_id", "through_lap"]),
              "GET /api/races/{race_id}/drivers/{driver_id}/probs", history),
+        Tool("get_driver_explanation", "Why the in-race model gives one driver the win probability it does at one "
+             "lap, and why it moved since the lap before: SHAP values grouped into plain factors (track position "
+             "and gaps, recent lap times, tyres and pit stops, safety car and flags, laps left, grid slot and team "
+             "form, weather) in percentage points, the rivals whose changes moved it, and the main rival. Use it for "
+             "every 'why' question about a replay or historical race.",
+             _obj({"race_id": RACE_ID, "lap": {"type": "integer"},
+                   "driver_id": {"type": "string", "description": "Ergast id, e.g. max_verstappen"},
+                   "model_id": {"type": "string", "description": "Optional; defaults to the model the page shows"}},
+                  ["race_id", "lap", "driver_id"]),
+             "GET /api/races/{race_id}/explanation", explanation),
         Tool("get_live_snapshot", "The session being collected right now: every car at its latest completed lap "
              "with position, gap, tyre, stops, each model's win probability, and the per-model explanation of "
              "whichever car the models rate highest. Use this for any question about the race in progress.",
@@ -518,6 +573,13 @@ def context_note(context: dict | None) -> str:
         parts.append(f"in-race model {context['inRaceModelId']} (the one the page is drawing)")
     if context.get("preRaceModelId"):
         parts.append(f"pre-race model {context['preRaceModelId']}")
+    if context.get("mlFamiliarity") == "familiar":
+        parts.append("the viewer is familiar with machine learning: model names and technical terms are fine")
+    elif context.get("mlFamiliarity") == "new":
+        parts.append(
+            "the viewer is new to machine learning: plain words only, and Simple / Complex / More complex "
+            "instead of model names"
+        )
     if context.get("mode") in GATED_MODES:
         # Stated so the agent can explain a refusal instead of treating it as a broken tool. The
         # rule is enforced by the tools either way; this only tells it what to expect.

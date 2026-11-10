@@ -20,7 +20,7 @@ from .decompose import (
     to_z,
     two_player_shapley,
 )
-from .pack import LevelExplanation, Threat, evidence, explain_change, explain_level
+from .pack import LevelExplanation, Threat, evidence, explain_change, explain_level, shap_summary
 from .render import render, render_level
 from .scores import CondLogitScorer, EBMScorer, GBMScorer, Scored, scorer_for
 
@@ -42,6 +42,7 @@ __all__ = [
     "render",
     "render_level",
     "scorer_for",
+    "shap_summary",
     "to_z",
     "two_player_shapley",
 ]

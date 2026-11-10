@@ -54,3 +54,6 @@ frontend/%USERPROFILE%/
 .claude/
 .task-temp-dvc/
 pytest-cache-files-*/
+
+# Local caches (feature cache, regenerated explanation staging)
+.cache/

@@ -24,7 +24,9 @@ COPY src/api-service/main.py src/api-service/agent.py src/api-service/monitoring
 # It was previously absent from the image: prediction endpoints worked, but every Why request
 # failed with a 500 as soon as `_renderer()` tried to open the missing file.
 COPY src/model-trainer/explain/render.py ./src/model-trainer/explain/render.py
-RUN test -f /app/src/model-trainer/explain/render.py
+# SHAP factors and the plain sentences built from them, loaded the same way (standard library only)
+COPY src/model-trainer/explain/shap_view.py ./src/model-trainer/explain/shap_view.py
+RUN test -f /app/src/model-trainer/explain/render.py && test -f /app/src/model-trainer/explain/shap_view.py
 # The live page's calendar. `main._openf1()` imports the collector's client by putting
 # src/data-collector on sys.path - a path that exists in a checkout and not in this image, where
 # everything is copied flat into /app. The import therefore raised ModuleNotFoundError, and

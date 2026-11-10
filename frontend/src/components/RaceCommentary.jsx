@@ -17,8 +17,12 @@ const FEED_LIMIT = 40
 // Bump when the commentary prompt or the event vocabulary changes. It is part of the cache key,
 // so old wording cannot survive a change to the thing that produced it - the failure this
 // project has now hit three times in other guises.
-const COMMENTARY_VERSION = 1
+const COMMENTARY_VERSION = 2 // 2: briefed with the model's SHAP explanation
 const CACHE_PREFIX = 'whylap.commentary.v1'
+// How long the agent waits for the lap's SHAP explanation before writing without it. The
+// explanation is a separate request and usually lands well inside this.
+const QUESTION_LIMIT = 1000 // AgentQuery.question max_length in src/api-service/main.py
+const WHY_WAIT_MS = 4_000
 // Cached lines to keep. A session is an hour of laps; this is generous and bounded.
 const CACHE_LIMIT = 300
 
@@ -66,12 +70,65 @@ function writeCache(key, text) {
  * not change after the fact, so a second call could only cost money and produce different words
  * for the same facts.
  */
-export default function RaceCommentary({ snapshot, activeModel, enabled = true, mode = 'live', raceId }) {
+export default function RaceCommentary({ snapshot, activeModel, enabled = true, mode = 'live', raceId, why }) {
   const [feed, setFeed] = useState([])
   const [enrich, setEnrich] = useState(true)
   const previous = useRef(null)
   const lastLap = useRef(null)
   const endRef = useRef(null)
+  // An eventful lap waiting for its SHAP explanation before the agent is asked to write it up
+  const pending = useRef(null)
+
+  /**
+   * Ask the agent for two sentences on a lap, briefed with the measured events and, when it has
+   * arrived, the model's SHAP explanation for the favourite. The explanation is the only source of
+   * "why"; the measured events are the only source of "what happened".
+   */
+  const writeUp = (job, reasons) => {
+    const controller = new AbortController()
+    const timer = setTimeout(() => controller.abort(), ENRICH_TIMEOUT_MS)
+    const brief = job.events.map((e) => `- ${e.text}${e.caveat ? ` (${e.caveat})` : ''}`).join('\n')
+    const ask = (lines) => {
+      const shap = lines.length
+        ? '\nThe win-probability model explains its own number for the favourite with SHAP, already in plain '
+          + `words (lap ${reasons.lap}):\n${lines.map((line) => `- ${line}`).join('\n')}\n`
+          + 'Base what it means for the probabilities on this explanation, naming its factors in the same words. '
+        : ''
+      return `You are commentating live for viewers who may know nothing about machine learning. These are the `
+        + `measured changes on lap ${job.lap}; do not add any others, and do not name a driver who is not `
+        + `listed here or in the explanation below:\n${brief}\n${shap}`
+        + 'Write two sentences for a viewer: what happened, and what it means for the win '
+        + 'probabilities. Use percentage points for changes, and no technical terms. '
+        + 'Do not call any tools: the material above is all you need, and anything not '
+        + 'in it must not appear in your sentences.'
+    }
+    // The API takes at most QUESTION_LIMIT characters and answers 422 above it; five SHAP sentences
+    // on a busy lap went over. Drop explanation lines from the end (the first ones carry the change
+    // and its factors) rather than send a briefing that is refused outright.
+    let lines = reasons?.lines || []
+    let question = ask(lines)
+    while (question.length > QUESTION_LIMIT && lines.length) {
+      lines = lines.slice(0, -1)
+      question = ask(lines)
+    }
+    // Deliberately NOT aborted by an effect's cleanup. The snapshot is refetched every ten
+    // seconds and each poll hands back a new object, so a cleanup that cancels would kill the
+    // request roughly five times before it could answer - which is exactly what happened: every
+    // call came back ERR_ABORTED and the feed stayed deterministic while looking healthy.
+    api.agentQuery({
+      question: question.slice(0, QUESTION_LIMIT),
+      context: agentContext({ snapshot: job.snapshot, activeModel, mode, raceId }),
+      history: [],
+    }, { signal: controller.signal })
+      .then((result) => {
+        clearTimeout(timer)
+        const text = (result?.answer || '').trim()
+        if (!trustworthy(text, job.snapshot)) return
+        writeCache(job.key, text)
+        setFeed((current) => current.map((row) => (row.id === job.id ? { ...row, text, source: 'agent' } : row)))
+      })
+      .catch(() => { /* the measured line is already on screen and stands */ })
+  }
 
   // Do not carry a previous race's words or comparison snapshot into a new session.
   useEffect(() => {
@@ -121,36 +178,35 @@ export default function RaceCommentary({ snapshot, activeModel, enabled = true, 
     // Do not spend an LLM call inventing colour for a lap with no measured event. The state line
     // is already the complete, grounded account of that lap.
     if (!events.length || !enrich || cached) return undefined
-    const controller = new AbortController()
-    const timer = setTimeout(() => controller.abort(), ENRICH_TIMEOUT_MS)
-    // Deliberately NOT aborted by this effect's cleanup. The snapshot is refetched every ten
-    // seconds and each poll hands back a new object, so a cleanup that cancels would kill the
-    // request roughly five times before it could answer - which is exactly what happened: every
-    // call came back ERR_ABORTED and the feed stayed deterministic while looking healthy.
-    const brief = events.map((e) => `- ${e.text}${e.caveat ? ` (${e.caveat})` : ''}`).join('\n')
-    api.agentQuery({
-      question:
-        `You are commentating live. These are the measured changes on lap ${snapshot.lap}; `
-        + `do not add any others, and do not name a driver who is not listed here:\n${brief}\n`
-        + 'Write two sentences for a viewer: what happened, and what it means for the win '
-        + 'probabilities. Use percentage points for changes. '
-        + 'Do not call any tools: the measured changes above are all you need, and anything not '
-        + 'listed there must not appear in your sentences.',
-      context: agentContext({ snapshot, activeModel, mode, raceId }),
-      history: [],
-    }, { signal: controller.signal })
-      .then((result) => {
-        clearTimeout(timer)
-        const text = (result?.answer || '').trim()
-        if (!trustworthy(text, snapshot)) return
-        writeCache(key, text)
-        setFeed((current) => current.map((row) => (row.id === id ? { ...row, text, source: 'agent' } : row)))
-      })
-      .catch(() => { /* the measured line is already on screen and stands */ })
+    const job = { id, key, lap: snapshot.lap, events, snapshot }
+    if (why?.lap === snapshot.lap && why.lines?.length) {
+      writeUp(job, why)
+      return undefined
+    }
+    // The explanation for this lap is still on its way; give it a moment, then write without it.
+    pending.current = job
+    const timer = setTimeout(() => {
+      if (pending.current?.id !== job.id) return
+      pending.current = null
+      writeUp(job, null)
+    }, WHY_WAIT_MS)
     return () => clearTimeout(timer)
     // Keyed on the lap, not on the snapshot object: the object is new on every poll, the lap is
     // what actually changed.
   }, [snapshot?.sessionKey, snapshot?.lap, enabled, enrich, activeModel])  // eslint-disable-line react-hooks/exhaustive-deps
+
+  // The lap's SHAP explanation arrived: show its first lines under that lap, and release a
+  // write-up that was waiting for it.
+  useEffect(() => {
+    if (!why?.lines?.length) return
+    setFeed((current) => current.map((row) => (row.lap === why.lap && !row.why
+      ? { ...row, why: why.lines.slice(0, 2), whyDriver: why.driver } : row)))
+    if (pending.current?.lap === why.lap) {
+      const job = pending.current
+      pending.current = null
+      writeUp(job, why)
+    }
+  }, [why?.lap, why?.driver, why?.lines?.length])  // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => { endRef.current?.scrollIntoView({ behavior: 'smooth', block: 'end' }) }, [feed])
 
@@ -174,6 +230,11 @@ export default function RaceCommentary({ snapshot, activeModel, enabled = true, 
           <article key={row.id} className={`feed-row${row.source === 'measured' ? '' : ' from-agent'}`}>
             <span className="feed-lap">L{row.lap}</span>
             <Markdown text={row.text} />
+            {row.why && (
+              <p className="small muted feed-why">
+                <b>Model's view{row.whyDriver ? ` on ${row.whyDriver}` : ''}:</b> {row.why.join(' ')}
+              </p>
+            )}
             {row.events.some((e) => e.caveat) && (
               <p className="small muted">{row.events.filter((e) => e.caveat).map((e) => e.caveat).join('; ')}.</p>
             )}
@@ -183,7 +244,8 @@ export default function RaceCommentary({ snapshot, activeModel, enabled = true, 
       </div>
       <p className="small muted">
         Lines the agent wrote are marked, and are discarded if they name a driver or a lap that is
-        not in the session; the rest are grounded in the current snapshot and its change. A lap
+        not in the session; the rest are grounded in the current snapshot and its change. The
+        "model's view" is the model's own SHAP explanation for the favourite. A lap
         already described is reused rather than asked for again.
       </p>
     </div>

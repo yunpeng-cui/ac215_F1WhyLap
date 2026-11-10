@@ -58,6 +58,7 @@ Older `v0.1` / `baseline-v0.1` runs (6 races of 2024) stay in the bucket. Their 
 |---|---|
 | `make app` | api + frontend from `data/artifacts` |
 | `make pipeline` | collector, both processors, both trainers |
+| `make explain` | rebuild the replay explanation packs with SHAP factors, each verified against the published probabilities |
 | `make publish` | copy a trained version into `data/artifacts`, write `manifest.json`, `dvc add` |
 | `make run` | pipeline then app, log saved in `logs/` |
 | `make test` | pytest in data-processor, model-trainer, api-service |
@@ -81,6 +82,10 @@ Older `v0.1` / `baseline-v0.1` runs (6 races of 2024) stay in the bucket. Their 
 | `src/model-trainer` | modeling lead | `models/<PRERACE_MODEL_VERSION>/`, `models/<INRACE_MODEL_VERSION>/` |
 | `src/api-service` | infra (Yunpeng) | REST on :8000, serves `data/artifacts/` |
 | `frontend/` | frontend lead | UI on :8080 |
+
+## Explainability (SHAP)
+
+Every probability on screen can be explained. In-race, the change since the last lap is split exactly between the driver and the rest of the field, and the driver's part over every input by its SHAP value (TreeSHAP for LightGBM, exact from the coefficients / shape functions for the conditional logit and EBM), grouped into seven factors a viewer recognises. Pre-race, `train_prerace.py` writes exact SHAP values of each win probability (`shap.parquet`). The Why panel, the live commentary and the Race Agent all read these, in plain words; Settings → Machine learning chooses between plain labels (Simple / Complex / More complex, default) and the model names. Details: [docs/INTERPRETABILITY_DESIGN.md](docs/INTERPRETABILITY_DESIGN.md) section 8; the MS3 run that produced them: [evidence/ms3-shap-pipeline](evidence/ms3-shap-pipeline/README.md).
 
 ## Monitoring
 

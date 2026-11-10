@@ -308,6 +308,12 @@ export default function SimulatedLive() {
     return () => controller.abort()
   }, [raceId, lap, favourite?.driverId, comparable])
 
+  // Who and which lap the explanation on screen is actually about, from the response itself. The
+  // favourite can change between the request and the answer, and a label taken from the current
+  // snapshot then names a different car from the one the sentences describe.
+  const explained = explanations[shortName(inRaceModelId)] || Object.values(explanations)[0]
+  const explainedCode = snapshot?.drivers?.find((d) => d.driverId === explained?.driverId)?.code
+
   const series = useMemo(() => {
     if (!laps.length || !snapshot) return []
     const latest = laps.at(-1).drivers
@@ -502,7 +508,10 @@ export default function SimulatedLive() {
                 onSelect={selectByCar} lap={lap} />
               {snapshot ? (
                 <RaceCommentary snapshot={snapshot} activeModel={inRaceModelId}
-                  mode="simulatedLive" raceId={raceId} />
+                  mode="simulatedLive" raceId={raceId}
+                  why={explained?.plain?.length
+                    ? { lap: explained.lap, driver: explainedCode, lines: explained.plain }
+                    : null} />
               ) : (
                 <div className="commentary">
                   <div className="commentary-head"><b>Commentary</b><span className="small muted">pre-race</span></div>
@@ -563,7 +572,7 @@ export default function SimulatedLive() {
             explanations={explanations}
             models={snapshot.models}
             active={activeShort}
-            driverCode={favourite?.code}
+            driverCode={explainedCode || favourite?.code}
             lap={lap}
             note={explainNote}
           />

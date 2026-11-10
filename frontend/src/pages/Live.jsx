@@ -8,6 +8,7 @@ import RunningOrder from '../components/RunningOrder.jsx'
 import DriverCard from '../components/DriverCard.jsx'
 import ProbabilityChart from '../components/ProbabilityChart.jsx'
 import ModelSwitch, { modelName } from '../components/ModelSwitch.jsx'
+import { useMlFamiliarity } from '../data/mlFamiliarity.js'
 import Explanations from '../components/Explanations.jsx'
 import RaceCommentary from '../components/RaceCommentary.jsx'
 import RaceChat from '../components/RaceChat.jsx'
@@ -92,6 +93,7 @@ function LiveCadence({ bufferRef, nowRef }) {
  * two rather than implying the pipeline is running.
  */
 export default function Live() {
+  const familiar = useMlFamiliarity()[0] === 'familiar'
   const [status, setStatus] = useState(null)
   const [snapshot, setSnapshot] = useState(null)
   const [selected, setSelected] = useState('')
@@ -518,7 +520,14 @@ export default function Live() {
                   from them to read it. Asking a question is a different act and has its own
                   card below. */}
               <RaceCommentary snapshot={snapshot} activeModel={activeModel}
-                enabled={Boolean(snapshot.fresh)} />
+                enabled={Boolean(snapshot.fresh)}
+                why={snapshot.explanations?.[activeModel]?.plain?.length
+                  ? {
+                      lap: snapshot.explainedLap,
+                      driver: snapshot.drivers.find((d) => d.driverId === snapshot.explainedDriver)?.code,
+                      lines: snapshot.explanations[activeModel].plain,
+                    }
+                  : null} />
             </aside>
           </div>
         )}
@@ -589,7 +598,10 @@ export default function Live() {
             // Deliberately not the win explanation with a different heading. A reader on the
             // podium tab would take it for an explanation of the podium number in front of them,
             // and it is not one.
-            <Notice>
+            !familiar ? <Notice>
+              <b>Reasons are only given for the win probability.</b> Switch to <b>Win</b> to see what
+              moved it; the podium curves above are real either way.
+            </Notice> : <Notice>
               <b>Podium probability is not decomposed, and this panel does not fall back to the
               win explanation.</b> The win explanation rests on an identity: within a lap the
               scores go through a softmax, so a car's probability is a function of its score minus

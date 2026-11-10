@@ -444,3 +444,68 @@ seed, training cut, data version, a sha256 for every published file, whether a r
 exists at all, and the verification counts above. It exists because "which three models" had
 been living in four places at once - and within a day they disagreed, with the registry offering
 an EBM that had no artifact to draw.
+
+---
+
+## 8. SHAP factors and plain language (2026-11-10)
+
+The packs answered "which inputs moved the number" for someone who can read thirty-eight input
+names. A viewer cannot, and neither the commentary nor the agent could see the replay
+explanations at all - the agent had no tool for them. This section adds one layer on top of the
+exact chain in section 6, changes nothing underneath it, and makes every reader consume it.
+
+**What is computed.** `explain.pack.shap_summary` runs inside the same lap-by-lap walk and sums
+*every* input's part, not the five largest the pack keeps:
+
+| block | what it is | exact? |
+|---|---|---|
+| `driver.points`, `field.points` | the two-player Shapley split of the change in the displayed probability | yes |
+| `driver.factors` | the driver's points over every input, by its SHAP value of the score (TreeSHAP for LightGBM; for the conditional logit and the EBM the SHAP values are the coefficient and shape-function parts themselves), summed into factors | the block total is; the split inside it is the proportional allocation of section 6, labelled as such |
+| `field.rivals` | each rival's share of the field block, with its own factors | yes, as in `explain_change` |
+| `versus` | the gap to the main rival in score space, split over factors | yes - it sums to `z_i - z_k` |
+
+**Factors.** `explain/shap_view.py` maps every input to one of seven: track position and gaps,
+recent lap times, tyres and pit stops, safety car and flags, laps left, grid slot and team form,
+track temperature and rain. An EBM interaction is split evenly between its two inputs' factors,
+the usual convention for SHAP interaction values. A test fails if any labelled input has no
+factor, because an input in "other" can never be named as a reason.
+
+**Plain sentences.** `shap_view.plain` writes two to five sentences from the summary: the change
+in percentage points, whether the driver or the other cars moved it, the factors that pushed it
+up and down, what a viewer can check on the timing screen (position, gap, tyre and age, a stop,
+the safety car), and the main rival with the factors on which the model prefers each. The rules
+of section 3 carry over and are tested: points not percent, no causal verbs, and a cancelled
+block is said to have cancelled instead of being given a size. Standard library only, so the API
+loads it by file exactly like `render.py`.
+
+**Who reads it.** The explanation endpoint returns `plain`, `factors` and `shap` beside the
+technical `lines`; live snapshots get the same. The Why panel shows the plain sentences and a
+factor bar chart to everyone, and the technical lines under a fold to viewers who chose
+"familiar" in Settings. The commentary waits up to four seconds for the lap's explanation, shows
+its first lines under the lap ("Model's view"), and briefs the agent with it. The agent has a new
+tool, `get_driver_explanation`, gated at the viewer's lap like the snapshot tools, and its prompt
+says to answer every "why" from it.
+
+**Pre-race.** The pre-race win probability is a softmax over three classes, so the coefficients
+are not SHAP values of it. With three or ten inputs nothing needs approximating:
+`prerace_shap.win_shap` evaluates every coalition (at most 1,024) and computes the Shapley values
+exactly, in probability, against an average training entry. `train_prerace.py` checks that the
+reference plus the values rebuilds every row's probability and writes `shap.parquet`.
+
+**Regenerated, and where it could not be.** The packs were rebuilt with
+`scripts/regenerate_explanations.sh` (`make explain`), which refuses to write any race whose
+refit does not reproduce the published probabilities to 1e-6:
+
+| model | races written with SHAP | refused by the reproduction check | probabilities reproduced to 1e-6 |
+|---|---|---|---|
+| condlogit | 15 | 3 (R06, R09, R12) | 16,392 |
+| lightgbm | 18 | 0 | 19,732 |
+| ebm | 1 | 17 (R01, R02, R03, R04, R05, R06, R07, R09, R10, R11, R12, R13, R14, R16, R17, R20, R24) | 1,058 |
+
+The refusals are the check working, not noise to be tolerated. The EBM refit on this machine does
+not reproduce the published EBM probabilities (one race of eighteen does); the likeliest reason is
+that the published artifacts were fitted on another platform, which has not been confirmed. Three
+conditional-logit refits land between 1e-5 and 3e-3 away from the published numbers. Those races keep
+their version-2 packs, and `shap_view.summary` derives the factors from the five largest inputs
+each kept, reporting the remainder as "other inputs". Coarser, still the model's own numbers, and
+marked `derived` in the response.

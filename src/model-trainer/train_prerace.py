@@ -6,6 +6,7 @@ Output: {DATA_ROOT}/models/{PRERACE_MODEL_VERSION}/
           metrics.json                      metrics by split and season, calibration bins, checks
           features_and_predictions.parquet  every row with features, split label and both models' predictions
           historical_grid_rates.csv         training-only finish / win / podium rate per grid slot (baseline)
+          shap.parquet                      exact SHAP values of every row's win probability, per input (points)
 
 Two models, each a median-imputation + scaling + linear (position) / 3-class logistic (win, podium, rest) pipeline:
   original  grid, qualifying rank, driver form
@@ -25,6 +26,7 @@ import fsspec
 import joblib
 import numpy as np
 import pandas as pd
+import prerace_shap
 import scipy
 import sklearn
 from pipeline_log import log_event, monitored_step
@@ -247,6 +249,22 @@ def train(raw: pd.DataFrame, out: str) -> dict:
             n: evaluate(df[mask], *[a[mask] for a in v]) for n, v in predictions.items()
         }
     report["checks"] = run_checks(raw, df, train, artifacts)
+
+    # SHAP: why each driver's win probability is what it is, input by input, against an average entry
+    shap = prerace_shap.shap_frame(artifacts, df)
+    for name in MODELS:
+        rows = shap[shap["model"] == name]
+        rebuilt = rows["referenceProbability"] + rows.filter(like="shap_").sum(axis=1)
+        np.testing.assert_allclose(rebuilt.to_numpy(), df[f"{name}_WinProbability"].to_numpy(), atol=1e-9)
+    report["checks"]["shap_adds_up_to_win_probability"] = True
+    report["shap"] = {
+        "method": "exact Shapley values over every coalition of inputs; reference = average training entry",
+        "unit": "win probability (fraction); reference + sum of values = the model's win probability",
+        "reference": {n: float(shap.loc[shap["model"] == n, "referenceProbability"].iloc[0]) for n in MODELS},
+        "importance": prerace_shap.importance(shap),
+    }
+    log_event("shap_computed", f"[train-prerace] SHAP for {len(shap)} rows, sums verified",
+              step="train-prerace", rows=len(shap), importance=report["shap"]["importance"])  # fmt: skip
     report["correlations"] = train[FEATURES].corr().round(3).fillna(0).to_dict()
 
     if not out.startswith("gs://"):
@@ -254,6 +272,7 @@ def train(raw: pd.DataFrame, out: str) -> dict:
     df.to_parquet(f"{out}/features_and_predictions.parquet", index=False)
     with fsspec.open(f"{out}/model.joblib", "wb") as f:
         joblib.dump(artifacts, f)
+    shap.to_parquet(f"{out}/shap.parquet", index=False)
     with fsspec.open(f"{out}/historical_grid_rates.csv", "w") as f:
         rates.to_csv(f)
     with fsspec.open(f"{out}/metrics.json", "w") as f:

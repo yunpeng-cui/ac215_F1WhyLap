@@ -320,6 +320,45 @@ def load_prerace() -> pd.DataFrame:
     return df
 
 
+@lru_cache(maxsize=1)
+def load_prerace_shap() -> pd.DataFrame | None:
+    """Exact SHAP values of every pre-race win probability (written by train_prerace), or None."""
+    path = PRERACE_DIR / "shap.parquet"
+    return pd.read_parquet(path) if path.exists() else None
+
+
+def prerace_shap(selected_race_id: str, model_id: str) -> dict[str, dict]:
+    """Driver id -> {referenceProbability, factors, plain}, for one race under one pre-race model."""
+    table = load_prerace_shap()
+    if table is None:
+        return {}
+    season, rnd = parse_race_id(selected_race_id)
+    rows = table[(table["Season"] == season) & (table["Round"] == rnd) & (table["model"] == model_id)]
+    shap_view = _shap_view()
+    out = {}
+    for row in rows.to_dict("records"):
+        factors = sorted(
+            (
+                {"feature": c.removeprefix("shap_"), "label": shap_view.PRERACE_LABELS.get(c.removeprefix("shap_"), c),
+                 "points": float(v)}
+                for c, v in row.items() if c.startswith("shap_") and pd.notna(v)
+            ),
+            key=lambda f: -abs(f["points"]),
+        )  # fmt: skip
+        driver = str(row["DriverId"])
+        out[driver] = {
+            "referenceProbability": float(row["referenceProbability"]),
+            "factors": factors,
+            "plain": shap_view.prerace_plain(
+                shap_view.display_name(driver),
+                float(row["winProbability"]),
+                float(row["referenceProbability"]),
+                factors,
+            ),
+        }
+    return out
+
+
 def _inrace_by_family() -> dict[str, str]:
     """Family name -> full model id, for the short names the live path speaks.
 
@@ -575,6 +614,11 @@ def prerace(selected_race_id: str, model_id: str = "original"):
         }
         for row in rows.itertuples(index=False)
     ]
+    # Why each win probability is what it is: SHAP values against an average entry, when installed
+    explained = prerace_shap(selected_race_id, model_id)
+    for driver in drivers:
+        if driver["driverId"] in explained:
+            driver["shap"] = explained[driver["driverId"]]
     first = rows.iloc[0]
     split = str(first["Split"]).lower()
     monitoring.log_prediction("preRace", model_id, selected_race_id, split, drivers)
@@ -709,6 +753,8 @@ def race_explanation(
     # decomposition. That is a different shape, not a missing explanation.
     changed = "blocks" in pack
     lines = (render.render(pack, language) if changed else []) + render.render_level(pack, language)
+    shap_view = _shap_view()
+    shap = shap_view.summary(pack)
     return {
         "raceId": selected_race_id,
         "lap": lap,
@@ -719,6 +765,11 @@ def race_explanation(
         "language": language,
         "describesChange": changed,
         "lines": lines,
+        # The same explanation for a viewer: SHAP values summed into a few named factors and said
+        # in plain words. `lines` stays the technical account; both read the same pack.
+        "plain": shap_view.plain(pack, language),
+        "factors": shap_view.factor_rows(shap, language),
+        "shap": shap,
         # Off by default. The replay refetches this every time the lap changes, and a pack is tens
         # of kilobytes against a few hundred bytes of sentences; the pack is for someone reading
         # the arithmetic, not for drawing the panel.
@@ -828,6 +879,23 @@ def driver_profile(driver_id: str, season: int = Query(...), round: int = Query(
     return {**body, "isModelInput": False}
 
 
+@lru_cache(maxsize=4)
+def _trainer_module(name: str):
+    """A pure standard-library module from `src/model-trainer/explain`, loaded by file (see `_renderer`)."""
+    import importlib.util
+
+    path = REPO_ROOT / "src" / "model-trainer" / "explain" / f"{name}.py"
+    spec = importlib.util.spec_from_file_location(f"whylap_{name}", path)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+def _shap_view():
+    """SHAP values grouped into viewer factors, and the plain sentences built from them."""
+    return _trainer_module("shap_view")
+
+
 @lru_cache(maxsize=1)
 def _renderer():
     """The trainer's sentence renderer, loaded as a standalone module.
@@ -841,13 +909,7 @@ def _renderer():
     sentence is a snapshot of whatever the templates said on the day it was written, and would
     drift from the pack it claims to describe the first time a template changed.
     """
-    import importlib.util
-
-    path = REPO_ROOT / "src" / "model-trainer" / "explain" / "render.py"
-    spec = importlib.util.spec_from_file_location("whylap_render", path)
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
-    return module
+    return _trainer_module("render")
 
 
 # One race and one model is about ten megabytes of packs, so a handful are held rather than the
@@ -981,6 +1043,12 @@ def live_snapshot():
     if payload is None:
         raise HTTPException(404, "no live snapshot has been published")
     payload["fresh"] = fresh
+    shap_view = _shap_view()
+    for body in (payload.get("explanations") or {}).values():
+        pack = (body or {}).get("pack")
+        if pack and "plain" not in body:
+            body["plain"] = shap_view.plain(pack)
+            body["factors"] = shap_view.factor_rows(shap_view.summary(pack))
     return payload
 
 
@@ -1315,6 +1383,9 @@ class AgentContext(BaseModel):
     # race. Only "analysis" is open; the rest are gated in `agent.py` at the tool layer, because
     # a rule that lives only in the prompt is a request, not a limit.
     mode: Literal["analysis", "replay", "live", "simulatedLive"] | None = None
+    # The viewer's answer to "how familiar are you with machine learning" in Settings. "new" gets
+    # plain words and complexity labels instead of model family names.
+    mlFamiliarity: Literal["new", "familiar"] | None = None
 
 
 class AgentTurn(BaseModel):
@@ -1342,6 +1413,8 @@ race_agent = RaceAgent(
         # about the one on screen.
         "live_snapshot": live_snapshot,
         "driver_profile": driver_profile,
+        # Why a probability is what it is: the SHAP explanation the Why panel shows
+        "race_explanation": race_explanation,
     }
 )
 

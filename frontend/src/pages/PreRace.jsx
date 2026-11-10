@@ -1,6 +1,8 @@
 import { useEffect, useMemo, useState } from 'react'
 import { useApp } from '../App.jsx'
 import { api } from '../data/api.js'
+import { modelName } from '../components/ModelSwitch.jsx'
+import { useMlFamiliarity } from '../data/mlFamiliarity.js'
 import { Bar, Card, DriverTag, Loading, Notice, pct, position, teamColor } from '../components/ui.jsx'
 
 // Predicted vs actual finish for one race (hand-drawn SVG). Points on the y=x line = perfect prediction
@@ -21,9 +23,42 @@ function ErrorPlot({ rows }) {
   )
 }
 
+// Why the model rates the three favourites as it does: exact SHAP values against an average entry
+function WhyFavourites({ drivers }) {
+  const top = drivers.filter((driver) => driver.shap).slice()
+    .sort((a, b) => (b.winProbability ?? 0) - (a.winProbability ?? 0)).slice(0, 3)
+  if (!top.length) return null
+  return (
+    <Card title="Why these favourites" right={<span className="small muted">what moved each win probability</span>}>
+      <div className="explain-grid">
+        {top.map((driver) => (
+          <section className="explain-card" key={driver.driverId}>
+            <h4><DriverTag code={driver.code} team={driver.team} /></h4>
+            <p className="small">{driver.shap.plain}</p>
+            <div className="factor-bars">
+              {driver.shap.factors.slice(0, 4).map((factor) => (
+                <div className="factor-row two" key={factor.feature}>
+                  <span className="factor-label">{factor.label}</span>
+                  <span className={`factor-value ${factor.points >= 0 ? 'up' : 'down'}`}>
+                    {factor.points >= 0 ? '+' : '−'}{Math.abs(factor.points * 100).toFixed(1)} pts
+                  </span>
+                </div>
+              ))}
+            </div>
+          </section>
+        ))}
+      </div>
+      <p className="small muted">Each number is how much one input moved the model's win probability compared with
+        an average entry; together they add up to the probability in the table. They describe the model, not
+        what will happen.</p>
+    </Card>
+  )
+}
+
 // Pre-Race page: forecast table for the selected race, optional model comparison and actual results
 export default function PreRace() {
   const { races, race, raceId, changeRace, preRaceModelId, setPreRaceModelId } = useApp()
+  const familiar = useMlFamiliarity()[0] === 'familiar'
   const [forecast, setForecast] = useState(null)
   const [comparison, setComparison] = useState(null)
   const [showComparison, setShowComparison] = useState(false)
@@ -88,7 +123,7 @@ export default function PreRace() {
       {/* Step 1: pick a race. Step 2: model, comparison and 'show actual' toggles */}
       <div className="workflow-controls">
         <section className="workflow-step"><span className="workflow-number">1</span><div><b>Select race</b><select value={raceId} onChange={(event) => changeRace(event.target.value)} disabled={!races.length}>{!races.length && <option>Loading races…</option>}{races.map((item) => <option key={item.raceId} value={item.raceId} disabled={!item.capabilities.preRace}>{item.season} R{item.round} · {item.name}{item.capabilities.preRace ? '' : ' · unavailable'}</option>)}</select>{forecast && <span className="selected-race-meta">Race {forecast.season} R{forecast.round} · {forecast.driverCount} drivers</span>}</div></section>
-        <section className="workflow-step"><span className="workflow-number">2</span><div><b>Choose options</b><div className="control-row"><label>Model <select value={preRaceModelId} onChange={(event) => setPreRaceModelId(event.target.value)}><option value="original">Original · default</option><option value="expanded">Expanded · experiment</option></select></label><label className="check"><input type="checkbox" checked={showComparison} onChange={(event) => setShowComparison(event.target.checked)} /> Compare models</label><label className="check"><input type="checkbox" checked={showActual} onChange={(event) => setShowActual(event.target.checked)} /> Show actual results</label></div></div></section>
+        <section className="workflow-step"><span className="workflow-number">2</span><div><b>Choose options</b><div className="control-row"><label>Model <select value={preRaceModelId} onChange={(event) => setPreRaceModelId(event.target.value)}>{familiar ? <><option value="original">Original · default</option><option value="expanded">Expanded · experiment</option></> : <><option value="original">Simple · default</option><option value="expanded">Complex</option></>}</select></label><label className="check"><input type="checkbox" checked={showComparison} onChange={(event) => setShowComparison(event.target.checked)} /> Compare models</label><label className="check"><input type="checkbox" checked={showActual} onChange={(event) => setShowActual(event.target.checked)} /> Show actual results</label></div></div></section>
       </div>
       {error && <Notice kind="error">{error}</Notice>}
       {!forecast && !error && <Loading label="Loading exported pre-race predictions…" />}
@@ -96,7 +131,7 @@ export default function PreRace() {
       {forecast && <>
         <div className={showActual ? 'grid-2-1' : 'stack'}>
           <Card title="Driver predictions" right={<div className="seg small" aria-label="Sort driver predictions"><button className={sort === 'win' ? 'on' : ''} onClick={() => setSort('win')}>Predicted win probability</button><button className={sort === 'finish' ? 'on' : ''} onClick={() => setSort('finish')}>Predicted finish</button><button className={sort === 'grid' ? 'on' : ''} onClick={() => setSort('grid')}>Starting grid</button></div>}>
-            <div className="table-scroll"><table className="table"><thead><tr><th>Driver</th><th>Team</th><th>Starting grid</th><th>Predicted finish</th>{showComparison && <th>{comparison?.model.name || 'Comparison'}</th>}<th>Win probability</th><th>Podium probability</th>{showActual && <><th>Actual</th><th>|Error|</th></>}</tr></thead>
+            <div className="table-scroll"><table className="table"><thead><tr><th>Driver</th><th>Team</th><th>Starting grid</th><th>Predicted finish</th>{showComparison && <th>{comparison ? modelName(comparison.model.id, comparison.model.name) : 'Comparison'}</th>}<th>Win probability</th><th>Podium probability</th>{showActual && <><th>Actual</th><th>|Error|</th></>}</tr></thead>
               <tbody>{rows.map((row) => <tr key={row.driverId}><td><DriverTag code={row.code} team={row.team} /></td><td className="small">{row.team}</td><td>P{row.grid}</td><td><b>{position(row.predictedFinish)}</b></td>{showComparison && <td>{row.comparison ? position(row.comparison.predictedFinish) : '…'}</td>}<td><div className="bar-cell"><Bar value={row.winProbability} max={0.6} color={teamColor(row.team)} /><span>{pct(row.winProbability)}</span></div></td><td>{pct(row.podiumProbability)}</td>{showActual && <><td>{row.actual == null ? '—' : `P${row.actual}`}</td><td>{row.actual == null ? '—' : Math.abs(row.predictedFinish - row.actual).toFixed(1)}</td></>}</tr>)}</tbody>
             </table></div>
           </Card>
@@ -104,6 +139,7 @@ export default function PreRace() {
             ? <Card title="Predicted vs actual" right={<span className="pill">This race</span>}><ErrorPlot rows={actualRows} /><p className="small muted">The bottom-left to top-right y=x line is a perfect prediction. Points above it finished in a numerically better position than predicted; points below it finished worse.</p></Card>
             : <Card title="Predicted vs actual"><Loading label="Loading historical results…" /></Card>)}
         </div>
+        <WhyFavourites drivers={forecast.drivers} />
       </>}
     </div>
   )

@@ -44,10 +44,10 @@
       "explanations": {
         "available": true,
         "path": "2024-20-condlogit.json",
-        "sha256": "4eba04d5784a592ed1280fc765b64ae4366c6591375e55037a251bdf0288faf0",
+        "sha256": "f1f7127df0aa507593b9776b1127812f05613c9d65e7ba40b9c7ac0bcaa3064b",
         "modelVersion": "condlogit+F0+F1@v0.4",
         "language": "en",
-        "explanationVersion": 2,
+        "explanationVersion": 3,
         "drivers": 18,
         "explanations": 1213,
         "verification": {
@@ -103,10 +103,10 @@
       "explanations": {
         "available": true,
         "path": "2024-20-lightgbm.json",
-        "sha256": "1ef18b09f2a50efc57ce20ee9a9fd71312f4c5be3758a31beaaa63b490c98901",
+        "sha256": "3cda0b89c574938797eea2edec69ac47dace9dbc4fac4d8ea6c4af1995e40ab8",
         "modelVersion": "lightgbm+F0+F1@v0.4",
         "language": "en",
-        "explanationVersion": 2,
+        "explanationVersion": 3,
         "drivers": 18,
         "explanations": 1213,
         "verification": {
@@ -164,7 +164,7 @@
       "explanations": {
         "available": true,
         "path": "2024-20-ebm.json",
-        "sha256": "7c839f1f95ceab62ec0d02bb080ce1c7d43678c1d7828f8be20c15e243ed66ac",
+        "sha256": "bd790a53049ee7dbd7410c21675e60b8d9b14044cd5102a9c7ad24f03ff692d5",
         "modelVersion": "ebm+F0+F1@v0.4",
         "language": "en",
         "explanationVersion": 2,

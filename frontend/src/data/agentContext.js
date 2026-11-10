@@ -1,3 +1,5 @@
+import { mlFamiliarity } from './mlFamiliarity.js'
+
 /**
  * What the agent is told about where the viewer is, for every request from this app.
  *
@@ -14,5 +16,7 @@ export function agentContext({ snapshot, activeModel, mode = 'live', raceId }) {
     // Only the simulated mode has a race id; a live session has none, and the gate needs it to
     // tell this race from the earlier ones whose results are legitimately open.
     raceId,
+    // Settings -> Machine learning: plain words for viewers new to it
+    mlFamiliarity: mlFamiliarity(),
   }
 }
