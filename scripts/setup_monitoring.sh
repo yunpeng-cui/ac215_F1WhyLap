@@ -1,69 +1,64 @@
 #!/usr/bin/env bash
-# One-time Cloud Monitoring setup for the Cloud Run demo: a log based metric that counts API errors and an
-# email alert when it fires. Run: make monitoring-setup   (needs gcloud, logged in, Editor on the project)
-# Everything else (request logs, latency, 5xx rate, instance count) is built into Cloud Run; see docs/monitoring.md.
+# Cloud Monitoring setup for F1 WhyLap, safe to rerun: log based metrics, alert policies and a dashboard.
+# Run: make monitoring-setup   (gcloud logged in as an Editor of the project; installs the alpha/beta components once)
+#
+# What it creates (what each one watches: docs/monitoring.md; the definitions: scripts/monitoring_config.py):
+#   metrics    whylap_errors, whylap_data_check_failed, whylap_model_check_failed (counters),
+#              whylap_model_win_brier (distribution of the recomputed win Brier per model)
+#   policies   WhyLap errors (api + training), WhyLap data check failed, WhyLap model check failed,
+#              WhyLap API latency p95 > 3s             -> each emails EMAIL
+#   dashboard  WhyLap monitoring
 set -euo pipefail
 
 PROJECT="${PROJECT:-ac215-f1whylap}"
 SERVICE="${SERVICE:-whylap-demo}"
 EMAIL="${EMAIL:-ycui1@g.harvard.edu}"
+HERE="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
+TMP="$(mktemp -d)"
 
-# 1. Log based metric: every line our code logs with severity ERROR (http_error, step_failed) on the demo service
-gcloud logging metrics create whylap_api_errors \
-  --project "$PROJECT" \
-  --description "F1 WhyLap: API unhandled errors and pipeline step failures" \
-  --log-filter "resource.type=\"cloud_run_revision\" AND resource.labels.service_name=\"$SERVICE\" AND severity>=ERROR" \
-  2>/dev/null || echo "metric whylap_api_errors already exists"
-
-# 2. Email channel for the alert
-CHANNEL=$(gcloud beta monitoring channels list --project "$PROJECT" --filter "labels.email_address=\"$EMAIL\"" --format "value(name)" | head -1)
+# 1. email channel (reused when it exists)
+CHANNEL=$(gcloud beta monitoring channels list --project "$PROJECT" --filter "labels.email_address=\"$EMAIL\"" --format "value(name)" 2>/dev/null | head -1)
 if [[ -z "$CHANNEL" ]]; then
   CHANNEL=$(gcloud beta monitoring channels create --project "$PROJECT" --display-name "WhyLap team email" \
     --type email --channel-labels "email_address=$EMAIL" --format "value(name)")
+  echo "email channel created for $EMAIL"
 fi
 
-# 3. Alert policy: more than 0 errors in any 5 minute window -> email
-cat > /tmp/whylap-alert.json <<JSON
-{
-  "displayName": "WhyLap API errors",
-  "combiner": "OR",
-  "conditions": [{
-    "displayName": "ERROR log lines on $SERVICE",
-    "conditionThreshold": {
-      "filter": "resource.type=\"cloud_run_revision\" AND metric.type=\"logging.googleapis.com/user/whylap_api_errors\"",
-      "comparison": "COMPARISON_GT",
-      "thresholdValue": 0,
-      "duration": "0s",
-      "aggregations": [{"alignmentPeriod": "300s", "perSeriesAligner": "ALIGN_SUM"}]
-    }
-  }],
-  "notificationChannels": ["$CHANNEL"],
-  "documentation": {"content": "See docs/monitoring.md. Query: jsonPayload.event=\"http_error\" OR jsonPayload.event=\"step_failed\""}
-}
-JSON
-gcloud alpha monitoring policies create --project "$PROJECT" --policy-from-file /tmp/whylap-alert.json
+# 2. the JSON definitions
+python3 "$HERE/monitoring_config.py" "$TMP" "$SERVICE" "$CHANNEL"
 
-# 4. Dashboard: request rate, latency p95, error rate and our ERROR log metric on one page
-cat > /tmp/whylap-dashboard.json <<JSON
-{
-  "displayName": "WhyLap API",
-  "gridLayout": {"columns": "2", "widgets": [
-    {"title": "Requests per minute", "xyChart": {"dataSets": [{"timeSeriesQuery": {"timeSeriesFilter": {
-      "filter": "metric.type=\"run.googleapis.com/request_count\" resource.type=\"cloud_run_revision\" resource.label.service_name=\"$SERVICE\"",
-      "aggregation": {"alignmentPeriod": "60s", "perSeriesAligner": "ALIGN_RATE", "crossSeriesReducer": "REDUCE_SUM", "groupByFields": ["metric.label.response_code_class"]}}}}]}},
-    {"title": "Latency p95 (ms)", "xyChart": {"dataSets": [{"timeSeriesQuery": {"timeSeriesFilter": {
-      "filter": "metric.type=\"run.googleapis.com/request_latencies\" resource.type=\"cloud_run_revision\" resource.label.service_name=\"$SERVICE\"",
-      "aggregation": {"alignmentPeriod": "60s", "perSeriesAligner": "ALIGN_PERCENTILE_95", "crossSeriesReducer": "REDUCE_MEAN"}}}}]}},
-    {"title": "5xx responses per minute", "xyChart": {"dataSets": [{"timeSeriesQuery": {"timeSeriesFilter": {
-      "filter": "metric.type=\"run.googleapis.com/request_count\" resource.type=\"cloud_run_revision\" resource.label.service_name=\"$SERVICE\" metric.label.response_code_class=\"5xx\"",
-      "aggregation": {"alignmentPeriod": "60s", "perSeriesAligner": "ALIGN_RATE", "crossSeriesReducer": "REDUCE_SUM"}}}}]}},
-    {"title": "ERROR log lines (whylap_api_errors)", "xyChart": {"dataSets": [{"timeSeriesQuery": {"timeSeriesFilter": {
-      "filter": "metric.type=\"logging.googleapis.com/user/whylap_api_errors\" resource.type=\"cloud_run_revision\"",
-      "aggregation": {"alignmentPeriod": "300s", "perSeriesAligner": "ALIGN_SUM", "crossSeriesReducer": "REDUCE_SUM"}}}}]}}
-  ]}
-}
-JSON
-gcloud monitoring dashboards create --project "$PROJECT" --config-from-file /tmp/whylap-dashboard.json
+# 3. log based metrics: create, or update in place
+for file in "$TMP"/metric-*.json; do
+  name=$(basename "$file" .json); name=${name#metric-}
+  if gcloud logging metrics describe "$name" --project "$PROJECT" >/dev/null 2>&1; then
+    gcloud logging metrics update "$name" --project "$PROJECT" --config-from-file "$file" >/dev/null && echo "metric $name updated"
+  else
+    gcloud logging metrics create "$name" --project "$PROJECT" --config-from-file "$file" >/dev/null && echo "metric $name created"
+  fi
+done
 
-echo "done. Dashboards: https://console.cloud.google.com/monitoring/dashboards?project=$PROJECT (WhyLap API)"
-echo "Cloud Run built-in: https://console.cloud.google.com/run/detail/us-east1/$SERVICE/metrics?project=$PROJECT"
+# 4. alert policies: replace any with the same display name (and the MS3 v1 policy "WhyLap API errors")
+i=0
+while IFS= read -r display; do
+  i=$((i + 1))
+  for name in $(gcloud alpha monitoring policies list --project "$PROJECT" --filter "displayName=\"$display\"" --format "value(name)"); do
+    gcloud alpha monitoring policies delete "$name" --project "$PROJECT" --quiet
+  done
+  gcloud alpha monitoring policies create --project "$PROJECT" --policy-from-file "$TMP/policy-$i.json" >/dev/null && echo "policy '$display' created"
+done < "$TMP/policies.txt"
+for name in $(gcloud alpha monitoring policies list --project "$PROJECT" --filter 'displayName="WhyLap API errors"' --format "value(name)"); do
+  gcloud alpha monitoring policies delete "$name" --project "$PROJECT" --quiet && echo "old policy 'WhyLap API errors' removed"
+done
+
+# 5. dashboard: replace the previous one
+for name in $(gcloud monitoring dashboards list --project "$PROJECT" --filter 'displayName="WhyLap monitoring" OR displayName="WhyLap API"' --format "value(name)"); do
+  gcloud monitoring dashboards delete "$name" --project "$PROJECT" --quiet
+done
+gcloud monitoring dashboards create --project "$PROJECT" --config-from-file "$TMP/dashboard.json" >/dev/null && echo "dashboard 'WhyLap monitoring' created"
+rm -rf "$TMP"
+
+echo
+echo "Dashboard:  https://console.cloud.google.com/monitoring/dashboards?project=$PROJECT"
+echo "Alerts:     https://console.cloud.google.com/monitoring/alerting?project=$PROJECT"
+echo "Logs:       https://console.cloud.google.com/logs/query?project=$PROJECT"
+echo "Cloud Run:  https://console.cloud.google.com/run/detail/us-east1/$SERVICE/metrics?project=$PROJECT"

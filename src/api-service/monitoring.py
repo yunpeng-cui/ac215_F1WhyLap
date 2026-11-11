@@ -20,6 +20,7 @@ import threading
 import time
 import traceback
 from collections import Counter, deque
+from collections.abc import Callable
 
 import pandas as pd
 from fastapi import FastAPI, Request
@@ -51,6 +52,7 @@ class Metrics:
         self.agent = Counter()  # outcome -> count
         self.latency_ms: deque[float] = deque(maxlen=LATENCY_WINDOW)
         self.artifacts: dict[str, dict] = {}  # name -> what was loaded
+        self.extras: dict[str, Callable[[], dict]] = {}  # name -> provider merged into the snapshot (checks)
 
     def record_request(self, method: str, route: str, status: int, duration_ms: float) -> None:
         with self.lock:
@@ -75,6 +77,7 @@ class Metrics:
             "predictions_served": dict(self.predictions),
             "agent_queries": dict(self.agent),
             "artifacts": self.artifacts,
+            **{name: provider() for name, provider in self.extras.items()},
         }
 
 

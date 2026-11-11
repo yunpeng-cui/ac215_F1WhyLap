@@ -17,7 +17,7 @@ ENV UV_COMPILE_BYTECODE=1 \
     WHYLAP_FRONTEND_DIST=/app/frontend-dist
 COPY src/api-service/pyproject.toml src/api-service/uv.lock ./
 RUN uv sync --frozen --no-dev
-COPY src/api-service/main.py src/api-service/agent.py src/api-service/monitoring.py src/api-service/agent_knowledge.md ./
+COPY src/api-service/main.py src/api-service/agent.py src/api-service/monitoring.py src/api-service/checks.py src/api-service/agent_knowledge.md ./
 # Explanation sentences are rendered at request time from the stored evidence packs. `main.py`
 # loads this file directly from `src/model-trainer/explain` to avoid importing the trainer's
 # heavy scientific dependencies, so the production image must preserve that repository path.

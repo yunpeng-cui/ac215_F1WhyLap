@@ -1,82 +1,99 @@
 # Monitoring
 
-What is watched, where the logs are, and how to read them. Follows the three layers from lecture 17: data quality, model performance, system health.
+What is watched, where the logs are, how to read them, and what emails you. Follows the three layers of lecture 17: data quality, model performance, system health.
 
 ## How it works
 
-Every step and the API print one JSON line per event to stdout:
+Every pipeline step, the weekly training job and the API print one JSON line per event to stdout:
 
 ```json
-{"severity": "INFO", "message": "[api] GET /api/races/2025_01/prerace 200 12.3ms", "event": "http_request", "method": "GET", "path": "/api/races/2025_01/prerace", "query": "model_id=original", "status": 200, "duration_ms": 12.3}
+{"severity": "INFO", "message": "[model_check] original: ok (win Brier 0.0321 vs baseline 0.0438, top pick 58.3%)", "event": "model_check", "model_id": "original", "win_brier": 0.03212, "baseline_brier": 0.04384, "published_brier": 0.03212, "status": "ok"}
 ```
 
-* `severity` INFO / WARNING / ERROR, `message` is readable, `event` is the filter key, the rest are fields to search on.
-* Locally: `make run`, `make app`, `make pipeline` and `make publish` save everything to `logs/<target>_<time>.log` (git ignored). `docker compose logs -f api` streams the api.
-* Cloud Run: stdout goes to Cloud Logging automatically and each line becomes `jsonPayload`. Nothing to install.
-* The containers run uvicorn with `--no-access-log`, so the JSON lines are the only request log (no duplicates, no healthcheck noise). When running `uv run uvicorn` by hand you also get uvicorn's plain access lines.
-* Code: `src/api-service/monitoring.py` (API), `src/data-processor/pipeline_log.py` and `src/model-trainer/pipeline_log.py` (identical helper for the steps), `scripts/publish_artifacts.py` (publish step).
+* `severity` INFO / WARNING / ERROR, `message` is readable, `event` is the filter key, the rest are fields to search or chart.
+* Locally: `make run`, `make app`, `make pipeline`, `make explain`, `make publish` save everything to `logs/<target>_<time>.log` (git ignored). `docker compose logs -f api` streams the api.
+* Cloud: stdout goes to Cloud Logging by itself. The API (Cloud Run `whylap-demo`) lands as `resource.type="cloud_run_revision"` with the fields under `jsonPayload`; the weekly Vertex AI job as `resource.type="ml_job"`. Nothing to install.
+* Code: `src/api-service/monitoring.py` (request log, error log, counters), `src/api-service/checks.py` (data and model checks), `src/data-processor/pipeline_log.py` and `src/model-trainer/pipeline_log.py` (identical helper for the steps and the training job), `scripts/monitoring_config.py` + `scripts/setup_monitoring.sh` (Cloud Monitoring metrics, alerts, dashboard).
+* The containers run uvicorn with `--no-access-log`, so the JSON lines are the only request log.
 
 ## What is monitored
 
-| Layer | Event | Where | Fields |
+### Data quality
+
+| Event | When | Fields | Fails when |
 |---|---|---|---|
-| System health | `http_request` | api, every `/api/*` call except health and metrics | method, path, query, status, duration_ms. Severity WARNING for 4xx, ERROR for 5xx |
-| Error tracking | `http_error` | api, unhandled exception | ERROR with `error` and `traceback`; the client gets a 500 |
-| System health | `step_start` / `step_done` / `step_failed` | process-prerace, process-inrace, train-prerace, train-inrace, publish | step, versions, duration_s, summary fields; `step_failed` is ERROR with the traceback |
-| Data quality | `raw_loaded` | processors, right after reading raw/ | rows per table, races, missing tables |
-| Data quality | `step_done` of the processors | | rows kept, excluded races with reasons, `null_share` per feature |
-| Data quality | `artifact_loaded` | api, first read of each prediction file | path, rows, races, null share of key columns (WARNING above 5%) |
-| Model performance | `input_loaded`, `step_done` of the trainers | | rows and races used, split counts, test metrics (MAE, Brier, AUC, winner pick), checks |
-| Model performance | `prediction` | api, every pre-race forecast and lap snapshot | task, model_id, race_id, split, lap, top driver and its win probability |
-| Model performance | `agent_query` | api, every Race Agent question | outcome, tools called, tokens, duration (see deployment.md) |
-| Counters | `GET /api/metrics` | api | requests by route and status, errors by route, latency p50 / p95 / p99, predictions served, agent outcomes, artifacts loaded, uptime. Per instance, since start |
+| `raw_loaded` | processors, after reading `raw/` | rows per table, races, missing tables | never (information) |
+| `step_done` of a processor | end of process-prerace / process-inrace | rows kept, excluded races with reasons, `null_share` per feature | never (information; compare against the previous version) |
+| `artifact_loaded` | api, first read of each prediction file | rows, races, null share of key columns | WARNING above 5% missing |
+| `data_check` | api start, `GET /api/checks`, `make checks`; one per served artifact | `rows` / `races` vs `manifest_rows` / `manifest_races`, `sha256_ok`, `null_share`, `lap_win_sum`, `problems`, `warnings` | rows or races differ from `manifest.json`; SHA-256 differs from the manifest; a key column has more than 5% missing values; a probability outside [0, 1]; win above podium by more than 0.01 on more than 5% of rows (below that it is a WARNING: the LightGBM and EBM exports disagree on 1 to 2% of rows because the two targets are modelled separately); in-race win probabilities per lap not summing to 1 ± 0.15 |
 
-Not monitored on purpose: the collector (one-off laptop download) and the frontend (nginx access log goes to stdout as before). Data drift tests (KS per feature) are not needed yet: the served models are frozen on historical seasons, so there is no live input stream. When a new `DATA_VERSION` is published, compare the `null_share` and split counts in the processor and trainer `step_done` lines against the previous version.
+### Model performance
 
-## How to access the logs
+| Event | When | Fields | Fails when |
+|---|---|---|---|
+| `input_loaded`, `step_done` of a trainer | training | rows and races used, split counts, test metrics (MAE, Brier, AUC, winner pick), checks passed | never (information) |
+| `gate`, `gate_done` | weekly Vertex AI job (`scripts/retrain_job.py`) | per-model Brier of the new bundle vs the incumbent, threshold | ERROR when a refit regresses past the threshold; the candidate is not promoted |
+| `model_check` | api start, `GET /api/checks`, `make checks`; one per served model (pre-race original and expanded, each in-race model) | `win_brier` and `winner_top_pick` recomputed from the served predictions against the real result on the held-out races, `baseline_brier` (pole position before the race, the current leader during it), `published_brier` from `metrics.json` | the model does not beat its naive baseline, or the recomputed Brier differs from `metrics.json` by more than 0.002 (wrong, stale or corrupted file) |
+| `prediction` | api, every pre-race forecast and lap snapshot served | task, model_id, race_id, split, lap, top driver and its win probability | never (information) |
+| `agent_query` | api, every Race Agent question | outcome, tools called, tokens, duration | WARNING unless ok |
 
-Local file:
+Because the served models are frozen on historical seasons, "prediction vs outcome" is checked on the held-out races every time the API starts instead of on a live stream; a new data or model version changes the numbers and the alert says so. Drift tests on live inputs (KS per feature) are not needed until a model is served on data it was not trained on.
+
+### System health and error tracking
+
+| Event | When | Fields | Fails when |
+|---|---|---|---|
+| `http_request` | api, every `/api/*` call except health and metrics | method, path, query, status, duration_ms | WARNING for 4xx, ERROR for 5xx |
+| `http_error` | api, unhandled exception | `error`, `traceback`; the client gets a 500 | always ERROR |
+| `step_start` / `step_done` / `step_failed` | processors, trainers, publish, the weekly job | step, versions, duration_s, summary | `step_failed` is ERROR with the traceback |
+| `checks_done` | after every run of the checks | number of checks, failed count, duration | ERROR when any check failed |
+| Cloud Run built-in metrics | always | request count by status class, latency percentiles, instances, memory | alert when latency p95 is above 3 s for 5 minutes |
+
+## Where to see it
+
+| Where | What | How |
+|---|---|---|
+| Terminal / log file | everything, locally | `make app` then click around; `grep '"data_check"' logs/app_*.log`, `grep ERROR logs/*.log`, `make checks` |
+| `GET /api/checks` | full results of the data and model checks, `?refresh=1` reruns them | browser or `curl -s -u whylap:<pw> <url>/api/checks \| jq` |
+| `GET /api/metrics` | counters since the instance started (requests, errors, latency p50/p95/p99, predictions, agent) plus a `checks` summary | browser |
+| Logs Explorer | every line, with filters | queries below |
+| Cloud Monitoring dashboard "WhyLap monitoring" | requests by status, latency p95, ERROR lines, data checks failed, model checks failed, win Brier per model over time | Monitoring > Dashboards |
+| Monitoring > Alerting | the four policies and any open incident | |
+
+Logs Explorer queries (project `ac215-f1whylap`, set the time range to 7 days for the one-off events):
+
+```
+jsonPayload.event="data_check"                                     data quality, one line per artifact
+jsonPayload.event="model_check"                                    model performance, one line per model
+jsonPayload.event="model_check" AND jsonPayload.status="failed"    what the model alert fires on
+jsonPayload.event="prediction"                                     every forecast served
+jsonPayload.event="http_request" AND jsonPayload.status>=400       client and server errors
+jsonPayload.event="http_error"                                     unhandled exceptions with traceback
+severity>=ERROR AND resource.type="cloud_run_revision"             anything wrong on the API
+resource.type="ml_job"                                             the weekly training job
+```
+
+From a shell: `make logs-errors` (last ERROR lines, API and training), `make logs-checks` (last check results), or
 
 ```bash
-grep '"step_done"' logs/pipeline_*.log          # one summary line per step
-grep '"severity": "ERROR"' logs/*.log           # anything that failed
-grep '"prediction"' logs/app_*.log | tail        # last forecasts served
-curl -s localhost:8000/api/metrics | python -m json.tool
+gcloud logging read 'resource.labels.service_name="whylap-demo" AND jsonPayload.event="model_check"' \
+  --project ac215-f1whylap --limit 20 --format='value(timestamp,jsonPayload.message)'
 ```
 
-Cloud Logging (console: Logging > Logs Explorer, project `ac215-f1whylap`, resource Cloud Run Revision, service `whylap-demo`):
+## Alerts and dashboard
 
-```
-jsonPayload.event="http_request" AND jsonPayload.status>=500
-jsonPayload.event="http_error"
-jsonPayload.event="prediction" AND jsonPayload.race_id="2025_24"
-jsonPayload.event="agent_query"
-severity>=ERROR
-```
+`make monitoring-setup` (rerunnable, needs Editor) creates in Cloud Monitoring:
 
-From a shell:
+| Log based metric | Counts | Alert policy (email to the team channel) |
+|---|---|---|
+| `whylap_errors` | ERROR lines from the API or a Vertex AI job | **WhyLap errors (api + training)**: more than 0 in 5 minutes |
+| `whylap_data_check_failed` | `data_check` lines with `status=failed` | **WhyLap data check failed** |
+| `whylap_model_check_failed` | `model_check` lines with `status=failed` | **WhyLap model check failed** |
+| `whylap_model_win_brier` (distribution, label `model_id`) | the recomputed win Brier from every `model_check` line | charted on the dashboard, no alert (the check itself alerts) |
+| Cloud Run `request_latencies` | built in | **WhyLap API latency p95 > 3s** for 5 minutes |
 
-```bash
-make logs-errors                                   # last 20 ERROR lines
-gcloud logging read 'resource.labels.service_name="whylap-demo" AND jsonPayload.event="http_request"' \
-  --project ac215-f1whylap --limit 50 --format='value(timestamp,jsonPayload.message)'
-curl -s -u whylap:<password> https://<cloud-run-url>/api/metrics
-```
-
-## Dashboards and alerts
-
-`make monitoring-setup` (once per project, needs Editor) creates in Cloud Monitoring:
-
-* a log based metric `whylap_api_errors`: every ERROR line on the service (`http_error`, `step_failed`, 5xx requests)
-* an alert policy that emails the team when that metric is above 0 in a 5 minute window (Monitoring > Alerting)
-* a dashboard "WhyLap API": requests per minute by status class, latency p95, 5xx per minute, ERROR log lines (Monitoring > Dashboards)
-
-Without any setup, Cloud Run > `whylap-demo` > Metrics already shows request count, latency percentiles, 4xx / 5xx rate, instance count and memory. Logs Explorer can chart any of the queries above.
-
-## Pipeline runs on a VM or laptop
-
-Steps run through `docker compose`, so their lines are in `logs/pipeline_*.log`. On a GCP VM with the Ops Agent installed, Docker stdout also reaches Cloud Logging; filter on `jsonPayload.step`.
+Dashboard "WhyLap monitoring": six charts, one per row above plus requests by status class. Both are defined in `scripts/monitoring_config.py`.
 
 ## Retention and privacy
 
-Cloud Logging keeps 30 days by default. Agent questions are logged (first 300 characters); set `WHYLAP_AGENT_LOG=0` to stop that. No API keys or passwords are ever logged.
+Cloud Logging keeps 30 days by default. Agent questions are logged (first 300 characters); set `WHYLAP_AGENT_LOG=0` to stop that. `WHYLAP_STARTUP_CHECKS=0` skips the checks at start (tests do this). No API keys or passwords are ever logged.
