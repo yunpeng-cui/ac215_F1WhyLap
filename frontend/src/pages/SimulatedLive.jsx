@@ -74,9 +74,12 @@ export default function SimulatedLive() {
           (ids, items) => new Set([...ids].filter((id) => items.some((item) => item.raceId === id))),
           new Set(lists[0]?.map((item) => item.raceId) || []),
         )
-        // A Simulated Live session needs continuous track positions as well as predictions from
-        // every release model. Races with predictions but no track remain available in Replay.
-        setPlayable((lists[0] || []).filter((item) => shared.has(item.raceId) && item.capabilities?.track))
+        // Predictions from every release model are the requirement; a continuous track artifact
+        // is not. Without one a race still has per-lap probabilities, commentary and a gated
+        // agent - it is stepped by lap instead of animated, and the option says so. Requiring a
+        // track here made a missing artifact look like a missing race: 2024 round 22 has
+        // predictions and explanations and simply never had its track built.
+        setPlayable((lists[0] || []).filter((item) => shared.has(item.raceId)))
       })
       .catch((e) => e.name !== 'AbortError' && setError(e.message))
     return () => controller.abort()
@@ -220,18 +223,47 @@ export default function SimulatedLive() {
     const id = setInterval(() => setUiTick((n) => n + 1), 250)
     return () => clearInterval(id)
   }, [playing, track])
+  // Bumped by `seek`, consumed by the lap effect below. They are separate because the lap is
+  // derived from the clock on a timer: a seek cannot set the lap directly, it can only say that
+  // the next derivation must start from the clock rather than from the lap already on screen.
+  const seekSerial = useRef(0)
+  const appliedSeek = useRef(0)
+
   useEffect(() => {
     if (!track || !crossings.length) return
     // `crossings` contains completion times: zero crossings means pre-start/lap 1 in progress,
     // not a completed lap-1 snapshot. The previous +1 exposed L1 before lights out.
     const reached = crossings.filter((t) => t <= nowRef.current).length
+    const seeked = seekSerial.current !== appliedSeek.current
+    if (seeked) appliedSeek.current = seekSerial.current
     setLap((current) => {
       const available = reached >= firstAvailableLap ? reached : 0
-      const next = Math.min(Math.max(current, available), maxLap || available)
-      if (next >= (maxLap || next) && playing) setPlaying(false)
+      // While playing the lap never goes backwards even if `crossings` briefly shortens - it is
+      // recomputed whenever the buffer grows, and a counter that ticked back down because a
+      // fetch was in flight would be a bug on screen. A seek is the one case where moving
+      // backwards is exactly what was asked for, so it re-bases on the clock instead.
+      const base = seeked ? available : Math.max(current, available)
+      const next = Math.min(base, maxLap || available)
+      if (next >= (maxLap || next) && playing && !seeked) setPlaying(false)
       return next
     })
   }, [uiTick, crossings, maxLap, playing, track, firstAvailableLap])
+
+  // Move the playhead, including forwards. What the page may hold is decided by what a response
+  // contains, not by where the playhead sits - the discipline ADR-002 actually asks for, and the
+  // reasoning Replay's own `seek` has always carried. Every request stays bounded by the lap
+  // reached, and the gate that keeps the agent honest lives in the API driven by that same lap,
+  // so it follows the playhead rather than being escaped by it.
+  const seek = useCallback((seconds) => {
+    if (!track) return
+    const target = Math.max(0, Math.min(seconds, track.durationS ?? 0))
+    nowRef.current = target
+    seekSerial.current += 1
+    setUiTick((n) => n + 1)
+    buffer.current?.ensure(target)
+      .then(() => buffer.current && setBuffered(buffer.current.loaded))
+      .catch(() => {})
+  }, [track])
 
   // One lap, from every release model, assembled into the shape the live page's components read.
   // Each model is a separate request because each has its own exported predictions; they are the
@@ -284,6 +316,60 @@ export default function SimulatedLive() {
       .catch(() => { /* superseded by the next lap */ })
     return () => controller.abort()
   }, [raceId, lap, comparable, inRaceModelId, race?.name, maxLap])
+
+  // Fill in the laps a jump skipped over.
+  //
+  // Playing forward appends one lap at a time, so the curve is complete by construction. Jumping
+  // from lap 5 to lap 40 leaves two points in `history`, and the chart would draw one straight
+  // segment across a third of the race as though nothing happened in between - a line no model
+  // produced, which is the same objection that makes this a step chart in the first place.
+  //
+  // Only the five cars the chart draws are fetched, and only when the laps on hand are not
+  // already contiguous up to the playhead, so an ordinary lap-by-lap advance costs nothing.
+  useEffect(() => {
+    if (!snapshot || !lap || !comparable.length) return undefined
+    const played = history.current.map((row) => row.lap)
+    const contiguous = played.every((value, index) => index === 0 || value === played[index - 1] + 1)
+    if (contiguous && played.at(-1) === lap) return undefined
+    const top = snapshot.drivers.slice()
+      .sort((a, b) => (b.winProbability ?? 0) - (a.winProbability ?? 0)).slice(0, 5)
+    if (!top.length) return undefined
+    const primary = comparable.includes(inRaceModelId) ? inRaceModelId : comparable[0]
+    const controller = new AbortController()
+    Promise.all(top.flatMap((driver) => comparable.map((modelId) =>
+      api.history(raceId, driver.driverId, lap, modelId, { signal: controller.signal })
+        .then((value) => [driver, modelId, value.history || []])
+        .catch((e) => { if (e.name === 'AbortError') throw e; return [driver, modelId, []] }))))
+      .then((results) => {
+        const byLap = new Map()
+        results.forEach(([driver, modelId, points]) => {
+          points.forEach((point) => {
+            if (!byLap.has(point.lap)) byLap.set(point.lap, new Map())
+            const cars = byLap.get(point.lap)
+            if (!cars.has(driver.driverId)) {
+              cars.set(driver.driverId, {
+                ...driver, lap: point.lap, winProbabilityBy: {}, podiumProbabilityBy: {},
+              })
+            }
+            const row = cars.get(driver.driverId)
+            row.winProbabilityBy[shortName(modelId)] = point.winProbability
+            row.podiumProbabilityBy[shortName(modelId)] = point.podiumProbability
+            if (modelId === primary) {
+              row.winProbability = point.winProbability
+              row.podiumProbability = point.podiumProbability
+            }
+          })
+        })
+        if (!byLap.size) return
+        history.current = [...byLap.entries()]
+          .filter(([value]) => value <= lap)
+          .sort((a, b) => a[0] - b[0])
+          .map(([value, cars]) => ({ lap: value, drivers: [...cars.values()] }))
+        setLaps(history.current)
+      })
+      .catch(() => { /* the played laps already on screen stand */ })
+    return () => controller.abort()
+  }, [snapshot, lap, raceId, comparable, inRaceModelId])
 
   // The reasons, for whichever car the selected model currently rates highest.
   const favourite = snapshot?.drivers?.slice().sort(
@@ -396,18 +482,38 @@ export default function SimulatedLive() {
 
   if (!races.length) return <Loading label="Loading races…" />
 
-  return <div className="stack live-page">
+  const durationS = track?.durationS ?? 0
+  const bufferedS = buffered / (track?.sampleHz || 4)
+
+  // The rail's top five. With a track the order is read off the animation - distance actually
+  // travelled, the only thing that can order cars between timing lines. Without one there is no
+  // animation to read, so the lap snapshot's own classification stands in.
+  const railOrder = displayOrder.length ? displayOrder : (snapshot?.drivers || []).slice()
+    .sort((a, b) => (a.position ?? 99) - (b.position ?? 99))
+    .slice(0, 5)
+    .map((driver, index) => ({
+      driverNumber: driver.driverNumber ?? driver.number ?? driver.driverId,
+      position: driver.position ?? index + 1,
+      code: driver.code,
+      team: driver.team,
+      colour: driver.colour || FALLBACK_COLOURS[index % FALLBACK_COLOURS.length],
+      winProbability: driver.winProbability ?? null,
+      winDelta: null,
+      lap,
+    }))
+
+  return <div className="stack live-page replay-page">
     <div className="page-head">
       <div>
-        <div className="eyebrow">Simulated Live</div>
+        <div className="eyebrow">Race Replay</div>
         <h1>A finished race, as it unfolded</h1>
         <p className="lead">
-          The live page's commentary and models, driven by a race that has already happened. It
-          plays forward only — no scrubbing — so the page and the agent know exactly what they
-          would have known at this lap, and nothing after it.
+          The live page's commentary and models, driven by a race that has already happened. The
+          page shows one lap at a time and the agent is held to that same lap, so neither knows
+          anything past the playhead — wherever on the progress bar you put it.
         </p>
       </div>
-      <span className="pill rehearsal">Simulated</span>
+      <span className="pill rehearsal">Replay</span>
     </div>
 
     <Notice kind="warning">
@@ -423,10 +529,14 @@ export default function SimulatedLive() {
       <div className="sim-controls">
         <label>
           <span className="small muted">Race</span>
+          {/* Season and round, as the Replay selector already shows them. Without them this is
+              two dozen Grands Prix with no way to tell the years apart, and the same circuit
+              appears once per season under one name. */}
           <select value={raceId} onChange={(event) => changeRace(event.target.value)}>
             {playable.map((item) => (
               <option key={item.raceId} value={item.raceId}>
-                {item.name}
+                {item.season} R{item.round} · {item.name}
+                {item.capabilities?.track ? '' : ' · lap steps only'}
               </option>
             ))}
           </select>
@@ -444,9 +554,52 @@ export default function SimulatedLive() {
         </div>
         <span className="small muted">
           {lap ? <>Lap <b>{lap}</b>{maxLap ? ` / ${maxLap}` : ''}</> : <b>Pre-start</b>}
-          {track ? <> · {clock(Math.round(elapsed))} into the race at {speed}× real time</> : ' · stepped by hand (no track artifact)'}
+          {track ? <> · {clock(Math.round(elapsed))} into the race at {speed}× real time</> : ' · stepped by lap (no track artifact)'}
         </span>
       </div>
+
+      {/* The progress bar. Moving it is seeking, forwards included: jumping to a lap reveals that
+          lap and nothing past it, exactly as playing to it would, because the bound is what each
+          response carries rather than how the playhead got there. */}
+      {track ? (
+        <div className="transport">
+          <button className="btn" onClick={() => { setPlaying(false); seek(0) }}>Reset</button>
+          <button className="btn" onClick={() => { setPlaying(false); seek(elapsed - 30) }}>−30s</button>
+          <button className="btn" onClick={() => { setPlaying(false); seek(elapsed + 30) }}>+30s</button>
+          <div className="scrub">
+            {/* How much has been fetched. The playhead may go past it; cars hold their last known
+                place until the gap arrives. */}
+            <div className="scrub-buffer"
+              style={{ width: `${Math.min(100, (bufferedS / (durationS || 1)) * 100)}%` }} />
+            <input
+              className="slider" type="range" min="0" step="1"
+              max={Math.floor(durationS)}
+              value={Math.floor(Math.min(elapsed, durationS))}
+              onChange={(event) => { setPlaying(false); seek(Number(event.target.value)) }}
+              aria-label="Race time"
+            />
+          </div>
+          <span className="small muted mono">
+            {clock(Math.round(elapsed))} / {clock(Math.round(durationS))}
+            {elapsed > bufferedS + 0.5 ? ' · buffering…' : ''}
+          </span>
+        </div>
+      ) : (
+        <div className="transport">
+          <button className="btn" onClick={() => step(-1)} disabled={lap <= firstAvailableLap}>
+            Previous lap
+          </button>
+          <div className="scrub">
+            <input
+              className="slider" type="range" min={firstAvailableLap} step="1"
+              max={maxLap || firstAvailableLap} value={Math.max(lap, firstAvailableLap)}
+              onChange={(event) => { setPlaying(false); setLap(Number(event.target.value)) }}
+              disabled={!maxLap} aria-label="Lap"
+            />
+          </div>
+          <span className="small muted mono">lap {lap || '—'} / {maxLap || '—'}</span>
+        </div>
+      )}
       {comparable.length > 1 && (
         <div className="chart-controls">
           <ModelSwitch models={comparable} active={inRaceModelId} onSelect={setInRaceModelId} />
@@ -457,8 +610,13 @@ export default function SimulatedLive() {
       <StartLights run={lights} onDone={() => { setLights(false); setPlaying(true) }} />
     </Card>
 
-    {track && buffer.current && (
-          <div className="track-stage">
+    {/* Two columns. What is read in sequence - the track, the curve, the reasons, the tower -
+        scrolls on the left; the three panels consulted *while* reading it stay put on the right.
+        They used to sit under the track, so following a race meant scrolling away from the
+        running order to reach the agent and back again. */}
+    <div className="replay-shell">
+      <div className="replay-main">
+        {track && buffer.current && (
             <div className="track-wrap">
               <div className="track-head">
                 <b>On track</b>
@@ -503,34 +661,9 @@ export default function SimulatedLive() {
                 playhead has reached, so nothing later in the race is on this machine to leak.
               </p>
             </div>
-            <aside className="order-panel">
-              <div className="track-head"><b>Running order</b><span className="small muted">on track</span></div>
-              <RunningOrder order={displayOrder} count={5} selectedNumber={selectedNumber}
-                onSelect={selectByCar} lap={lap} />
-              {snapshot ? (
-                <RaceCommentary snapshot={snapshot} activeModel={inRaceModelId}
-                  mode="simulatedLive" raceId={raceId}
-                  why={explained?.plain?.length
-                    ? { lap: explained.lap, driver: explainedCode, lines: explained.plain }
-                    : null} />
-              ) : (
-                <div className="commentary">
-                  <div className="commentary-head"><b>Commentary</b><span className="small muted">pre-race</span></div>
-                  <div className="feed">
-                    <article className="commentary-row">
-                      <span className="commentary-lap">GRID</span>
-                      <p>{preRace?.drivers?.length
-                        ? `${preRace.drivers.slice().sort((a, b) => a.grid - b.grid).slice(0, 3).map((d) => d.code).join(', ')} start at the front. The expanded pre-race model gives ${preRace.drivers[0].code} the highest win probability at ${(preRace.drivers[0].winProbability * 100).toFixed(1)}%.`
-                        : 'The field is forming on the grid. Pre-race probabilities are loading.'}</p>
-                    </article>
-                  </div>
-                </div>
-              )}
-            </aside>
-          </div>
-    )}
+        )}
 
-    {!snapshot ? (
+        {!snapshot ? (
       <Card title="Pre-race outlook" right={<span className="small muted">Expanded pre-race model</span>}>
         {preRace?.drivers?.length ? (
           <div className="prestart-grid">
@@ -579,14 +712,57 @@ export default function SimulatedLive() {
           />
         </Card>
 
-        <Card title="Ask the Race Agent" right={<span className="small muted">{race?.name || raceId} · through lap {lap}</span>}>
-          <RaceChat snapshot={snapshot} activeModel={inRaceModelId}
-            mode="simulatedLive" raceId={raceId} />
-        </Card>
-
         <TimingTower drivers={snapshot.drivers} lap={lap} selectedId={selected} onSelect={setSelected} />
       </>
     )}
+      </div>
+
+      <aside className="replay-rail">
+        <div className="rail-section">
+          <div className="track-head">
+            <b>Running order</b>
+            <span className="small muted">{track ? 'on track' : `lap ${lap || '—'}`}</span>
+          </div>
+          <RunningOrder order={railOrder} count={5} selectedNumber={selectedNumber}
+            onSelect={selectByCar} lap={lap} />
+        </div>
+
+        <div className="rail-section">
+          {snapshot ? (
+            <RaceCommentary snapshot={snapshot} activeModel={inRaceModelId}
+              mode="simulatedLive" raceId={raceId} layout="paged"
+              why={explained?.plain?.length
+                ? { lap: explained.lap, driver: explainedCode, lines: explained.plain }
+                : null} />
+          ) : (
+            <div className="commentary paged">
+              <div className="track-head"><b>Commentary</b><span className="small muted">pre-race</span></div>
+              <article className="feed-row">
+                <span className="feed-lap">GRID</span>
+                <p>{preRace?.drivers?.length
+                  ? `${preRace.drivers.slice().sort((a, b) => a.grid - b.grid).slice(0, 3).map((d) => d.code).join(', ')} start at the front. The expanded pre-race model gives ${preRace.drivers[0].code} the highest win probability at ${(preRace.drivers[0].winProbability * 100).toFixed(1)}%.`
+                  : 'The field is forming on the grid. Pre-race probabilities are loading.'}</p>
+              </article>
+            </div>
+          )}
+        </div>
+
+        <div className="rail-section rail-chat">
+          <div className="track-head">
+            <b>Race Agent</b>
+            <span className="small muted">through lap {lap || '—'}</span>
+          </div>
+          {snapshot ? (
+            <RaceChat snapshot={snapshot} activeModel={inRaceModelId}
+              mode="simulatedLive" raceId={raceId} />
+          ) : (
+            <p className="small muted">
+              The agent answers from the lap on screen, so it waits for the first scored lap.
+            </p>
+          )}
+        </div>
+      </aside>
+    </div>
   </div>
 }
 

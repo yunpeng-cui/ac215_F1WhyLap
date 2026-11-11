@@ -828,3 +828,41 @@ select, input[type='text'], .chat-input input { font: inherit; font-size: 13px; 
   .factor-row { grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr) auto; }
   .factor-row .factor-label { white-space: normal; overflow: visible; text-overflow: clip; line-height: 1.25; }
 }
+
+/* ---------- Race Replay: a scrolling account on the left, a fixed rail on the right ----------
+   The rail holds the three things consulted *while* reading the race rather than in sequence
+   with it - who is where, what was just said, and the agent. Stacked under the track they were
+   a scroll away from whatever they were meant to accompany.
+   `align-items: start` is what makes the sticky work: without it the rail stretches to the row
+   height, and an element as tall as its container has nothing to stick within. */
+.replay-shell {
+  display: grid; grid-template-columns: minmax(0, 2fr) minmax(300px, 1fr);
+  gap: 16px; align-items: start; max-width: 1480px; margin: 0 auto; width: 100%;
+}
+.replay-main { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
+.replay-rail {
+  position: sticky; top: 72px; display: flex; flex-direction: column; gap: 12px;
+  max-height: calc(100vh - 88px); overflow-y: auto; min-width: 0;
+}
+.rail-section {
+  background: var(--panel, #fff); border: 1px solid var(--line, #e3e3de);
+  border-radius: 14px; padding: 12px 14px 10px; flex: 0 0 auto;
+}
+/* The chat takes the slack: the order is five fixed rows and the commentary is one line, so
+   whatever is left over belongs to the conversation. */
+.rail-chat { flex: 1 1 auto; display: flex; flex-direction: column; min-height: 220px; }
+.rail-chat .race-chat { flex: 1; min-height: 0; }
+.rail-chat .chat-log { max-height: none; flex: 1; min-height: 120px; }
+
+/* One line at a time, with the pager in the heading. */
+.commentary.paged { gap: 8px; }
+.commentary.paged .feed-row { margin: 0; }
+.commentary.paged .latest { align-self: flex-start; }
+.pager { display: inline-flex; align-items: center; gap: 8px; }
+.btn.tiny { padding: 1px 8px; font-size: 12px; line-height: 1.6; }
+
+@media (max-width: 1180px) {
+  .replay-shell { grid-template-columns: 1fr; }
+  /* Stacked, a sticky rail would pin a third of the screen over the race. */
+  .replay-rail { position: static; max-height: none; overflow: visible; }
+}

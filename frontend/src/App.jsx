@@ -1,9 +1,8 @@
 import { createContext, useContext, useEffect, useMemo, useState } from 'react'
-import { NavLink, Route, Routes } from 'react-router-dom'
+import { NavLink, Navigate, Route, Routes } from 'react-router-dom'
 import { api } from './data/api.js'
 import Overview from './pages/Overview.jsx'
 import PreRace from './pages/PreRace.jsx'
-import Replay from './pages/Replay.jsx'
 import Live from './pages/Live.jsx'
 import SimulatedLive from './pages/SimulatedLive.jsx'
 import Evaluation from './pages/Evaluation.jsx'
@@ -114,11 +113,13 @@ export default function App() {
           <Route path="/" element={<Overview />} />
           <Route path="/pre-race" element={<PreRace />} />
           <Route path="/live" element={<Live />} />
-          {/* A finished race played forward at the live page's pace. Its own route
-              rather than a mode inside Live, so the page that follows a real
-              session keeps working while this one is being changed. */}
-          <Route path="/live/simulated" element={<SimulatedLive />} />
-          <Route path="/replay" element={<Replay />} />
+          {/* One replay, not two. "Race Replay" and "watch as if live" had grown into the same
+              page with different controls, so the live-paced one is now what /replay serves and
+              the old route redirects onto it rather than quietly showing a second version.
+              `Replay.jsx` is still in the tree and no longer routed - see the note in its
+              header before deleting it. */}
+          <Route path="/live/simulated" element={<Navigate to="/replay" replace />} />
+          <Route path="/replay" element={<SimulatedLive />} />
           <Route path="/agent" element={<Agent />} />
           <Route path="/settings" element={<Settings />} />
           <Route path="/evaluation" element={<Evaluation />} />
