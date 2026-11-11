@@ -91,21 +91,31 @@ POINTERS = ("data/raw.dvc", "data/processed.dvc")
 POINTER_PREFIX = "gs://ac215-f1whylap-data/pointers"
 
 
-def latest_finished_round(season: int, today: date | None = None) -> tuple[int, str] | None:
-    """(round, race date) of the newest round of `season` whose race date has arrived, or None.
+def finished_rounds(season: int, today: date | None = None) -> list[tuple[int, str]]:
+    """(round, race date) for every round of `season` whose race date has arrived, oldest first.
 
     Keyed on the official calendar, for the reason `collect_openf1.ergast_rounds` documents at
     length: OpenF1's session list carries events that were dropped from the championship, so the
     nth race session is not round n and the two numberings differ by two late in 2026.
+
+    A list rather than the newest one alone, which is what this returned until 2026 round 19 went
+    missing and stayed missing. That race was refused twice on the Monday after it - correctly,
+    both times: once because it had ended 1.7 hours earlier and the six-hour settling window had
+    not passed, and once because OpenF1 and the official classification still disagreed about P7
+    to P9 while a stewards' decision was in flight. Neither refusal is a failure; `race_ready`
+    doing its job is the point of it. But the next run a week later asked only for the newest
+    race, got round 20, collected it, and never looked back. A race deferred for a week was
+    therefore deferred for ever, and nothing in the logs said so - both runs ended `step_done`.
+
+    Returning every finished round makes the loop converge instead: `collect_job` already reports
+    and skips a race that is in the table, so re-offering one costs a check and catches up
+    anything an earlier week declined.
     """
     from collect_openf1 import ergast_rounds
 
     today = today or date.today()
     past = {rnd: when for when, rnd in ergast_rounds(season).items() if when <= today.isoformat()}
-    if not past:
-        return None
-    newest = max(past)
-    return newest, past[newest]
+    return sorted(past.items())
 
 
 def run(label: str, command: list[str]) -> int:
@@ -231,27 +241,41 @@ def main() -> int:
         "one-off run on an image built from the current table - see `sync_pointers`.",
     )
     parser.add_argument(
+        "--catch-up",
+        type=int,
+        default=4,
+        help="how many of the most recent finished races to offer the collector, oldest first. "
+        "Four covers a race `race_ready` declines for a few weeks while a stewards' decision "
+        "settles, which is what it is for; the ones already in the table are skipped and cost a "
+        "check each. 0 offers the whole season, which is how a gap further back is filled.",
+    )
+    parser.add_argument(
         "--dry-run",
         action="store_true",
-        help="say which race this would run for, and stop. Nothing is collected, fitted or pushed.",
+        help="say which races this would run for, and stop. Nothing is collected, fitted or pushed.",
     )
     args = parser.parse_args()
     python = sys.executable
 
     with monitored_step("weekly", season=args.season) as step:
-        due = latest_finished_round(args.season)
-        if due is None:
+        finished = finished_rounds(args.season)
+        if not finished:
             log_event(
                 "nothing_to_do",
                 f"[weekly] no {args.season} race has taken place yet",
                 season=args.season,
             )  # fmt: skip
             return 0
-        rnd, when = due
+        # The newest `--catch-up` finished races, oldest first, rather than the newest alone.
+        # `collect_job` reports and skips one that is already in the table, so the ones already
+        # collected cost a check each and any race an earlier week declined is offered again.
+        due = finished[-args.catch_up:] if args.catch_up > 0 else finished
         log_event(
-            "race_selected",
-            f"[weekly] newest {args.season} race on the calendar is round {rnd} ({when})",
-            season=args.season, round=rnd, raceDate=when,
+            "races_selected",
+            f"[weekly] {args.season} rounds {due[0][0]}-{due[-1][0]} are on the calendar and "
+            f"have run; offering {len(due)} to the collector, oldest first",
+            season=args.season, rounds=[rnd for rnd, _ in due],
+            newest=due[-1][0], newestDate=due[-1][1],
         )  # fmt: skip
         if args.dry_run:
             return 0
@@ -259,20 +283,28 @@ def main() -> int:
         if args.pointer_prefix:
             sync_pointers(args.pointer_prefix)
 
-        collect = [
-            python, str(REPO / "scripts" / "collect_job.py"),
-            "--season", str(args.season), "--round", str(rnd),
-            "--data-root", args.data_root, "--pull", "--push",
-        ]  # fmt: skip
-        if run("collect", collect) != 0:
-            # Stop rather than retrain. The two halves are not independent: a collection that
-            # failed leaves the table exactly as it was, and `retrain_job --auto` would then do
-            # the honest thing and report nothing to do - a tidy pair of log lines that together
-            # say the loop ran fine, for a week in which it did not run at all.
-            # RuntimeError rather than SystemExit, here and below: `monitored_step` catches
-            # Exception, so a BaseException exits without its step_failed line and the run
-            # reads, in Cloud Logging, as one that started and never finished.
-            raise RuntimeError("collection failed; not retraining on an unchanged table")
+        for rnd, when in due:
+            collect = [
+                python, str(REPO / "scripts" / "collect_job.py"),
+                "--season", str(args.season), "--round", str(rnd),
+                "--data-root", args.data_root, "--pull", "--push",
+            ]  # fmt: skip
+            if run(f"collect-{rnd}", collect) != 0:
+                # Stop rather than retrain. The two halves are not independent: a collection that
+                # failed leaves the table exactly as it was, and `retrain_job --auto` would then
+                # do the honest thing and report nothing to do - a tidy pair of log lines that
+                # together say the loop ran fine, for a week in which it did not run at all.
+                # RuntimeError rather than SystemExit, here and below: `monitored_step` catches
+                # Exception, so a BaseException exits without its step_failed line and the run
+                # reads, in Cloud Logging, as one that started and never finished.
+                #
+                # Stopping on the first failure rather than carrying on to the newer races: they
+                # are collected oldest first so that the table grows in race order, and a gap
+                # punched in the middle of it is the thing this loop exists to avoid.
+                raise RuntimeError(
+                    f"collection failed on {args.season} round {rnd} ({when}); "
+                    "not retraining on a table with a hole in it"
+                )
 
         # Both of these happen before the fit, not after. The pointers describe what `collect_job`
         # has just pushed, and that is worth keeping whether or not the retrain then decides it
