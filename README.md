@@ -198,7 +198,8 @@ Base URL: `https://whylap-demo-533259670870.us-east1.run.app` (deployed, basic a
 | `GET /api/evaluation?task=inRace&model_id=...&split=validation` | held-out metrics |
 | `GET /api/live/status`, `/api/live/snapshot` | the live session being followed, if any |
 | `GET /api/agent/status`, `POST /api/agent/query` | the Race Agent |
-| `GET /api/metrics` | request and error counters |
+| `GET /api/metrics` | request and error counters, latency percentiles, check summary |
+| `GET /api/checks` | data and model check results (`?refresh=1` reruns them) |
 
 ```bash
 export WHYLAP=https://whylap-demo-533259670870.us-east1.run.app   # or http://localhost:8000
@@ -274,7 +275,9 @@ Older `v0.1` / `baseline-v0.1` runs (6 races of 2024) stay in the bucket. Their 
 | `make run` | pipeline then app, log saved in `logs/` |
 | `make test` | pytest in data-processor, model-trainer, api-service |
 | `make verify` | validate the compose configuration |
-| `make logs-errors` / `make monitoring-setup` | last ERROR lines from Cloud Logging / create the error alert once |
+| `make checks` | data and model checks on the installed artifacts (manifest, nulls, probabilities, prediction vs outcome) |
+| `make monitoring-setup` | create or update the Cloud Monitoring metrics, four alert policies and the dashboard |
+| `make logs-errors` / `make logs-checks` | last ERROR lines / last check results from Cloud Logging |
 | `make data-pull` / `data-push` / `data-status` | `dvc pull` / `dvc push` / compare with the bucket |
 | `make down` / `make clean` | stop containers / stop and delete the local data volume |
 
@@ -300,7 +303,13 @@ Every probability on screen can be explained. In-race, the change since the last
 
 ## Monitoring
 
-Every step and the API log one JSON line per event (requests, errors with traceback, artifact loads, predictions served, pipeline step summaries with row counts and metrics). Locally they are in `logs/<target>_<time>.log`; on Cloud Run they are in Cloud Logging. `GET /api/metrics` has the live counters. What is watched and the queries to read it: [docs/monitoring.md](docs/monitoring.md).
+Three layers, all as JSON log lines (locally in `logs/<target>_<time>.log`, in the cloud in Cloud Logging):
+
+* **Data quality:** every served artifact is checked at API start against its `manifest.json` (rows, races, SHA-256), for missing values and for probability sanity (`data_check`); the processors log what they loaded and the null share per feature.
+* **Model performance:** every served model is re-scored at API start on its held-out races, prediction against real result, and must beat its naive baseline and match `metrics.json` (`model_check`); the weekly training job logs its quality gate; every forecast served is logged.
+* **System health:** every request with status and latency, every unhandled error with its traceback, every pipeline step with duration; `GET /api/metrics` has the counters, `GET /api/checks` the check results.
+
+`make monitoring-setup` creates four email alerts (errors, data check failed, model check failed, latency) and the "WhyLap monitoring" dashboard in Cloud Monitoring. Details and queries: [docs/monitoring.md](docs/monitoring.md).
 
 ## Cloud costs
 

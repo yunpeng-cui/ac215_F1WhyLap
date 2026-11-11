@@ -1,6 +1,6 @@
 # Shortcuts for the commands we use most. Each one is just the command underneath.
 
-.PHONY: run app pipeline explain publish monitoring-setup logs-errors verify test data-pull data-push data-status down clean
+.PHONY: run app pipeline explain publish checks monitoring-setup logs-errors logs-checks verify test data-pull data-push data-status down clean
 
 # Every run, app and pipeline command saves its output to logs/<target>_<time>.log (see docs/monitoring.md)
 #   $$ is a literal $ for the shell. make sees tee's exit code, so a failed run is not a make error
@@ -31,13 +31,21 @@ publish:
 	mkdir -p logs
 	uv run python scripts/publish_artifacts.py $(LOG)
 
-# Cloud Monitoring: log based metric + email alert on API errors (once per project)
+# Data and model checks on the installed artifacts (manifest, nulls, probabilities, prediction vs outcome)
+checks:
+	cd src/api-service && WHYLAP_STARTUP_CHECKS=0 uv run python checks.py
+
+# Cloud Monitoring: log based metrics, alert policies (errors, data check, model check, latency) and the dashboard
 monitoring-setup:
 	bash scripts/setup_monitoring.sh
 
-# Last 20 API error / pipeline failure lines from Cloud Logging
+# Last 20 ERROR lines from the API (Cloud Run) and the training jobs (Vertex AI)
 logs-errors:
-	gcloud logging read 'resource.type="cloud_run_revision" AND severity>=ERROR' --project ac215-f1whylap --limit 20 --format='value(timestamp,jsonPayload.message)'
+	gcloud logging read '(resource.type="cloud_run_revision" OR resource.type="ml_job") AND severity>=ERROR' --project ac215-f1whylap --limit 20 --format='value(timestamp,jsonPayload.message,textPayload)'
+
+# Last data and model check results from Cloud Logging
+logs-checks:
+	gcloud logging read 'jsonPayload.event=("data_check" OR "model_check" OR "checks_done")' --project ac215-f1whylap --limit 30 --format='value(timestamp,severity,jsonPayload.message)'
 
 # Validate the resolved compose configuration
 verify:

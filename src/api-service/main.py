@@ -17,7 +17,7 @@ from functools import lru_cache
 from pathlib import Path
 from typing import Literal
 
-import httpx
+import checks
 import monitoring
 import pandas as pd
 from agent import AgentNotConfigured, AgentUpstreamError, RaceAgent
@@ -31,6 +31,8 @@ MODULE_PATH = Path(__file__).resolve()
 # In local development this file lives under src/api-service. The production
 # image copies it to /app/main.py, where only two parent entries exist.
 REPO_ROOT = MODULE_PATH.parents[2] if len(MODULE_PATH.parents) > 2 else MODULE_PATH.parent
+
+
 def _load_credentials() -> None:
     """Put `.env` into the environment before anything reads it.
 
@@ -65,9 +67,7 @@ ARTIFACT_ROOT = Path(os.getenv("WHYLAP_ARTIFACT_ROOT", REPO_ROOT / "data" / "art
 # Per-lap, per-driver explanation packs, one file per race and model. They sit beside the data
 # rather than under `data/artifacts` because they are generated from it and are large - ten
 # megabytes for one race and one model - so they are versioned with the data, not the code.
-EXPLANATION_ROOT = Path(
-    os.getenv("WHYLAP_EXPLANATION_ROOT", REPO_ROOT.parent / "whylap-data" / "explanations")
-)
+EXPLANATION_ROOT = Path(os.getenv("WHYLAP_EXPLANATION_ROOT", REPO_ROOT.parent / "whylap-data" / "explanations"))
 # Folder names match the model versions written by the trainers and published with `make publish`
 PRERACE_DIR = ARTIFACT_ROOT / os.getenv("PRERACE_MODEL_VERSION", "prerace-v0.2")
 INRACE_DIR = ARTIFACT_ROOT / os.getenv("INRACE_MODEL_VERSION", "inrace-logreg-v0.2")
@@ -497,6 +497,46 @@ def catalog_rows(df: pd.DataFrame, capability: str) -> dict[str, dict]:
     return result
 
 
+# === Data and model checks (checks.py): every served artifact against its manifest and its outcomes ===
+checks.configure(
+    {
+        "preRace": {
+            "task": "preRace",
+            "dir": PRERACE_DIR,
+            "file": "features_and_predictions.parquet",
+            "load": load_prerace,
+            "model_id": "prerace-v0.2",
+        },
+        **{
+            model_id: {
+                "task": "inRace",
+                "dir": model["dir"],
+                "file": "predictions.parquet",
+                "load": (lambda m=model_id: load_inrace(m)),
+                "model_id": model_id,
+            }
+            for model_id, model in INRACE_MODELS.items()
+        },
+    }
+)
+monitoring.metrics.extras["checks"] = checks.summary
+
+
+@app.on_event("startup")
+def run_startup_checks() -> None:
+    """Run the data and model checks once the server is up (WHYLAP_STARTUP_CHECKS=0 turns this off)."""
+    if os.getenv("WHYLAP_STARTUP_CHECKS", "1") != "0":
+        checks.run_in_background()
+
+
+@app.get("/api/checks")
+def api_checks(refresh: bool = False):
+    """Results of the data and model checks; ?refresh=1 runs them again now."""
+    if refresh or checks.last_results().get("ranAt") is None:
+        return checks.run_all()
+    return checks.last_results()
+
+
 # === Endpoints ===
 # Liveness + whether the artifacts are installed (used by the compose healthcheck)
 @app.get("/api/health")
@@ -583,32 +623,33 @@ def models(task: Literal["preRace", "inRace"]):
                 manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
             except (OSError, json.JSONDecodeError):
                 manifest = {}
-        rows.append({
-            "id": model["id"],
-            "name": model["name"],
-            "version": model["version"],
-            "description": model.get("description"),
-            "default": bool(model.get("default")),
-            "available": (model["dir"] / "predictions.parquet").exists(),
-            # Whether this is one of the published candidates, taken from the release manifest
-            # when there is one. The static flag is only the fallback for a checkout that has
-            # not built it yet: two sources of truth are how the page came to offer a model
-            # whose artifact did not exist.
-            "release": bool(detail.get(model.get("explains", ""))) or
-                       (bool(model.get("release")) and not detail),
-            # The reproduction check behind this model's explanations, or None when it has not
-            # been run. The page is expected to say which of those two it is.
-            "verification": (detail.get(model.get("explains", "")) or {}).get("verification"),
-            # Artifact-owned training configuration. The Developer Center reads this rather than
-            # maintaining a second, hand-written copy that drifts when tuning changes.
-            "builtAt": manifest.get("builtAt"),
-            "dataVersion": manifest.get("dataVersion"),
-            "period": manifest.get("period"),
-            "config": manifest.get("config"),
-            "features": manifest.get("features"),
-            "rows": manifest.get("rows"),
-            "races": manifest.get("races"),
-        })
+        rows.append(
+            {
+                "id": model["id"],
+                "name": model["name"],
+                "version": model["version"],
+                "description": model.get("description"),
+                "default": bool(model.get("default")),
+                "available": (model["dir"] / "predictions.parquet").exists(),
+                # Whether this is one of the published candidates, taken from the release manifest
+                # when there is one. The static flag is only the fallback for a checkout that has
+                # not built it yet: two sources of truth are how the page came to offer a model
+                # whose artifact did not exist.
+                "release": bool(detail.get(model.get("explains", ""))) or (bool(model.get("release")) and not detail),
+                # The reproduction check behind this model's explanations, or None when it has not
+                # been run. The page is expected to say which of those two it is.
+                "verification": (detail.get(model.get("explains", "")) or {}).get("verification"),
+                # Artifact-owned training configuration. The Developer Center reads this rather than
+                # maintaining a second, hand-written copy that drifts when tuning changes.
+                "builtAt": manifest.get("builtAt"),
+                "dataVersion": manifest.get("dataVersion"),
+                "period": manifest.get("period"),
+                "config": manifest.get("config"),
+                "features": manifest.get("features"),
+                "rows": manifest.get("rows"),
+                "races": manifest.get("races"),
+            }
+        )
     return rows
 
 
@@ -777,9 +818,7 @@ def race_explanation(
     # The biggest rival's pack at the same lap, so the comparison can quote both cars' numbers
     # (P1 vs P3, 9 vs 14 laps on the tyres). Same file, same lap: nothing later than the viewer's lap.
     rival_id = (shap.get("versus") or {}).get("rival")
-    rival_pack = next(
-        (p for p in body.get("drivers", {}).get(rival_id) or [] if int(p.get("lap", -1)) == lap), None
-    )
+    rival_pack = next((p for p in body.get("drivers", {}).get(rival_id) or [] if int(p.get("lap", -1)) == lap), None)
     return {
         "raceId": selected_race_id,
         "lap": lap,
@@ -863,9 +902,7 @@ def release_manifest() -> dict:
         return {}
 
 
-PROCESSED_ROOT = Path(
-    os.getenv("WHYLAP_PROCESSED_ROOT", REPO_ROOT.parent / "whylap-data" / "processed" / "v0.4")
-)
+PROCESSED_ROOT = Path(os.getenv("WHYLAP_PROCESSED_ROOT", REPO_ROOT.parent / "whylap-data" / "processed" / "v0.4"))
 
 
 @lru_cache(maxsize=1)
@@ -1379,8 +1416,9 @@ def evaluation(task: Literal["preRace", "inRace"], model_id: str, split: str = "
         "modelVersion": model["version"],
         "split": split,
         "sampleUnit": "driver-lap snapshot",
-        "counts": {k: v for k, v in {"rows": overall.get("rows"), "races": overall.get("races")}.items()
-                   if v is not None},
+        "counts": {
+            k: v for k, v in {"rows": overall.get("rows"), "races": overall.get("races")}.items() if v is not None
+        },
         "metrics": metrics,
         "config": manifest.get("config"),
         "features": manifest.get("features"),
@@ -1391,8 +1429,8 @@ def evaluation(task: Literal["preRace", "inRace"], model_id: str, split: str = "
         "protocol": (
             "Expanding-window validation: each race is scored by a model retrained only on "
             "strictly earlier races. All laps from one race stay in the same fold."
-            if split == "validation" else
-            "Chronological race split; all laps from one race stay on the same side of the split."
+            if split == "validation"
+            else "Chronological race split; all laps from one race stay on the same side of the split."
         ),
     }
 

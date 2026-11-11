@@ -208,9 +208,7 @@ def test_release_models_expose_artifact_configuration_and_validation_metrics():
     release = [model for model in models if model["release"]]
     assert {model["config"]["model"] for model in release} == {"condlogit", "lightgbm", "ebm"}
     assert all(model["features"] and model["dataVersion"] == "v0.4" for model in release)
-    response = client.get(
-        "/api/evaluation?task=inRace&model_id=inrace-condlogit-f0f1-v0.4&split=validation"
-    )
+    response = client.get("/api/evaluation?task=inRace&model_id=inrace-condlogit-f0f1-v0.4&split=validation")
     assert response.status_code == 200
     body = response.json()
     assert body["metrics"]["all"]["races"] == 24
@@ -245,9 +243,7 @@ def test_explanations_capability_is_separate_from_replay():
     # must hold is that the flag follows the directory: every listed race with a pack reports
     # true and every listed race without one reports false. That still fails if the flag is
     # hard-wired either way, which is the bug worth catching.
-    installed = {
-        f"{path.name[:4]}_{path.name[5:7]}" for path in main.EXPLANATION_ROOT.glob("*.json")
-    }
+    installed = {f"{path.name[:4]}_{path.name[5:7]}" for path in main.EXPLANATION_ROOT.glob("*.json")}
     assert explained == installed & {row["raceId"] for row in rows}
     assert explained, "no explanation packs are installed, so this proves nothing"
 
@@ -320,3 +316,49 @@ def test_catalog_lists_which_models_explain_each_race(tmp_path, monkeypatch):
         (tmp_path / name).write_text("{}")
     monkeypatch.setattr(main, "EXPLANATION_ROOT", tmp_path)
     assert main.explained_models() == {"2024_08": ["lightgbm"], "2024_20": ["condlogit", "lightgbm"]}
+
+
+# --- Data and model checks (checks.py): the served artifacts against their manifests and their outcomes ---
+def test_checks_endpoint_runs_data_and_model_checks():
+    body = client.get("/api/checks?refresh=1").json()
+    assert body["status"] in {"ok", "failed"} and body["ranAt"]  # a real artifact may fail; that is the point
+    data = {r["artifact"]: r for r in body["data"]}
+    assert data["preRace"]["status"] == "ok" and data["preRace"]["sha256_ok"] is True
+    assert data["preRace"]["rows"] == data["preRace"]["manifest_rows"] == 3435
+    model = {r["model_id"]: r for r in body["model"]}
+    for model_id in ("original", "expanded", "inrace-logreg-v0.2"):
+        assert model[model_id]["status"] == "ok"
+        assert model[model_id]["win_brier"] < model[model_id]["baseline_brier"]  # beats the naive baseline
+        assert abs(model[model_id]["win_brier"] - model[model_id]["published_brier"]) < 0.002
+    # the summary is also part of /api/metrics
+    assert client.get("/api/metrics").json()["checks"]["status"] == body["status"]
+
+
+def test_data_check_flags_missing_values_and_manifest_mismatch(capsys):
+    import checks
+
+    df = main.load_prerace().copy()
+    df.loc[df.index[: len(df) // 2], "GridPosition"] = None  # half the grid slots missing
+    df = df.iloc[:-10]  # and fewer rows than the manifest says
+    source = {"task": "preRace", "dir": main.PRERACE_DIR, "file": "features_and_predictions.parquet"}
+    result = checks.data_check("preRace", source, df)
+    assert result["status"] == "failed"
+    assert any("GridPosition missing" in p for p in result["problems"])
+    assert any("rows" in p and "manifest" in p for p in result["problems"])
+    line = [json.loads(ln) for ln in capsys.readouterr().out.splitlines() if '"data_check"' in ln][-1]
+    assert line["severity"] == "ERROR" and line["status"] == "failed"
+
+
+def test_model_check_flags_a_model_that_lost_its_skill(capsys):
+    import checks
+
+    df = main.load_prerace().copy()
+    rng = pd.Series(range(len(df)), index=df.index)
+    df["original_WinProbability"] = (rng % 7) / 7.0  # predictions unrelated to the outcome
+    source = {"task": "preRace", "dir": main.PRERACE_DIR, "file": "features_and_predictions.parquet"}
+    results = {r["model_id"]: r for r in checks.model_check("preRace", source, df)}
+    assert results["original"]["status"] == "failed"
+    assert any("baseline" in p for p in results["original"]["problems"])
+    assert results["expanded"]["status"] == "ok"  # the untouched variant still passes
+    lines = [json.loads(ln) for ln in capsys.readouterr().out.splitlines() if '"model_check"' in ln]
+    assert {ln["model_id"]: ln["severity"] for ln in lines} == {"original": "ERROR", "expanded": "INFO"}
