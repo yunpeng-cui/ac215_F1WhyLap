@@ -31,10 +31,20 @@ ROOT = Path(__file__).resolve().parents[1] / "src" / "model-trainer"
 sys.path.insert(0, str(ROOT))
 
 import backtest  # noqa: E402
-from explain import evidence, explain_change, explain_level, render, render_level, scorer_for  # noqa: E402
+from explain import (  # noqa: E402
+    evidence,
+    explain_change,
+    explain_level,
+    render,
+    render_level,
+    scorer_for,
+    shap_summary,
+)
+from explain.shap_view import plain  # noqa: E402
 
 DRIVER_COLUMN = "DriverId"
-EXPLANATION_VERSION = 2
+# 3: every pack carries `shap`, all inputs' SHAP parts grouped into viewer factors
+EXPLANATION_VERSION = 3
 # The artifact and this script fit the same model from the same data, so the probabilities
 # should agree to floating point. The tolerance is for the parquet round-trip, not for drift.
 PROBABILITY_TOLERANCE = 1e-6
@@ -151,12 +161,16 @@ def explain(args) -> int:
                     after_row=row_for(rows, who),
                     observed_columns=columns,
                 )
+            pack["shap"] = shap_summary(scored, who, None if "blocks" not in pack else change, version)
             packs.setdefault(who, []).append(pack)
             if args.verbose and (wanted or who == scored.drivers[int(scored.z.argmax())]):
                 print("")
                 print(f"lap {int(lap)}  {who}")
-                for line in render(pack, args.language) + render_level(pack, args.language):
+                changed = render(pack, args.language) if "blocks" in pack else []
+                for line in changed + render_level(pack, args.language):
                     print(f"  {line}")
+                for line in plain(pack, args.language):
+                    print(f"  [plain] {line}")
         previous, previous_rows = scored, rows
 
     if expected is not None:

@@ -8,7 +8,8 @@ import TimingTower from '../components/TimingTower.jsx'
 import DriverCard from '../components/DriverCard.jsx'
 import { Card, DriverTag, Loading, Notice, pct } from '../components/ui.jsx'
 import { modelColour } from '../components/ProbabilityChart.jsx'
-import ModelSwitch from '../components/ModelSwitch.jsx'
+import ModelSwitch, { modelName } from '../components/ModelSwitch.jsx'
+import { explainable, useMlFamiliarity } from '../data/mlFamiliarity.js'
 import Explanations from '../components/Explanations.jsx'
 
 /**
@@ -92,6 +93,7 @@ export default function Replay() {
     races, race, raceId, changeRace, inRaceModelId, setInRaceModelId,
     driverId, setDriverId, playbackSpeed, setPlaybackSpeed,
   } = useApp()
+  const familiar = useMlFamiliarity()[0] === 'familiar'
 
   const [models, setModels] = useState([])
   const [manifest, setManifest] = useState(null)
@@ -432,7 +434,7 @@ export default function Replay() {
     setProvenance(null)
     if (!driverId || !cappedLap || !comparable.length) return undefined
     const controller = new AbortController()
-    Promise.all(comparable.map((id) => api.raceExplanation(raceId, cappedLap, driverId, id, { signal: controller.signal })
+    Promise.all(explainable(comparable, race).map((id) => api.raceExplanation(raceId, cappedLap, driverId, id, { signal: controller.signal })
       .then((value) => [id, value, null])
       .catch((e) => {
         if (e.name === 'AbortError') throw e
@@ -452,7 +454,7 @@ export default function Replay() {
       })
       .catch(() => { /* aborted by the next lap */ })
     return () => controller.abort()
-  }, [raceId, cappedLap, driverId, comparable])
+  }, [raceId, cappedLap, driverId, comparable, race])
 
   const bufferedS = buffered / (manifest?.sampleHz || 4)
 
@@ -498,7 +500,7 @@ export default function Replay() {
         <select value={inRaceModelId} onChange={(event) => setInRaceModelId(event.target.value)}>
           {releaseModels.map((model) => (
             <option key={model.id} value={model.id} disabled={!model.available}>
-              {model.name}{model.available ? '' : ' · not installed'}
+              {modelName(model.id, model.name)}{model.available ? '' : ' · not installed'}
             </option>
           ))}
         </select>
@@ -655,7 +657,7 @@ export default function Replay() {
             <HistoryChart histories={histories} models={comparable} activeModel={inRaceModelId}
               metric={metric} lapToTime={lapToTime}
               nowS={Math.round(uiNow)} durationS={Math.max(uiNow, 120)} />
-            {comparable.length > 1 && (
+            {comparable.length > 1 && familiar && (
               <p className="small muted">
                 Every model with a backtest covering this race, on the same axes — the selected
                 one filled, the rest thin. The three candidates (conditional logit, LightGBM, EBM)
@@ -681,7 +683,7 @@ export default function Replay() {
             lap={cappedLap}
             note={explainNote}
           />
-          {provenance && (
+          {provenance && familiar && (
             <p className="small muted track-caption">
               <b>How these were produced.</b> The model was refit on {provenance.refitFrom}; the
               backtest does not keep the fitted object that produced each published probability,

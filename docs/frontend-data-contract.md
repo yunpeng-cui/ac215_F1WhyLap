@@ -20,21 +20,37 @@ The React app consumes only the read-only HTTP API. It never imports Parquet, mo
 | GET /api/races/{raceId}/laps | Available lap numbers | No future track state or outcome |
 | GET /api/races/{raceId}/laps/{lap} | One allowlisted timing/probability snapshot | No target or final-result fields |
 | GET /api/races/{raceId}/drivers/{driverId}/probs?through_lap=N | One driver's revealed probability history | through_lap is required; rows are <= N |
+| GET /api/races/{raceId}/explanation?lap=N&driver_id=...&model_id=... | Why one driver's win probability is what it is at lap N: `plain` sentences, SHAP `factors`, the `shap` summary, and the technical `lines` | Built from laps N-1 and N only |
 | GET /api/evaluation?... | Aggregate exported metrics | No race outcomes enter replay state |
 | GET /api/agent/status | Whether the Race Agent is configured, its model and tool names | No predictions |
 | POST /api/agent/query | Race Agent answer plus the steps it took | Tools call the endpoints above; replay tools keep their allowlists |
 
 ## Race Agent
 
-Request: `{question, context?: {raceId, raceName, lap, driverId, preRaceModelId}, history?: [{role, content}]}` (question up to 1000 characters, up to 12 history turns).
+Request: `{question, context?: {raceId, raceName, lap, driverId, preRaceModelId, inRaceModelId, mode, mlFamiliarity}, history?: [{role, content}]}` (question up to 1000 characters, up to 12 history turns).
 
 Response: `{answer, steps, model, usage, durationMs}`. Each step has `kind` (context, llm, tool, answer), `title` and `summary`; tool steps add `endpoint`, `args`, `status`, `durationMs` and a truncated `preview` of the data returned. The frontend shows these as the working flow.
 
 The agent (DeepSeek, OpenAI-compatible tool calling) can only call the read-only endpoints in the table above plus `src/api-service/agent_knowledge.md` for engineering questions. `get_race_results` is the only tool that reveals outcomes, and the agent is told not to use it during a replay unless the user asks. Errors: 503 when `DEEPSEEK_API_KEY` is not set, 502 when DeepSeek fails, 429 above 20 questions per minute.
 
+For any "why" question the agent calls `get_driver_explanation` (the explanation endpoint, gated at the viewer's lap like the snapshot tools) or reads the explanations in `get_live_snapshot`, and answers from the SHAP factors. `mlFamiliarity` is `new` (default) or `familiar`, from Settings; with `new` the agent avoids technical terms and calls the models Simple / Complex / More complex.
+
+## Explanations (SHAP)
+
+`GET /api/races/{raceId}/explanation` returns, besides the technical `lines`:
+
+- `plain`: two to five short, direct sentences for a general viewer: the change (`Sainz: 26.5% → 30.9% chance to win (+4.4 pts).`), the main reason, what helped and what held the driver back in on-track terms (`Helped by moving up from P2 to P1 (+14.6 pts).`), what is on the timing screen now, and the biggest rival with both cars' numbers (`Sainz is ahead on the road (P1 vs P3)`).
+- `factors`: `[{factor, label, points}]`, the driver's part of the change split over seven factors (place on track & gaps to other cars, recent lap times, tyre age & pit stops, safety car / flags, laps left, starting spot & team form, weather & track temperature; `other` only for older packs). Points are fractions of probability and add up to the driver's part.
+- `bars`: what the Why panel draws: the `factors` (`kind: own`) plus the other cars (`kind: field`: the two rivals who moved this driver most, e.g. `Verstappen's chances fell`, and the `rest of the field`). They add up exactly to the change in the first sentence.
+- `shap`: the summary they come from (`probability`, `change`, `driver`, `field.rivals`, `versus` = factor split of the gap to the main rival, `method`).
+
+Live snapshots carry the same `plain` and `factors` next to each model's `lines`.
+
+The race catalog's `capabilities.explainedModels` lists which models have a pack for that race (six 2024 races: `["lightgbm"]` only). The page requests explanations for those models only, and shows another model's explanation, labelled, when the selected one has none.
+
 ## Pre-race driver DTO
 
-driverId, code, team, grid, predictedFinish, winProbability, and podiumProbability.
+driverId, code, team, grid, predictedFinish, winProbability, and podiumProbability; plus `shap` when `prerace-v0.2/shap.parquet` is installed: `{referenceProbability, factors: [{feature, label, points}], plain}`, exact SHAP values of the win probability against an average entry (reference + sum of points = winProbability).
 
 predictedFinish is a continuous score and remains a decimal. Probability values are driver-level marginal probabilities and are not normalized in the browser.
 

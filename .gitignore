@@ -54,3 +54,8 @@ frontend/%USERPROFILE%/
 .claude/
 .task-temp-dvc/
 pytest-cache-files-*/
+
+# Local caches (feature cache, regenerated explanation staging)
+.cache/
+# milestone evidence logs are committed on purpose
+!docs/evidence/**/*.log

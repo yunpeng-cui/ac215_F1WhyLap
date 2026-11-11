@@ -1,0 +1,33 @@
+# LightGBM explanation packs for the six 2024 races without any (R08 Monaco, R15 Dutch, R18 Singapore, R21 Sao Paulo, R22 Las Vegas, R23 Qatar)
+# ROUNDS="08 15 18 21 22 23" MODELS=lightgbm bash scripts/regenerate_explanations.sh .cache/explanations-missing
+=== 2026-11-11T03:59:07Z 2024 round 08 lightgbm
+2024 round 8: 78 laps, model fitted on 130 earlier races
+against inrace-lightgbm-f0f1-v0.4: 1233 probabilities checked, match
+1233 explanations over 16 drivers -> .cache/explanations-missing/2024-08-lightgbm.json
+    exit=0 seconds=5
+=== 2026-11-11T03:59:12Z 2024 round 15 lightgbm
+2024 round 15: 72 laps, model fitted on 137 earlier races
+against inrace-lightgbm-f0f1-v0.4: 1426 probabilities checked, match
+1426 explanations over 20 drivers -> .cache/explanations-missing/2024-15-lightgbm.json
+    exit=0 seconds=5
+=== 2026-11-11T03:59:18Z 2024 round 18 lightgbm
+2024 round 18: 62 laps, model fitted on 140 earlier races
+against inrace-lightgbm-f0f1-v0.4: 1177 probabilities checked, match
+1177 explanations over 20 drivers -> .cache/explanations-missing/2024-18-lightgbm.json
+    exit=0 seconds=4
+=== 2026-11-11T03:59:22Z 2024 round 21 lightgbm
+2024 round 21: 69 laps, model fitted on 143 earlier races
+against inrace-lightgbm-f0f1-v0.4: 1133 probabilities checked, match
+1133 explanations over 18 drivers -> .cache/explanations-missing/2024-21-lightgbm.json
+    exit=0 seconds=5
+=== 2026-11-11T03:59:27Z 2024 round 22 lightgbm
+2024 round 22: 50 laps, model fitted on 144 earlier races
+against inrace-lightgbm-f0f1-v0.4: 938 probabilities checked, match
+938 explanations over 20 drivers -> .cache/explanations-missing/2024-22-lightgbm.json
+    exit=0 seconds=4
+=== 2026-11-11T03:59:31Z 2024 round 23 lightgbm
+2024 round 23: 57 laps, model fitted on 145 earlier races
+against inrace-lightgbm-f0f1-v0.4: 939 probabilities checked, match
+939 explanations over 18 drivers -> .cache/explanations-missing/2024-23-lightgbm.json
+    exit=0 seconds=4
+=== done 2026-11-11T03:59:35Z

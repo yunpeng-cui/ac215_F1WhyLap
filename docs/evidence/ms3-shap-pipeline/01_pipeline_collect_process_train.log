@@ -1,0 +1,550 @@
+# docker compose up --build trainer-prerace trainer-inrace   (2026-11-10T18:31:44Z, commit 05cb637 + working tree)
+ Image ac215_f1whylap-trainer-inrace Building 
+ Image ac215_f1whylap-collector Building 
+ Image ac215_f1whylap-processor-prerace Building 
+ Image ac215_f1whylap-processor-inrace Building 
+ Image ac215_f1whylap-trainer-prerace Building 
+#1 [internal] load local bake definitions
+#1 reading from stdin 3.11kB done
+#1 DONE 0.0s
+
+#2 [collector internal] load build definition from Dockerfile
+#2 transferring dockerfile: 1.08kB 0.0s done
+#2 DONE 0.0s
+
+#3 [trainer-prerace internal] load build definition from Dockerfile
+#3 transferring dockerfile: 1.11kB 0.0s done
+#3 DONE 0.0s
+
+#4 [processor-inrace internal] load build definition from Dockerfile
+#4 transferring dockerfile: 1.11kB done
+#4 DONE 0.1s
+
+#5 [processor-prerace internal] load metadata for docker.io/library/python:3.12-slim
+#5 ...
+
+#6 [processor-prerace internal] load metadata for ghcr.io/astral-sh/uv:0.11.32
+#6 DONE 0.6s
+
+#5 [processor-prerace internal] load metadata for docker.io/library/python:3.12-slim
+#5 DONE 1.0s
+
+#7 [trainer-prerace internal] load .dockerignore
+#7 transferring context: 58B done
+#7 DONE 0.0s
+
+#8 [collector internal] load .dockerignore
+#8 transferring context: 58B done
+#8 DONE 0.0s
+
+#9 [processor-inrace internal] load .dockerignore
+#9 transferring context: 58B done
+#9 DONE 0.0s
+
+#10 [processor-prerace] FROM ghcr.io/astral-sh/uv:0.11.32@sha256:df4cae8f3a96d175e2e5f992e597550000edbe78fdc2594d5cd8de1a217f504c
+#10 resolve ghcr.io/astral-sh/uv:0.11.32@sha256:df4cae8f3a96d175e2e5f992e597550000edbe78fdc2594d5cd8de1a217f504c 0.0s done
+#10 CACHED
+
+#11 [processor-prerace stage-0 1/6] FROM docker.io/library/python:3.12-slim@sha256:5e2bdb1b0d542d5039cffb8181c65930093949194a65c365dfb1b0fe13a4fa5b
+#11 resolve docker.io/library/python:3.12-slim@sha256:5e2bdb1b0d542d5039cffb8181c65930093949194a65c365dfb1b0fe13a4fa5b 0.0s done
+#11 ...
+
+#12 [collector internal] load build context
+#12 transferring context: 316.28kB 0.0s done
+#12 DONE 0.1s
+
+#13 [processor-inrace internal] load build context
+#13 transferring context: 290.20kB 0.1s done
+#13 DONE 0.1s
+
+#14 [trainer-prerace internal] load build context
+#14 transferring context: 1.31MB 0.1s done
+#14 DONE 0.1s
+
+#11 [processor-prerace stage-0 1/6] FROM docker.io/library/python:3.12-slim@sha256:5e2bdb1b0d542d5039cffb8181c65930093949194a65c365dfb1b0fe13a4fa5b
+#11 sha256:70b4f81c82dc6ea2a5fc08c59c75940cc3f45dad8e2038b7773cd1b6ac24c7a0 249B / 249B 0.0s done
+#11 sha256:0ba3a3e89cd986f09d548ebfd13261fd4ad86bb310bb69923010538e0c5ce222 1.05MB / 12.06MB 0.2s
+#11 sha256:0ba3a3e89cd986f09d548ebfd13261fd4ad86bb310bb69923010538e0c5ce222 3.15MB / 12.06MB 0.3s
+#11 sha256:0373269344dc260a94623aecbafee3cf336984ad3bbe8a49ac047d85aa69be9b 0B / 1.27MB 0.2s
+#11 sha256:acd43e9bebc37bc4ba7a5f47bd7598913337803e53d468f37d940f11f5d5f1ef 0B / 30.21MB 0.2s
+#11 sha256:0ba3a3e89cd986f09d548ebfd13261fd4ad86bb310bb69923010538e0c5ce222 5.24MB / 12.06MB 0.5s
+#11 sha256:0ba3a3e89cd986f09d548ebfd13261fd4ad86bb310bb69923010538e0c5ce222 8.39MB / 12.06MB 0.8s
+#11 sha256:0373269344dc260a94623aecbafee3cf336984ad3bbe8a49ac047d85aa69be9b 1.27MB / 1.27MB 0.7s done
+#11 sha256:0ba3a3e89cd986f09d548ebfd13261fd4ad86bb310bb69923010538e0c5ce222 12.06MB / 12.06MB 0.9s
+#11 sha256:0ba3a3e89cd986f09d548ebfd13261fd4ad86bb310bb69923010538e0c5ce222 12.06MB / 12.06MB 0.9s done
+#11 sha256:acd43e9bebc37bc4ba7a5f47bd7598913337803e53d468f37d940f11f5d5f1ef 2.10MB / 30.21MB 0.9s
+#11 sha256:acd43e9bebc37bc4ba7a5f47bd7598913337803e53d468f37d940f11f5d5f1ef 5.24MB / 30.21MB 1.4s
+#11 sha256:acd43e9bebc37bc4ba7a5f47bd7598913337803e53d468f37d940f11f5d5f1ef 7.34MB / 30.21MB 1.7s
+#11 sha256:acd43e9bebc37bc4ba7a5f47bd7598913337803e53d468f37d940f11f5d5f1ef 9.44MB / 30.21MB 1.8s
+#11 sha256:acd43e9bebc37bc4ba7a5f47bd7598913337803e53d468f37d940f11f5d5f1ef 11.53MB / 30.21MB 2.0s
+#11 sha256:acd43e9bebc37bc4ba7a5f47bd7598913337803e53d468f37d940f11f5d5f1ef 16.78MB / 30.21MB 2.3s
+#11 sha256:acd43e9bebc37bc4ba7a5f47bd7598913337803e53d468f37d940f11f5d5f1ef 19.92MB / 30.21MB 2.4s
+#11 sha256:acd43e9bebc37bc4ba7a5f47bd7598913337803e53d468f37d940f11f5d5f1ef 22.02MB / 30.21MB 2.6s
+#11 sha256:acd43e9bebc37bc4ba7a5f47bd7598913337803e53d468f37d940f11f5d5f1ef 25.17MB / 30.21MB 2.7s
+#11 sha256:acd43e9bebc37bc4ba7a5f47bd7598913337803e53d468f37d940f11f5d5f1ef 27.26MB / 30.21MB 2.9s
+#11 sha256:acd43e9bebc37bc4ba7a5f47bd7598913337803e53d468f37d940f11f5d5f1ef 30.21MB / 30.21MB 3.0s done
+#11 sha256:acd43e9bebc37bc4ba7a5f47bd7598913337803e53d468f37d940f11f5d5f1ef 30.21MB / 30.21MB 3.0s done
+#11 extracting sha256:acd43e9bebc37bc4ba7a5f47bd7598913337803e53d468f37d940f11f5d5f1ef
+#11 extracting sha256:acd43e9bebc37bc4ba7a5f47bd7598913337803e53d468f37d940f11f5d5f1ef 0.9s done
+#11 extracting sha256:acd43e9bebc37bc4ba7a5f47bd7598913337803e53d468f37d940f11f5d5f1ef 0.9s done
+#11 extracting sha256:0373269344dc260a94623aecbafee3cf336984ad3bbe8a49ac047d85aa69be9b
+#11 extracting sha256:0373269344dc260a94623aecbafee3cf336984ad3bbe8a49ac047d85aa69be9b 0.2s done
+#11 extracting sha256:0373269344dc260a94623aecbafee3cf336984ad3bbe8a49ac047d85aa69be9b 0.2s done
+#11 extracting sha256:0ba3a3e89cd986f09d548ebfd13261fd4ad86bb310bb69923010538e0c5ce222
+#11 extracting sha256:0ba3a3e89cd986f09d548ebfd13261fd4ad86bb310bb69923010538e0c5ce222 0.4s done
+#11 extracting sha256:0ba3a3e89cd986f09d548ebfd13261fd4ad86bb310bb69923010538e0c5ce222 0.4s done
+#11 extracting sha256:70b4f81c82dc6ea2a5fc08c59c75940cc3f45dad8e2038b7773cd1b6ac24c7a0 done
+#11 DONE 4.6s
+
+#15 [processor-prerace stage-0 2/6] COPY --from=ghcr.io/astral-sh/uv:0.11.32 /uv /bin/uv
+#15 DONE 0.5s
+
+#16 [processor-prerace stage-0 3/6] WORKDIR /app
+#16 DONE 0.0s
+
+#17 [trainer-prerace stage-0 4/6] COPY pyproject.toml uv.lock ./
+#17 DONE 0.0s
+
+#18 [processor-prerace stage-0 4/6] COPY pyproject.toml uv.lock ./
+#18 DONE 0.0s
+
+#19 [collector stage-0 4/6] COPY pyproject.toml uv.lock ./
+#19 DONE 0.0s
+
+#20 [trainer-inrace stage-0 5/6] RUN uv sync --frozen --no-dev
+#20 1.129 Using CPython 3.12.16 interpreter at: /usr/local/bin/python3
+#20 1.129 Creating virtual environment at: .venv
+#20 2.997 Downloading cryptography (4.5MiB)
+#20 3.271 Downloading lightgbm (3.2MiB)
+#20 3.303 Downloading aiohttp (1.8MiB)
+#20 3.316 Downloading grpcio (6.7MiB)
+#20 3.316 Downloading numpy (15.0MiB)
+#20 3.316 Downloading pandas (9.8MiB)
+#20 3.316 Downloading pyarrow (48.5MiB)
+#20 3.316 Downloading scipy (32.4MiB)
+#20 3.316 Downloading scikit-learn (8.5MiB)
+#20 3.316 Downloading interpret-core (14.9MiB)
+#20 ...
+
+#21 [collector stage-0 5/6] RUN uv sync --frozen --no-dev
+#21 1.131 Using CPython 3.12.16 interpreter at: /usr/local/bin/python3
+#21 1.131 Creating virtual environment at: .venv
+#21 3.569 Downloading pandas (11.2MiB)
+#21 3.578 Downloading kiwisolver (1.2MiB)
+#21 3.584 Downloading numpy (15.0MiB)
+#21 3.588 Downloading cryptography (4.5MiB)
+#21 3.590 Downloading rapidfuzz (1.3MiB)
+#21 3.605 Downloading pillow (6.0MiB)
+#21 3.606 Downloading aiohttp (1.8MiB)
+#21 3.610 Downloading matplotlib (10.2MiB)
+#21 3.611 Downloading pydantic-core (2.0MiB)
+#21 3.612 Downloading grpcio (6.7MiB)
+#21 3.615 Downloading scipy (32.4MiB)
+#21 3.615 Downloading fonttools (5.2MiB)
+#21 3.617 Downloading pyarrow (48.5MiB)
+#21 ...
+
+#20 [trainer-inrace stage-0 5/6] RUN uv sync --frozen --no-dev
+#20 8.080  Downloaded aiohttp
+#20 8.884  Downloaded lightgbm
+#20 ...
+
+#22 [processor-prerace stage-0 5/6] RUN uv sync --frozen --no-dev
+#22 1.129 Using CPython 3.12.16 interpreter at: /usr/local/bin/python3
+#22 1.129 Creating virtual environment at: .venv
+#22 3.303 Downloading grpcio (6.7MiB)
+#22 3.305 Downloading pyarrow (48.5MiB)
+#22 3.350 Downloading cryptography (4.5MiB)
+#22 3.358 Downloading aiohttp (1.8MiB)
+#22 3.363 Downloading pandas (9.8MiB)
+#22 3.365 Downloading numpy (15.0MiB)
+#22 5.794  Downloaded aiohttp
+#22 9.006  Downloaded cryptography
+#22 9.214  Downloaded grpcio
+#22 ...
+
+#20 [trainer-inrace stage-0 5/6] RUN uv sync --frozen --no-dev
+#20 10.99  Downloaded cryptography
+#20 13.53  Downloaded grpcio
+#20 14.34  Downloaded scikit-learn
+#20 15.21  Downloaded pandas
+#20 ...
+
+#21 [collector stage-0 5/6] RUN uv sync --frozen --no-dev
+#21 14.92  Downloaded kiwisolver
+#21 15.84  Downloaded rapidfuzz
+#21 18.09  Downloaded pydantic-core
+#21 18.27  Downloaded aiohttp
+#21 ...
+
+#22 [processor-prerace stage-0 5/6] RUN uv sync --frozen --no-dev
+#22 13.85  Downloaded pandas
+#22 14.32  Downloaded numpy
+#22 19.85  Downloaded pyarrow
+#22 19.85 Prepared 44 packages in 18.70s
+#22 20.22 Installed 44 packages in 367ms
+#22 20.22  + aiohappyeyeballs==2.7.1
+#22 20.22  + aiohttp==3.14.4
+#22 20.22  + aiosignal==1.4.0
+#22 20.22  + attrs==26.1.0
+#22 20.22  + certifi==2026.7.22
+#22 20.22  + cffi==2.1.1
+#22 20.22  + charset-normalizer==3.5.2
+#22 20.22  + cryptography==50.0.2
+#22 20.22  + decorator==5.3.1
+#22 20.22  + frozenlist==1.8.0
+#22 20.22  + fsspec==2026.9.0
+#22 20.22  + gcsfs==2026.10.0
+#22 20.22  + google-api-core==2.42.0
+#22 20.22  + google-auth==2.61.0
+#22 20.22  + google-auth-oauthlib==1.5.0
+#22 20.22  + google-cloud-core==2.8.0
+#22 20.22  + google-cloud-storage==3.17.0
+#22 20.22  + google-cloud-storage-control==1.16.0
+#22 20.22  + google-crc32c==1.9.0
+#22 20.22  + google-resumable-media==2.11.0
+#22 20.22  + googleapis-common-protos==1.75.5
+#22 20.22  + grpc-google-iam-v1==0.14.5
+#22 20.22  + grpcio==1.84.0
+#22 20.22  + grpcio-status==1.84.0
+#22 20.22  + idna==3.20
+#22 20.22  + multidict==6.9.1
+#22 20.22  + numpy==2.5.3
+#22 20.22  + oauthlib==4.0.0
+#22 20.22  + opentelemetry-api==1.45.1
+#22 20.22  + pandas==3.0.6
+#22 20.22  + propcache==0.5.4
+#22 20.22  + proto-plus==1.29.0
+#22 20.22  + protobuf==7.36.2
+#22 20.22  + pyarrow==26.0.0
+#22 20.22  + pyasn1==0.6.4
+#22 20.22  + pyasn1-modules==0.4.2
+#22 20.22  + pycparser==3.11
+#22 20.22  + python-dateutil==2.9.0.post0
+#22 20.22  + requests==2.34.2
+#22 20.22  + requests-oauthlib==2.0.0
+#22 20.22  + six==1.17.0
+#22 20.22  + typing-extensions==4.16.0
+#22 20.22  + urllib3==2.8.0
+#22 20.22  + yarl==1.25.1
+#22 DONE 22.6s
+
+#23 [processor-inrace stage-0 6/6] COPY . .
+#23 DONE 0.4s
+
+#24 [processor-prerace] exporting to image
+#24 exporting layers
+#24 ...
+
+#20 [trainer-inrace stage-0 5/6] RUN uv sync --frozen --no-dev
+#20 18.99  Downloaded interpret-core
+#20 19.53  Downloaded numpy
+#20 24.47  Downloaded scipy
+#20 24.63  Downloaded pyarrow
+#20 24.63 Prepared 52 packages in 23.48s
+#20 24.90 Installed 52 packages in 267ms
+#20 24.90  + aiohappyeyeballs==2.7.1
+#20 24.90  + aiohttp==3.14.4
+#20 24.90  + aiosignal==1.4.0
+#20 24.90  + attrs==26.1.0
+#20 24.90  + certifi==2026.7.22
+#20 24.90  + cffi==2.1.1
+#20 24.90  + charset-normalizer==3.5.2
+#20 24.90  + cloudpickle==3.1.2
+#20 24.90  + cryptography==50.0.2
+#20 24.90  + decorator==5.3.1
+#20 24.90  + frozenlist==1.8.0
+#20 24.90  + fsspec==2026.9.0
+#20 24.90  + gcsfs==2026.10.0
+#20 24.90  + google-api-core==2.42.0
+#20 24.90  + google-auth==2.61.0
+#20 24.90  + google-auth-oauthlib==1.5.0
+#20 24.90  + google-cloud-core==2.8.0
+#20 24.90  + google-cloud-storage==3.17.0
+#20 24.90  + google-cloud-storage-control==1.16.0
+#20 24.90  + google-crc32c==1.9.0
+#20 24.90  + google-resumable-media==2.11.0
+#20 24.90  + googleapis-common-protos==1.75.5
+#20 24.90  + grpc-google-iam-v1==0.14.5
+#20 24.90  + grpcio==1.84.0
+#20 24.90  + grpcio-status==1.84.0
+#20 24.90  + idna==3.20
+#20 24.90  + interpret-core==0.7.8
+#20 24.90  + joblib==1.6.0
+#20 24.90  + lightgbm==4.7.0
+#20 24.90  + multidict==6.9.1
+#20 24.90  + narwhals==2.26.0
+#20 24.90  + numpy==2.5.3
+#20 24.90  + oauthlib==4.0.0
+#20 24.90  + opentelemetry-api==1.45.1
+#20 24.90  + pandas==3.0.6
+#20 24.90  + propcache==0.5.4
+#20 24.90  + proto-plus==1.29.0
+#20 24.90  + protobuf==7.36.2
+#20 24.90  + pyarrow==26.0.0
+#20 24.90  + pyasn1==0.6.4
+#20 24.90  + pyasn1-modules==0.4.2
+#20 24.90  + pycparser==3.11
+#20 24.90  + python-dateutil==2.9.0.post0
+#20 24.90  + requests==2.34.2
+#20 24.90  + requests-oauthlib==2.0.0
+#20 24.90  + scikit-learn==1.9.1
+#20 24.90  + scipy==1.18.1
+#20 24.90  + six==1.17.0
+#20 24.90  + threadpoolctl==3.7.0
+#20 24.90  + typing-extensions==4.16.0
+#20 24.90  + urllib3==2.8.0
+#20 24.90  + yarl==1.25.1
+#20 DONE 25.3s
+
+#25 [trainer-inrace stage-0 6/6] COPY . .
+#25 DONE 0.3s
+
+#26 [trainer-prerace] exporting to image
+#26 ...
+
+#21 [collector stage-0 5/6] RUN uv sync --frozen --no-dev
+#21 23.53  Downloaded cryptography
+#21 24.60  Downloaded fonttools
+#21 25.00  Downloaded pillow
+#21 25.41  Downloaded grpcio
+#21 26.30  Downloaded matplotlib
+#21 26.80  Downloaded pandas
+#21 27.22  Downloaded numpy
+#21 30.72  Downloaded scipy
+#21 31.34  Downloaded pyarrow
+#21 31.34 Prepared 74 packages in 30.19s
+#21 32.08 Installed 74 packages in 742ms
+#21 32.08  + aiohappyeyeballs==2.7.1
+#21 32.08  + aiohttp==3.14.4
+#21 32.08  + aiosignal==1.4.0
+#21 32.08  + annotated-types==0.8.0
+#21 32.08  + anyio==4.15.1
+#21 32.08  + attrs==26.1.0
+#21 32.08  + cattrs==26.2.1
+#21 32.08  + certifi==2026.7.22
+#21 32.08  + cffi==2.1.1
+#21 32.08  + charset-normalizer==3.5.2
+#21 32.08  + contourpy==1.4.0
+#21 32.08  + cryptography==50.0.2
+#21 32.08  + cycler==0.12.1
+#21 32.08  + decorator==5.3.1
+#21 32.08  + fastf1==3.8.3
+#21 32.08  + fonttools==4.66.1
+#21 32.08  + frozenlist==1.8.0
+#21 32.08  + fsspec==2026.9.0
+#21 32.08  + gcsfs==2026.10.0
+#21 32.08  + google-api-core==2.42.0
+#21 32.08  + google-auth==2.61.0
+#21 32.08  + google-auth-oauthlib==1.5.0
+#21 32.08  + google-cloud-core==2.8.0
+#21 32.08  + google-cloud-storage==3.17.0
+#21 32.08  + google-cloud-storage-control==1.16.0
+#21 32.08  + google-crc32c==1.9.0
+#21 32.08  + google-resumable-media==2.11.0
+#21 32.08  + googleapis-common-protos==1.75.5
+#21 32.08  + grpc-google-iam-v1==0.14.5
+#21 32.08  + grpcio==1.84.0
+#21 32.08  + grpcio-status==1.84.0
+#21 32.08  + h11==0.16.0
+#21 32.08  + httpcore==1.0.9
+#21 32.08  + httpx==0.28.1
+#21 32.08  + idna==3.20
+#21 32.08  + kiwisolver==1.5.1
+#21 32.08  + matplotlib==3.11.2
+#21 32.08  + msgpack==1.1.2
+#21 32.08  + multidict==6.9.1
+#21 32.08  + numpy==2.5.3
+#21 32.08  + oauthlib==4.0.0
+#21 32.08  + opentelemetry-api==1.45.1
+#21 32.08  + packaging==26.3
+#21 32.08  + pandas==2.3.3
+#21 32.08  + pillow==12.3.0
+#21 32.08  + platformdirs==4.12.4
+#21 32.08  + propcache==0.5.4
+#21 32.08  + proto-plus==1.29.0
+#21 32.08  + protobuf==7.36.2
+#21 32.08  + pyarrow==26.0.0
+#21 32.08  + pyasn1==0.6.4
+#21 32.08  + pyasn1-modules==0.4.2
+#21 32.08  + pycparser==3.11
+#21 32.08  + pydantic==2.14.0
+#21 32.08  + pydantic-core==2.50.0
+#21 32.08  + pyjwt==2.15.1
+#21 32.08  + pyparsing==3.3.3
+#21 32.08  + python-dateutil==2.9.0.post0
+#21 32.08  + pytz==2026.5
+#21 32.08  + rapidfuzz==3.14.6
+#21 32.08  + requests==2.34.2
+#21 32.08  + requests-cache==1.3.3
+#21 32.08  + requests-oauthlib==2.0.0
+#21 32.08  + scipy==1.18.1
+#21 32.08  + signalrcore==1.0.2
+#21 32.08  + six==1.17.0
+#21 32.08  + timple==0.1.8
+#21 32.08  + typing-extensions==4.16.0
+#21 32.08  + typing-inspection==0.4.4
+#21 32.08  + tzdata==2026.5
+#21 32.08  + url-normalize==3.0.1
+#21 32.08  + urllib3==2.8.0
+#21 32.08  + websockets==17.2
+#21 32.08  + yarl==1.25.1
+#21 DONE 33.1s
+
+#27 [trainer-inrace] exporting to image
+#27 ...
+
+#28 [processor-inrace] exporting to image
+#28 ...
+
+#29 [collector stage-0 6/6] COPY . .
+#29 DONE 0.4s
+
+#27 [trainer-inrace] exporting to image
+#27 ...
+
+#30 [collector] exporting to image
+#30 exporting layers
+#30 ...
+
+#28 [processor-inrace] exporting to image
+#28 exporting layers 22.9s done
+#28 exporting manifest sha256:b7bdf2ee6b58b079a17c4ac97da17b17e3c6ce78f377bca9f14f9f98c29bf6dc 0.0s done
+#28 exporting config sha256:0c9edd38c37d877eb04d02f7412f4347cf5ee8f63045ef9d18a7b143e73674dd 0.0s done
+#28 exporting attestation manifest sha256:91821d375149bde9fbf755fa758880f9cde47a5b356d4d28eb6fd35dfb73d2a0 0.0s done
+#28 exporting manifest list sha256:4f0fc26c8f00def607a54fe4fab66dffc1df731c2f75d665d460f5398c92c577 0.0s done
+#28 naming to docker.io/library/ac215_f1whylap-processor-inrace:latest
+#28 naming to docker.io/library/ac215_f1whylap-processor-inrace:latest 0.0s done
+#28 unpacking to docker.io/library/ac215_f1whylap-processor-inrace:latest
+#28 ...
+
+#24 [processor-prerace] exporting to image
+#24 exporting layers 22.8s done
+#24 exporting manifest sha256:2db8aa9890ec4882048142bfe46d3442e69221b83938a0e871590f3fbd6fef74 0.0s done
+#24 exporting config sha256:e08f9da1f872ea588764276e8ab5092272e7b7d571ec4eeb7d7abf65f7bce1a2 0.0s done
+#24 exporting attestation manifest sha256:9602a57ff7fd8252a57f6e97b5e2ca4799ea4bac058a1c29d95241846dccc737 0.0s done
+#24 exporting manifest list sha256:6bfe44453cf5dab020f85c92fd205f4806f775e0e9e34aefeec3f29c615f602c 0.0s done
+#24 naming to docker.io/library/ac215_f1whylap-processor-prerace:latest 0.0s done
+#24 unpacking to docker.io/library/ac215_f1whylap-processor-prerace:latest
+#24 ...
+
+#28 [processor-inrace] exporting to image
+#28 unpacking to docker.io/library/ac215_f1whylap-processor-inrace:latest 11.6s done
+#28 DONE 34.7s
+
+#24 [processor-prerace] exporting to image
+#24 unpacking to docker.io/library/ac215_f1whylap-processor-prerace:latest 11.6s done
+#24 DONE 34.7s
+
+#27 [trainer-inrace] exporting to image
+#27 ...
+
+#31 [processor-prerace] resolving provenance for metadata file
+#31 DONE 0.1s
+
+#32 [processor-inrace] resolving provenance for metadata file
+#32 DONE 0.1s
+
+#26 [trainer-prerace] exporting to image
+#26 exporting layers 45.5s done
+#26 exporting manifest sha256:1beca8123bb59a8dcf2b1aaa4890c459a679bd680a53b37d51f893c567b430ee 0.0s done
+#26 exporting config sha256:92a3d8a81d07b6b7e31e4a0a962cd7b640ead0f2198074ad451f7b6a6232387b 0.0s done
+#26 exporting attestation manifest sha256:2cd3d8b9c960a7933b015d3a8809dd441c5db1ead9068a05b8981feda633c08d 0.0s done
+#26 exporting manifest list sha256:b88a5063aec7d9bd1d0c8336a98b4df9d858280ebfeeec357915dded9fbacdc7 0.0s done
+#26 naming to docker.io/library/ac215_f1whylap-trainer-prerace:latest
+#26 naming to docker.io/library/ac215_f1whylap-trainer-prerace:latest 0.0s done
+#26 unpacking to docker.io/library/ac215_f1whylap-trainer-prerace:latest
+#26 ...
+
+#30 [collector] exporting to image
+#30 exporting layers 45.0s done
+#30 exporting manifest sha256:30b4c837116bd11fc346e18c23d8bf2553fb2f0f93bac5f34ddca8107b8a6593 0.0s done
+#30 exporting config sha256:47347adf7b78be705d783d40f906f7f8fbe55a1b30c276b891ff45ff7a747fac 0.0s done
+#30 exporting attestation manifest sha256:48f95c75d8c02f37d0ed1722df826534535469df17d654b4b8f4324160f926b4
+#30 exporting attestation manifest sha256:48f95c75d8c02f37d0ed1722df826534535469df17d654b4b8f4324160f926b4 0.1s done
+#30 exporting manifest list sha256:3f7019397dfba7ae4e1698ef25dcd154dc08daa8cbb9822ee0d4b50d77af9660
+#30 exporting manifest list sha256:3f7019397dfba7ae4e1698ef25dcd154dc08daa8cbb9822ee0d4b50d77af9660 0.1s done
+#30 naming to docker.io/library/ac215_f1whylap-collector:latest 0.0s done
+#30 unpacking to docker.io/library/ac215_f1whylap-collector:latest
+#30 ...
+
+#27 [trainer-inrace] exporting to image
+#27 exporting layers 45.5s done
+#27 exporting manifest sha256:b7958c6d203ecffe3b598c057423af28e7e3b5967012046f1c32eb05e3a3426b 0.0s done
+#27 exporting config sha256:7f4b6f0dce7a1d702bf412a62257051a3c00aa70bb5568e827700a367e2a21f9 0.0s done
+#27 exporting attestation manifest sha256:1253e7353e55b14ca643dfce90f9b98a485dafcd6a646c4a93bb771f55342406 0.0s done
+#27 exporting manifest list sha256:9d9985896dc2d2c7895245cb123855acb2acff94bb14d503d90d16b7f479299e 0.0s done
+#27 naming to docker.io/library/ac215_f1whylap-trainer-inrace:latest done
+#27 unpacking to docker.io/library/ac215_f1whylap-trainer-inrace:latest
+#27 unpacking to docker.io/library/ac215_f1whylap-trainer-inrace:latest 13.7s done
+#27 DONE 59.4s
+
+#26 [trainer-prerace] exporting to image
+#26 unpacking to docker.io/library/ac215_f1whylap-trainer-prerace:latest 13.8s done
+#26 DONE 59.4s
+
+#30 [collector] exporting to image
+#30 ...
+
+#33 [trainer-prerace] resolving provenance for metadata file
+#33 DONE 0.2s
+
+#34 [trainer-inrace] resolving provenance for metadata file
+#34 DONE 0.0s
+
+#30 [collector] exporting to image
+#30 unpacking to docker.io/library/ac215_f1whylap-collector:latest 10.0s done
+#30 DONE 55.4s
+
+#35 [collector] resolving provenance for metadata file
+#35 DONE 0.0s
+ Image ac215_f1whylap-processor-inrace Built 
+ Image ac215_f1whylap-trainer-inrace Built 
+ Image ac215_f1whylap-collector Built 
+ Image ac215_f1whylap-processor-prerace Built 
+ Image ac215_f1whylap-trainer-prerace Built 
+ Network ac215_f1whylap_default Creating 
+ Network ac215_f1whylap_default Creating 
+ Network ac215_f1whylap_default Created 
+ Network ac215_f1whylap_default Created 
+ Container ac215_f1whylap-collector-1 Creating 
+ Container ac215_f1whylap-collector-1 Created 
+ Container ac215_f1whylap-processor-inrace-1 Creating 
+ Container ac215_f1whylap-processor-prerace-1 Creating 
+ Container ac215_f1whylap-processor-inrace-1 Created 
+ Container ac215_f1whylap-trainer-inrace-1 Creating 
+ Container ac215_f1whylap-processor-prerace-1 Created 
+ Container ac215_f1whylap-trainer-prerace-1 Creating 
+ Container ac215_f1whylap-trainer-inrace-1 Created 
+ Container ac215_f1whylap-trainer-prerace-1 Created 
+Attaching to trainer-inrace-1, trainer-prerace-1
+ Container ac215_f1whylap-collector-1 Starting 
+ Container ac215_f1whylap-collector-1 Started 
+ Container ac215_f1whylap-collector-1 Waiting 
+ Container ac215_f1whylap-collector-1 Waiting 
+ Container ac215_f1whylap-collector-1 Exited 
+ Container ac215_f1whylap-processor-inrace-1 Starting 
+ Container ac215_f1whylap-collector-1 Exited 
+ Container ac215_f1whylap-processor-prerace-1 Starting 
+ Container ac215_f1whylap-processor-inrace-1 Started 
+ Container ac215_f1whylap-processor-inrace-1 Waiting 
+ Container ac215_f1whylap-processor-prerace-1 Started 
+ Container ac215_f1whylap-processor-prerace-1 Waiting 
+ Container ac215_f1whylap-processor-prerace-1 Exited 
+ Container ac215_f1whylap-trainer-prerace-1 Starting 
+ Container ac215_f1whylap-trainer-prerace-1 Started 
+trainer-prerace-1  | {"severity": "INFO", "message": "[train-prerace] start", "event": "step_start", "step": "train-prerace", "data_version": "v0.2", "model_version": "prerace-v0.2", "output": "/data/models/prerace-v0.2"}
+trainer-prerace-1  | {"severity": "INFO", "message": "[train-prerace] 3435 rows, 172 races from processed/v0.2", "event": "input_loaded", "step": "train-prerace", "rows": 3435, "races": 172}
+trainer-prerace-1  | {"severity": "INFO", "message": "[train-prerace] SHAP for 6870 rows, sums verified", "event": "shap_computed", "step": "train-prerace", "rows": 6870, "importance": {"expanded": {"QualiPosition": 0.0247, "GridPosition": 0.01425, "DriverForm3": 0.00756, "DriverPodiumRate3": 0.00603, "TeamForm3": 0.00136, "Q1Missing": 0.00047, "PriorRaceCount": 0.00022, "PitLaneStart": 0.00018, "QualiGapPct": 0.00018, "QualiPositionMissing": 0.00017}, "original": {"QualiPosition": 0.02567, "GridPosition": 0.01363, "DriverForm3": 0.01197}}}
+trainer-prerace-1  | done: model saved to /data/models/prerace-v0.2
+trainer-prerace-1  | {"severity": "INFO", "message": "[train-prerace] done in 10.8s", "event": "step_done", "step": "train-prerace", "duration_s": 10.8, "data_version": "v0.2", "model_version": "prerace-v0.2", "output": "/data/models/prerace-v0.2", "split_counts": {"train": {"rows": 2038, "races": 102}, "validation": {"rows": 439, "races": 22}, "test": {"rows": 958, "races": 48}}, "test_metrics": {"original": {"rows": 958, "races": 48, "mae": 3.121185784967212, "rmse": 4.028295300371629, "r2": 0.5102063124115936, "winner_pick_accuracy": 0.5833333333333334, "podium_overlap": 0.7013888888888888, "podium_exact": 0.2708333333333333, "win_brier": 0.03211979260048797, "podium_brier": 0.06368730349069833, "win_auc": 0.9567193223443224, "podium_auc": 0.9342751842751844}, "expanded": {"rows": 958, "races": 48, "mae": 3.147504440369066, "rmse": 4.060246438677605, "r2": 0.5024057278276137, "winner_pick_accuracy": 0.5416666666666666, "podium_overlap": 0.7152777777777777, "podium_exact": 0.3125, "win_brier": 0.03209670609083592, "podium_brier": 0.07165030464436502, "win_auc": 0.9544299450549449, "podium_auc": 0.922783579033579}, "grid": {"rows": 958, "races": 48, "mae": 3.1189979123173277, "rmse": 4.521117234029807, "r2": 0.38303273555815154, "winner_pick_accuracy": 0.5625, "podium_overlap": 0.7083333333333334, "podium_exact": 0.2708333333333333, "win_brier": 0.04384133611691023, "podium_brier": 0.08768267223382047, "win_auc": 0.7697115384615385, "podium_auc": 0.8283681408681409}, "historical_grid": {"rows": 958, "races": 48, "mae": 3.240515318470839, "rmse": 4.126783049891966, "r2": 0.48596361526788756, "winner_pick_accuracy": 0.5625, "podium_overlap": 0.7083333333333334, "podium_exact": 0.2708333333333333, "win_brier": 0.031528079752436974, "podium_brier": 0.06413031225130271, "win_auc": 0.9384615384615385, "podium_auc": 0.925982800982801}}, "checks": {"past_only_history": true, "season_resets": true, "unique_keys": true, "probability_bounds_and_order": true, "training_only_imputation": true, "shap_adds_up_to_win_probability": true}}
+[Ktrainer-prerace-1 exited with code 0
+ Container ac215_f1whylap-processor-inrace-1 Exited 
+ Container ac215_f1whylap-trainer-inrace-1 Starting 
+ Container ac215_f1whylap-trainer-inrace-1 Started 
+trainer-inrace-1   | {"severity": "INFO", "message": "[train-inrace] start", "event": "step_start", "step": "train-inrace", "data_version": "v0.2", "model_version": "inrace-logreg-v0.2", "output": "/data/models/inrace-logreg-v0.2"}
+trainer-inrace-1   | {"severity": "INFO", "message": "[train-inrace] 187139 rows from /data/processed/v0.2/inrace.parquet", "event": "input_loaded", "step": "train-inrace", "rows": 187139, "races": 170}
+trainer-inrace-1   | done: model saved to /data/models/inrace-logreg-v0.2
+trainer-inrace-1   | {"severity": "INFO", "message": "[train-inrace] done in 6.5s", "event": "step_done", "step": "train-inrace", "duration_s": 6.5, "data_version": "v0.2", "model_version": "inrace-logreg-v0.2", "output": "/data/models/inrace-logreg-v0.2", "train_races": 124, "test_races": 46, "test_metrics": {"rows": 51106, "win_brier": {"model": 0.022508639424328975, "leader_baseline": 0.02586780417172152}, "podium_brier": {"model": 0.05073086831173516, "top3_baseline": 0.06508042108558681}, "winner_top_pick": {"model": 0.7801009372746935, "leader_baseline": 0.761715933669791}}}
+[Ktrainer-inrace-1 exited with code 0
+# exit=0 2026-11-10T18:34:46Z

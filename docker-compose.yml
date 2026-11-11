@@ -89,8 +89,11 @@ services:
     env_file: *runtime-env
     environment:
       WHYLAP_ARTIFACT_ROOT: /app/data/artifacts
+      # Per-lap explanation packs (with SHAP factors) and the stdlib renderers that read them
+      WHYLAP_EXPLANATION_ROOT: /app/data/artifacts/explanations
     volumes:
       - ./data/artifacts:/app/data/artifacts:ro
+      - ./src/model-trainer/explain:/app/src/model-trainer/explain:ro
     ports:
       - "8000:8000"
     # Healthy once /api/health answers (Python urllib, since the slim image has no curl)

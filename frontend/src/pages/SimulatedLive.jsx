@@ -14,6 +14,7 @@ import DriverCard from '../components/DriverCard.jsx'
 import RaceChat from '../components/RaceChat.jsx'
 import { ProgressBuffer, lapCrossings, clock } from '../data/replay.js'
 import StartLights from '../components/StartLights.jsx'
+import { explainable } from '../data/mlFamiliarity.js'
 
 // How fast race time runs against wall-clock time. A Mexico lap is about 80 seconds, so 4x puts
 // a lap on screen every 20 seconds - fast enough to watch, slow enough to read the commentary.
@@ -293,7 +294,7 @@ export default function SimulatedLive() {
     setExplainNote('')
     if (!raceId || !lap || !favourite?.driverId || !comparable.length) return undefined
     const controller = new AbortController()
-    Promise.all(comparable.map((id) => api.raceExplanation(raceId, lap, favourite.driverId, id, { signal: controller.signal })
+    Promise.all(explainable(comparable, race).map((id) => api.raceExplanation(raceId, lap, favourite.driverId, id, { signal: controller.signal })
       .then((value) => [shortName(id), value, null])
       .catch((e) => { if (e.name === 'AbortError') throw e; return [shortName(id), null, e] })))
       .then((results) => {
@@ -306,7 +307,13 @@ export default function SimulatedLive() {
       })
       .catch(() => {})
     return () => controller.abort()
-  }, [raceId, lap, favourite?.driverId, comparable])
+  }, [raceId, lap, favourite?.driverId, comparable, race])
+
+  // Who and which lap the explanation on screen is actually about, from the response itself. The
+  // favourite can change between the request and the answer, and a label taken from the current
+  // snapshot then names a different car from the one the sentences describe.
+  const explained = explanations[shortName(inRaceModelId)] || Object.values(explanations)[0]
+  const explainedCode = snapshot?.drivers?.find((d) => d.driverId === explained?.driverId)?.code
 
   const series = useMemo(() => {
     if (!laps.length || !snapshot) return []
@@ -419,7 +426,7 @@ export default function SimulatedLive() {
           <select value={raceId} onChange={(event) => changeRace(event.target.value)}>
             {playable.map((item) => (
               <option key={item.raceId} value={item.raceId}>
-                {item.name}{item.capabilities?.explanations ? ' — full explanations' : ''}
+                {item.name}
               </option>
             ))}
           </select>
@@ -502,7 +509,10 @@ export default function SimulatedLive() {
                 onSelect={selectByCar} lap={lap} />
               {snapshot ? (
                 <RaceCommentary snapshot={snapshot} activeModel={inRaceModelId}
-                  mode="simulatedLive" raceId={raceId} />
+                  mode="simulatedLive" raceId={raceId}
+                  why={explained?.plain?.length
+                    ? { lap: explained.lap, driver: explainedCode, lines: explained.plain }
+                    : null} />
               ) : (
                 <div className="commentary">
                   <div className="commentary-head"><b>Commentary</b><span className="small muted">pre-race</span></div>
@@ -563,7 +573,7 @@ export default function SimulatedLive() {
             explanations={explanations}
             models={snapshot.models}
             active={activeShort}
-            driverCode={favourite?.code}
+            driverCode={explainedCode || favourite?.code}
             lap={lap}
             note={explainNote}
           />

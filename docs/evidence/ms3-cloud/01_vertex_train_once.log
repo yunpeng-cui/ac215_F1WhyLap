@@ -1,0 +1,60 @@
+# Vertex AI custom job: fit the three in-race models on every race before 2024 R20 and score them.
+# No --out: fit and score only, nothing published. Same image and REST call as the weekly schedule.
+$ curl -X POST -H "Authorization: Bearer $(gcloud auth print-access-token)" -H 'Content-Type: application/json' \
+    https://us-east1-aiplatform.googleapis.com/v1/projects/ac215-f1whylap/locations/us-east1/customJobs -d @deploy/train-once.json
+2026-11-11T04:11:01Z
+{
+  "name": "projects/533259670870/locations/us-east1/customJobs/998795469318520832",
+  "displayName": "whylap-train-once",
+  "state": "JOB_STATE_PENDING",
+  "createTime": "2026-11-11T04:11:02.602545Z"
+}
+
+$ gcloud ai custom-jobs describe 998795469318520832 --region=us-east1 --format="yaml(displayName,state,createTime,startTime,endTime,jobSpec.workerPoolSpecs[0].machineSpec,jobSpec.workerPoolSpecs[0].containerSpec)"
+createTime: '2026-11-11T04:11:02.602545Z'
+displayName: whylap-train-once
+endTime: '2026-11-11T04:23:32Z'
+jobSpec:
+  workerPoolSpecs:
+  - containerSpec:
+      args:
+      - --processed
+      - data/processed/v0.4
+      - --before-season
+      - '2024'
+      - --before-round
+      - '20'
+      - --pull
+      command:
+      - python
+      - scripts/retrain_job.py
+      imageUri: us-east1-docker.pkg.dev/ac215-f1whylap/whylap/retrain:loop
+    machineSpec:
+      machineType: n1-standard-4
+startTime: '2026-11-11T04:21:01Z'
+state: JOB_STATE_SUCCEEDED
+
+$ gcloud logging read 'resource.type="ml_job" AND resource.labels.job_id="998795469318520832"' --order=asc --format="value(timestamp,severity,textPayload)"
+2026-11-11T04:11:03.102815305Z INFO Waiting for job to be provisioned.
+2026-11-11T04:11:03.112839623Z INFO Vertex AI is provisioning job running framework. First time usage might take couple of minutes, and subsequent runs can be much faster.   [this line repeated every 5 s, 92 times, until 04:18:39]
+2026-11-11T04:18:39.217199739Z INFO Vertex AI is setting up this job.
+2026-11-11T04:18:39.392054516Z INFO Waiting for training program to start.
+2026-11-11T04:18:40.393914435Z INFO Job is preparing.
+2026-11-11T04:21:01.419286896Z INFO Job is running.
+2026-11-11T04:21:22.480487830Z INFO [retrain] dvc pull: 10 files fetched and 9 files added
+2026-11-11T04:21:22.480501342Z INFO [retrain] start
+2026-11-11T04:21:24.480600731Z INFO [retrain] 156,226 rows, 142 races before 2024 round 20
+2026-11-11T04:22:30.280403874Z /app/.venv/lib/python3.12/site-packages/interpret/glassbox/_ebm/_ebm.py:871: UserWarning: Missing values detected. Our visualizations do not currently display missing values. To retain the glassbox nature of t
+2026-11-11T04:22:50.880440114Z /app/.venv/lib/python3.12/site-packages/interpret/glassbox/_ebm/_ebm.py:871: UserWarning: Missing values detected. Our visualizations do not currently display missing values. To retain the glassbox nature of t
+2026-11-11T04:23:04.679953657Z [fit] three-model bundle: condlogit, lightgbm, ebm
+2026-11-11T04:23:04.679976039Z [fit] 156226 rows, 142 races -> /tmp/tmp5f3oonia
+2026-11-11T04:23:04.679977886Z INFO [retrain] condlogit: 0.01930 (no incumbent to compare against)
+2026-11-11T04:23:04.679982990Z INFO [retrain] ebm: 0.01868 (no incumbent to compare against)
+2026-11-11T04:23:04.679984517Z INFO [retrain] lightgbm: 0.02203 (no incumbent to compare against)
+2026-11-11T04:23:04.679986068Z INFO [retrain] tripwire passed on 2024 (in-sample, not a performance estimate)
+2026-11-11T04:23:04.679987498Z INFO [retrain] --out was not given, so nothing was published
+2026-11-11T04:23:04.679988619Z INFO [retrain] done in 102.2s
+2026-11-11T04:23:04.679990031Z INFO [retrain] finished in 117s
+2026-11-11T04:23:32.484196669Z INFO Tearing down training program.
+2026-11-11T04:24:41.219348950Z INFO Finished tearing down training program.
+2026-11-11T04:24:41.539086405Z INFO Job completed successfully.

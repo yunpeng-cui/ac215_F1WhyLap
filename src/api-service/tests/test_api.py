@@ -3,6 +3,7 @@ import json
 
 import main
 import pandas as pd
+import pytest
 from fastapi.testclient import TestClient
 
 # These tests call the real FastAPI app in memory and read the real artifacts in data/artifacts (dvc pull first)
@@ -44,7 +45,7 @@ def test_catalog_uses_real_prerace_artifact():
     # than about the scored artifact, and both are false for far more races than are scored - the
     # page needs them separate so it can offer a race it can replay but cannot explain.
     assert body[0]["capabilities"] == {
-        "preRace": True, "replay": True, "track": False, "explanations": False,
+        "preRace": True, "replay": True, "track": False, "explanations": False, "explainedModels": [],
     }  # fmt: skip
 
 
@@ -263,3 +264,59 @@ def test_qualifying_is_served_from_disk_and_is_not_called_a_grid(tmp_path, monke
     assert body["raceSessionKey"] == 11404 and body["isStartingGrid"] is False
     # Asked for by the race's key, so a caller cannot be handed another weekend's order by accident
     assert client.get("/api/live/qualifying?session_key=99999").status_code == 404
+
+
+# The Why panel's plain version: SHAP factors in points, sentences without jargon, from the same pack
+def test_explanation_has_plain_shap_lines_and_factors():
+    path = next(iter(sorted(main.EXPLANATION_ROOT.glob("*-lightgbm.json"))), None)
+    assert path is not None, "no explanation packs are installed (dvc pull)"
+    body = main.load_explanations(int(path.name[:4]), int(path.name[5:7]), "lightgbm")
+    driver, packs = next(iter(body["drivers"].items()))
+    lap = next(p["lap"] for p in packs if "blocks" in p)
+    race = f"{path.name[:4]}_{path.name[5:7]}"
+    data = client.get(
+        f"/api/races/{race}/explanation?lap={lap}&driver_id={driver}&model_id=inrace-lightgbm-f0f1-v0.4"
+    ).json()
+    assert data["lines"] and data["plain"]
+    assert "chance to win" in data["plain"][0]
+    assert sum(b["points"] for b in data["bars"]) == pytest.approx(data["shap"]["change"], abs=1e-9)
+    text = " ".join(data["plain"])
+    assert driver not in text, "ids are for machines; the plain lines use the name"
+    for jargon in ("logit", "margin", "SHAP", "coefficient"):
+        assert jargon not in text
+    factors = data["factors"]
+    assert all({"factor", "label", "points"} <= set(row) for row in factors)
+    if not data["shap"]["driver"]["cancelled"]:
+        assert sum(row["points"] for row in factors) == pytest.approx(data["shap"]["driver"]["points"], abs=1e-9)
+
+
+def test_prerace_shap_is_attached_when_installed(tmp_path, monkeypatch):
+    rows = main.race_rows(main.load_prerace(), "2024_20")
+    shap = rows[["Season", "Round", "DriverId"]].copy()
+    shap["model"] = "original"
+    shap["referenceProbability"] = 0.05
+    shap["winProbability"] = rows["original_WinProbability"].to_numpy()
+    shap["shap_GridPosition"] = shap["winProbability"] - 0.05
+    shap["shap_QualiPosition"] = 0.0
+    shap["shap_DriverForm3"] = 0.0
+    shap.to_parquet(tmp_path / "shap.parquet")
+    monkeypatch.setattr(main, "PRERACE_DIR", tmp_path)
+    main.load_prerace_shap.cache_clear()
+    try:
+        drivers = client.get("/api/races/2024_20/prerace?model_id=original").json()["drivers"]
+    finally:
+        main.load_prerace_shap.cache_clear()
+    top = drivers[0]["shap"]
+    assert top["factors"][0]["label"] == "grid slot"
+    assert top["referenceProbability"] + sum(f["points"] for f in top["factors"]) == pytest.approx(
+        drivers[0]["winProbability"]
+    )
+    assert "chance to win. Helped by grid slot" in top["plain"]
+    assert "model" not in top["plain"].lower()
+
+
+def test_catalog_lists_which_models_explain_each_race(tmp_path, monkeypatch):
+    for name in ("2024-08-lightgbm.json", "2024-20-condlogit.json", "2024-20-lightgbm.json"):
+        (tmp_path / name).write_text("{}")
+    monkeypatch.setattr(main, "EXPLANATION_ROOT", tmp_path)
+    assert main.explained_models() == {"2024_08": ["lightgbm"], "2024_20": ["condlogit", "lightgbm"]}

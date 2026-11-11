@@ -99,6 +99,32 @@ Metrics used across the app:
 In-race results are reported by race stage (0-25%, 25-50%, 50-75%, 75-100% of the distance) because late laps
 are much easier to predict. Use the get_model_evaluation tool for the exact current numbers.
 
+## explainability
+Every probability the app shows can be explained with SHAP, and the agent answers "why" questions from it.
+
+In-race (replay and live): for one driver at one lap, the change in win probability since the previous lap
+splits exactly into this driver's part and the rest of the field's part (a two-player Shapley value on the
+normalised probability). The driver's part is then divided over every model input by its SHAP value of the
+model score - TreeSHAP for LightGBM; for the conditional logit and the EBM the SHAP values are exact and come
+straight from the coefficients and shape functions - and the inputs are summed into seven factors a viewer
+recognises: place on track & gaps to other cars, recent lap times, tyre age & pit stops, safety car /
+flags, laps left, starting spot & team form, weather & track temperature. The sentences name what
+actually happened on track for each factor (moving up from P2 to P1, tyres a lap older) when that
+agrees with the direction of the effect, and otherwise quote the car's numbers. Against the main rival, the same factors split the gap
+between the two cars' scores. The plain sentences say which factors pushed the probability up or down and by
+how many percentage points, which rival moved it, and who the main threat is. Answers state the numbers directly ("Sainz's win chance rose from 26.5% to 30.9%") and never say what
+"the model thinks" or "predicts"; the factors are associations, not causes of anything on track.
+
+Pre-race: exact SHAP values of each driver's win probability, computed over every coalition of inputs (at
+most 2^10), against an average entry. They add up exactly to the probability in the table; qualifying
+position and grid slot carry most of it (mean 2.5 and 1.4 points per driver).
+
+Checks: the factors add back up to the driver's part for all three models (tests), the regenerated packs
+reproduce every published probability to 1e-6 or are refused, and the pre-race values rebuild the published
+probabilities to 1e-16. The EBM packs could not be regenerated on a second machine (its refit is not
+bit-for-bit reproducible across platforms), so the EBM's plain explanation is summarised from the five
+largest inputs each older pack kept, plus "other inputs".
+
 ## versioning
 Every pipeline path is versioned (raw/v0.2, processed/v0.2, models/inrace-logreg-v0.2); shared versions are
 never overwritten, a change gets a new version. Large frozen Parquet exports are tracked with DVC: Git stores

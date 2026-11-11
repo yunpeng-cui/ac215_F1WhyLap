@@ -315,3 +315,64 @@ def evidence(
     if level is not None:
         pack["level"] = level.to_dict()
     return pack
+
+
+# ---------- SHAP, grouped for viewers ----------
+
+
+def shap_summary(now: Scored, driver: str, change: DeltaExplanation | None, model_version: str) -> dict:
+    """Every input's SHAP part, grouped into the factors in `shap_view`, for one driver at one lap.
+
+    Unlike the evidence pack, which keeps the five largest inputs per block, this sums *all* of
+    them, so the factors add up to the block exactly:
+
+    * `driver.factors`: the driver's share of the change, in points of win probability. The
+      driver/field split is the exact two-player Shapley value; inside the driver's block each
+      input's points are proportional to its SHAP part of the score (see `allocate`).
+    * `field.rivals`: the rivals that moved this driver's number most, with their own factors.
+    * `versus`: against the main rival, each factor's part of the pairwise margin in log-odds -
+      why the model ranks the two the way it does, before anything moved.
+    """
+    from . import shap_view
+
+    level = explain_level(now, driver, top_rivals=1)
+    out = {
+        "version": shap_view.VERSION,
+        "method": shap_view.method(model_version),
+        "probability": level.probability if change is None else change.probability_after,
+        "change": None if change is None else change.probability_after - change.probability_before,
+        "versus": None,
+    }
+    if level.threats:
+        rival = level.threats[0]
+        i, k = now.index(driver), now.index(rival.driver)
+        scale = float(link_scale(now.margin[k], now.margin[i], now.link))
+        parts = scale * (now.contrib[i] - now.contrib[k])
+        out["versus"] = {
+            "rival": rival.driver,
+            "rivalProbability": rival.probability,
+            "factors": shap_view.group(now.terms, parts),
+        }
+    if change is None:
+        return out
+    alloc = change.driver_features
+    out["driver"] = {
+        "points": change.driver_points,
+        "factors": shap_view.group(alloc.terms, alloc.in_points),
+        "cancelled": bool(alloc.cancelled),
+    }
+    # A rival's points are its share of the field block, as in `explain_change`; its factors can
+    # be empty when its own parts cancelled, but the share it moved this driver by is still exact.
+    move = change.field_move
+    total = move.total
+    rivals = [
+        {
+            "driver": name,
+            "points": change.field_points * move.per_rival.get(name, 0.0) / total if total else 0.0,
+            "factors": shap_view.group(a.terms, a.in_points),
+        }
+        for name, a in change.rival_features.items()
+    ]
+    out["field"] = {"points": change.field_points, "rivals": rivals}
+    out["left"], out["joined"] = list(change.left), list(change.joined)
+    return out

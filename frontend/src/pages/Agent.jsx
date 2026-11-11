@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom'
 import { useApp } from '../App.jsx'
 import Markdown from '../components/Markdown.jsx'
 import { Card, Notice } from '../components/ui.jsx'
+import { mlFamiliarity } from '../data/mlFamiliarity.js'
 import { useAgentPrefs } from '../data/agentPrefs.js'
 import { api } from '../data/api.js'
 
@@ -120,6 +121,8 @@ export default function Agent() {
     // it had been compiled with, so the chart and the chat could disagree about the same car in
     // the same lap and nothing on screen would show it.
     inRaceModelId,
+    // Settings -> Machine learning, so the answer uses words this viewer knows
+    mlFamiliarity: mlFamiliarity(),
     // Asking *about* a race on this page is studying a finished one, so there is nothing to
     // withhold. The gated modes are set by the pages that follow a race as it unfolds; the limit
     // itself is enforced in the API's tool layer, not here.

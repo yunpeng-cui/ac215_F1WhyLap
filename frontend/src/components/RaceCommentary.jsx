@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { api } from '../data/api.js'
 import { agentContext } from '../data/agentContext.js'
-import { detectEvents, summarise } from '../data/events.js'
+import { detectEvents } from '../data/events.js'
 import Markdown from './Markdown.jsx'
 
 // How long the language model gets before the lap's deterministic line stands as final.
@@ -17,8 +17,15 @@ const FEED_LIMIT = 40
 // Bump when the commentary prompt or the event vocabulary changes. It is part of the cache key,
 // so old wording cannot survive a change to the thing that produced it - the failure this
 // project has now hit three times in other guises.
-const COMMENTARY_VERSION = 1
+const COMMENTARY_VERSION = 3 // 2: briefed with SHAP; 3: one short line, the lap's biggest change only
 const CACHE_PREFIX = 'whylap.commentary.v1'
+// How long the agent waits for the lap's SHAP explanation before writing without it. The
+// explanation is a separate request and usually lands well inside this.
+const QUESTION_LIMIT = 1000 // AgentQuery.question max_length in src/api-service/main.py
+const WHY_WAIT_MS = 4_000
+// A commentary line is one glance long. An agent answer longer than this is an explanation, not
+// commentary, and the measured line stands instead.
+const LINE_LIMIT = 200
 // Cached lines to keep. A session is an hour of laps; this is generous and bounded.
 const CACHE_LIMIT = 300
 
@@ -66,12 +73,61 @@ function writeCache(key, text) {
  * not change after the fact, so a second call could only cost money and produce different words
  * for the same facts.
  */
-export default function RaceCommentary({ snapshot, activeModel, enabled = true, mode = 'live', raceId }) {
+export default function RaceCommentary({ snapshot, activeModel, enabled = true, mode = 'live', raceId, why }) {
   const [feed, setFeed] = useState([])
   const [enrich, setEnrich] = useState(true)
   const previous = useRef(null)
   const lastLap = useRef(null)
   const endRef = useRef(null)
+  // An eventful lap waiting for its SHAP explanation before the agent is asked to write it up
+  const pending = useRef(null)
+
+  /**
+   * Ask the agent for two sentences on a lap, briefed with the measured events and, when it has
+   * arrived, the model's SHAP explanation for the favourite. The explanation is the only source of
+   * "why"; the measured events are the only source of "what happened".
+   */
+  const writeUp = (job, reasons) => {
+    const controller = new AbortController()
+    const timer = setTimeout(() => controller.abort(), ENRICH_TIMEOUT_MS)
+    const top = mostImportant(job.events)
+    const brief = top ? `- ${headline(top)}${top.caveat ? ` (${top.caveat})` : ''}` : ''
+    const ask = (lines) => {
+      const shap = lines.length
+        ? `\nWhy the favourite's win chance moved (lap ${reasons.lap}):\n${lines.map((line) => `- ${line}`).join('\n')}\n`
+        : ''
+      return `You are a live race commentator. The biggest change on lap ${job.lap}:\n${brief}\n${shap}`
+        + 'Write ONE short sentence (at most 20 words) for a TV viewer: say that change and, if it fits '
+        + 'in a few words, its effect on the win chance. Do not explain further, do not list factors, do '
+        + 'not say "the model". No driver, lap or fact that is not above. Do not call any tools.'
+    }
+    // The API takes at most QUESTION_LIMIT characters and answers 422 above it; five SHAP sentences
+    // on a busy lap went over. Drop explanation lines from the end (the first ones carry the change
+    // and its factors) rather than send a briefing that is refused outright.
+    let lines = (reasons?.lines || []).slice(0, 2)
+    let question = ask(lines)
+    while (question.length > QUESTION_LIMIT && lines.length) {
+      lines = lines.slice(0, -1)
+      question = ask(lines)
+    }
+    // Deliberately NOT aborted by an effect's cleanup. The snapshot is refetched every ten
+    // seconds and each poll hands back a new object, so a cleanup that cancels would kill the
+    // request roughly five times before it could answer - which is exactly what happened: every
+    // call came back ERR_ABORTED and the feed stayed deterministic while looking healthy.
+    api.agentQuery({
+      question: question.slice(0, QUESTION_LIMIT),
+      context: agentContext({ snapshot: job.snapshot, activeModel, mode, raceId }),
+      history: [],
+    }, { signal: controller.signal })
+      .then((result) => {
+        clearTimeout(timer)
+        const text = (result?.answer || '').trim()
+        if (text.length > LINE_LIMIT || !trustworthy(text, job.snapshot)) return
+        writeCache(job.key, text)
+        setFeed((current) => current.map((row) => (row.id === job.id ? { ...row, text, source: 'agent' } : row)))
+      })
+      .catch(() => { /* the measured line is already on screen and stands */ })
+  }
 
   // Do not carry a previous race's words or comparison snapshot into a new session.
   useEffect(() => {
@@ -93,9 +149,8 @@ export default function RaceCommentary({ snapshot, activeModel, enabled = true, 
       const leader = (snapshot.drivers || []).slice()
         .sort((a, b) => (a.position ?? 99) - (b.position ?? 99))[0]
       const text = leader
-        ? `At the lap ${snapshot.lap} snapshot, ${leader.code} leads; the selected model gives ${leader.code} `
-          + `${Math.round((leader.winProbability ?? 0) * 100)}% win probability.`
-        : `Lap ${snapshot.lap}: the first complete timing snapshot is now available.`
+        ? `${leader.code} leads, ${Math.round((leader.winProbability ?? 0) * 100)}% to win.`
+        : 'First timing snapshot in.'
       setFeed([{
         id: `${snapshot.sessionKey}:${snapshot.lap}:opening`,
         lap: snapshot.lap,
@@ -112,45 +167,43 @@ export default function RaceCommentary({ snapshot, activeModel, enabled = true, 
     const cached = readCache(key)
     // A live feed should advance every completed lap. Eventful laps get the measured delta;
     // quiet laps get a compact state line instead of leaving L1 on screen for half a race.
-    const plain = events.length ? summarise(events, snapshot) : steadySummary(snapshot)
+    // One line, the lap's biggest change only: a feed that explains is a feed nobody reads.
+    const plain = events.length ? `${headline(mostImportant(events))}.` : steadySummary(snapshot)
     setFeed((current) => [
       ...current,
-      { id, lap: snapshot.lap, text: cached || plain, events, source: cached ? 'cached' : 'measured' },
+      { id, lap: snapshot.lap, text: cached || plain, events: events.length ? [mostImportant(events)] : [], source: cached ? 'cached' : 'measured' },
     ].slice(-FEED_LIMIT))
 
     // Do not spend an LLM call inventing colour for a lap with no measured event. The state line
     // is already the complete, grounded account of that lap.
     if (!events.length || !enrich || cached) return undefined
-    const controller = new AbortController()
-    const timer = setTimeout(() => controller.abort(), ENRICH_TIMEOUT_MS)
-    // Deliberately NOT aborted by this effect's cleanup. The snapshot is refetched every ten
-    // seconds and each poll hands back a new object, so a cleanup that cancels would kill the
-    // request roughly five times before it could answer - which is exactly what happened: every
-    // call came back ERR_ABORTED and the feed stayed deterministic while looking healthy.
-    const brief = events.map((e) => `- ${e.text}${e.caveat ? ` (${e.caveat})` : ''}`).join('\n')
-    api.agentQuery({
-      question:
-        `You are commentating live. These are the measured changes on lap ${snapshot.lap}; `
-        + `do not add any others, and do not name a driver who is not listed here:\n${brief}\n`
-        + 'Write two sentences for a viewer: what happened, and what it means for the win '
-        + 'probabilities. Use percentage points for changes. '
-        + 'Do not call any tools: the measured changes above are all you need, and anything not '
-        + 'listed there must not appear in your sentences.',
-      context: agentContext({ snapshot, activeModel, mode, raceId }),
-      history: [],
-    }, { signal: controller.signal })
-      .then((result) => {
-        clearTimeout(timer)
-        const text = (result?.answer || '').trim()
-        if (!trustworthy(text, snapshot)) return
-        writeCache(key, text)
-        setFeed((current) => current.map((row) => (row.id === id ? { ...row, text, source: 'agent' } : row)))
-      })
-      .catch(() => { /* the measured line is already on screen and stands */ })
+    const job = { id, key, lap: snapshot.lap, events, snapshot }
+    if (why?.lap === snapshot.lap && why.lines?.length) {
+      writeUp(job, why)
+      return undefined
+    }
+    // The explanation for this lap is still on its way; give it a moment, then write without it.
+    pending.current = job
+    const timer = setTimeout(() => {
+      if (pending.current?.id !== job.id) return
+      pending.current = null
+      writeUp(job, null)
+    }, WHY_WAIT_MS)
     return () => clearTimeout(timer)
     // Keyed on the lap, not on the snapshot object: the object is new on every poll, the lap is
     // what actually changed.
   }, [snapshot?.sessionKey, snapshot?.lap, enabled, enrich, activeModel])  // eslint-disable-line react-hooks/exhaustive-deps
+
+  // The lap's SHAP explanation arrived: release a write-up that was waiting for it. It is not
+  // printed under the line - the Why panel is where the explanation lives.
+  useEffect(() => {
+    if (!why?.lines?.length) return
+    if (pending.current?.lap === why.lap) {
+      const job = pending.current
+      pending.current = null
+      writeUp(job, why)
+    }
+  }, [why?.lap, why?.driver, why?.lines?.length])  // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => { endRef.current?.scrollIntoView({ behavior: 'smooth', block: 'end' }) }, [feed])
 
@@ -165,10 +218,7 @@ export default function RaceCommentary({ snapshot, activeModel, enabled = true, 
       </div>
       <div className="feed">
         {!feed.length && (
-          <p className="small muted">
-            A line appears after every completed lap. Major changes — a stop, a place gained, a car
-            that stopped appearing, or a large model move — receive a more detailed explanation.
-          </p>
+          <p className="small muted">One line per lap: the biggest change.</p>
         )}
         {feed.map((row) => (
           <article key={row.id} className={`feed-row${row.source === 'measured' ? '' : ' from-agent'}`}>
@@ -182,9 +232,7 @@ export default function RaceCommentary({ snapshot, activeModel, enabled = true, 
         <div ref={endRef} />
       </div>
       <p className="small muted">
-        Lines the agent wrote are marked, and are discarded if they name a driver or a lap that is
-        not in the session; the rest are grounded in the current snapshot and its change. A lap
-        already described is reused rather than asked for again.
+        Agent-written lines are outlined. Any line naming a driver or lap not in the session is dropped.
       </p>
     </div>
   )
@@ -193,10 +241,30 @@ export default function RaceCommentary({ snapshot, activeModel, enabled = true, 
 function steadySummary(snapshot) {
   const leader = (snapshot.drivers || []).slice()
     .sort((a, b) => (a.position ?? 99) - (b.position ?? 99))[0]
-  if (!leader) return `Lap ${snapshot.lap} complete. No timing rows are available.`
-  return `Lap ${snapshot.lap} complete: ${leader.code} leads with `
-    + `${(100 * (leader.winProbability ?? 0)).toFixed(1)}% modelled win probability. `
-    + 'No tracked major event was detected on this lap.'
+  if (!leader) return 'No timing rows this lap.'
+  return `Quiet lap. ${leader.code} leads, ${Math.round(100 * (leader.winProbability ?? 0))}% to win.`
+}
+
+/**
+ * The one event a viewer most needs from this lap. A change at the front beats everything; then a
+ * car leaving the timing, a big swing in the win chance, a stop, a place gained elsewhere.
+ */
+function mostImportant(events) {
+  const rank = (e) => {
+    if (e.kind === 'leader' || (e.kind === 'overtake' && e.detail?.to === 1)) return 0
+    return { retirement: 1, safetyCar: 1, probability: 2, pit: 3, overtake: 4 }[e.kind] ?? 5
+  }
+  return events.slice().sort((a, b) => rank(a) - rank(b))[0]
+}
+
+/** The event in a few words, without "the model moved ...". */
+function headline(event) {
+  if (!event) return ''
+  if (event.kind === 'probability' && event.detail) {
+    const pct = (v) => `${Math.round((v ?? 0) * 100)}%`
+    return `${event.code}'s win chance ${pct(event.detail.from)} → ${pct(event.detail.to)}`
+  }
+  return event.text.charAt(0).toUpperCase() + event.text.slice(1)
 }
 
 /**

@@ -21,5 +21,14 @@
     "test": {"rows": 958, "races": 48}
   },
   "models": ["original", "expanded"],
-  "verifiedAt": "2026-10-12T23:00:00-04:00"
+  "verifiedAt": "2026-10-12T23:00:00-04:00",
+  "shapFile": {
+    "name": "shap.parquet",
+    "sha256": "1CC4277AE00DF648B649B330361E69AD25D757E0ABA6A5FE5D436E1E7B5653E3",
+    "bytes": 445507,
+    "rows": 6870,
+    "method": "exact Shapley values of each row's win probability over every coalition of inputs; reference = average training entry",
+    "producedBy": "src/model-trainer/train_prerace.py (docker compose trainer-prerace), 2026-11-10",
+    "reproduction": "the same run re-trained both models; predictions match features_and_predictions.parquet to 1.2e-11 on all 3,435 rows"
+  }
 }

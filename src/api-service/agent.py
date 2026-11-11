@@ -47,6 +47,11 @@ KNOWLEDGE_PATH = Path(__file__).with_name("agent_knowledge.md")
 # from 2018 on, while the three candidates were backtested over 2024 alone. A fallback that
 # covers less than the question might ask about turns "no model selected" into "race not found".
 INRACE_MODEL_ID = "inrace-logreg-v0.2"
+# The app's default in-race model, and one that has explanation packs (the logistic baseline has none)
+EXPLAINED_DEFAULT = "inrace-condlogit-f0f1-v0.4"
+# Tried in this order when the requested model has no explanation pack for a race. Six 2024 races
+# have LightGBM packs only: the conditional logit and EBM refits do not reproduce there.
+EXPLAINED_FALLBACKS = ("inrace-lightgbm-f0f1-v0.4", "inrace-condlogit-f0f1-v0.4", "inrace-ebm-f0f1-v0.4")
 
 # Everything the agent is allowed to know about this one request: which race and model the page is
 # showing, how far through it the viewer has been allowed to see, and which mode they are in.
@@ -82,8 +87,14 @@ You answer two kinds of questions:
 Rules:
 - Race ids look like 2025_24 (season_round, two-digit round). Use list_races when you only know a name or year.
 - Driver ids are lowercase Ergast ids such as max_verstappen; lap snapshots list each driver's code and id.
-- Probabilities are model beliefs from historical exports, not causes. Describe changes as "the model's
-  probability moved", and point to the observable inputs (position, gap, tyres, pit stops, safety car).
+- State probabilities and their changes directly, as the numbers on screen: "Sainz has a 30.9% chance to
+  win", "Sainz's win chance rose from 26.5% to 30.9%". Never make a model the subject of a belief or
+  forecast: no "the model thinks / predicts / believes / expects / rates / gives / sees / favours / is
+  reacting to", no "according to the model" or "in the model's eyes". To compare models, use the name as a
+  label: "Simple: 30.9%, More complex: 39.2%". Tie a change to what is observable (position, gap, tyres, pit
+  stops, safety car) with "helped by" / "held back by", and do not claim it caused anything on track.
+  Engineering questions about how a model was built or trained are the exception: there, "the model" is
+  the thing being described.
 - Spoilers: when the user is following or replaying a race, you cannot see past their current lap. The tools
   enforce this, so a refusal is the gate working, not a failure - say what you can see and stop. Never guess
   at a later lap or the result, and never reason from what you may remember about the race.
@@ -94,9 +105,21 @@ Rules:
   driver is the wrong instinct.
 - **Background is never attribution.** get_driver_profile gives a driver's history; the models
   were fitted without it (feature sets F0+F1 only - the driver-history family was measured and
-  deliberately excluded, ADR-014). So "he has won here three times" is fine, and "the model
-  rates him because he has won here" is false and must never be written, however natural it
+  deliberately excluded, ADR-014). So "he has won here three times" is fine, and "he is on
+  30% because he has won here" is false and must never be written, however natural it
   sounds. If you mention both in one answer, keep them in separate sentences.
+- **Why questions are answered from SHAP.** For "why is X on N%", "why did it go up/down", "what is the model
+  looking at", call get_driver_explanation (replay and historical races) or get_live_snapshot (live) first and
+  build the answer on its SHAP factors: which factors pushed the probability up or down and by how many points,
+  and which rival is the main threat. Be short and direct: lead with the number and the main reason. Use the
+  `plain` sentences as your evidence; the factor names there (moving up from P2 to P1, tyres a lap older, the
+  pit stops still to come, ...) are the words to use: say what happened on track, not an abstract factor name.
+  Do not name a reason the explanation does not contain, and do not add disclaimers about what a model reacted
+  to. Pre-race forecasts carry SHAP too (each driver's `shap`, against an average entry).
+- Speak to a general audience: no "logit", "margin", "SHAP value", "feature" or "coefficient" unless the
+  viewer is familiar with machine learning (see the app context). For viewers who are not, call the in-race
+  models Simple (conditional logit), Complex (EBM) and More complex (LightGBM), and the pre-race models Simple
+  (original) and Complex (expanded).
 - If a tool returns an error or the data is unavailable, say so plainly.
 - Report a probability change in percentage points, not as a relative percentage: "from 35% to 42%, up 7
   percentage points", never "up 20%".
@@ -104,6 +127,29 @@ Rules:
   deserves a sentence, "explain this to me" deserves as many paragraphs as it takes. Use
   percentages with one decimal.
 - Always answer in English, whatever language the question is written in."""
+
+
+# A model as the subject of a belief or forecast: "the model thinks", "the More complex model gives
+# Sainz 39%", "according to the model". Viewers asked for the numbers to be stated directly; the
+# prompt says so, and an answer that still slips into it is rewritten once (see `_answer`).
+MODEL_BELIEF = re.compile(
+    r"\b(?:according to (?:the|this|that|each|both) (?:[\w-]+ ){0,2}models?"
+    r"|in (?:the|this|that) (?:[\w-]+ ){0,2}models?'s? (?:eyes|view|mind)"
+    r"|models?'s? (?:probability|probabilities|number|estimate|view|pick|favourite|belief|beliefs|forecast)"
+    r"|models?(?:'s)? (?:\w+ly |still |now |also |currently |then )?"
+    r"(?:think|thinks|thought|predicts?|predicted|believes?|believed|expects?|expected|rates?|rated"
+    r"|gives?|gave|sees?|saw|reckons?|likes?|favou?rs?|favou?red|reacts?|reacted|is reacting"
+    r"|views?|estimates?|considers?|feels?|is betting|bets?|backs?))\b",
+    re.IGNORECASE,
+)
+REWRITE_DIRECT = (
+    "Rewrite your answer above for the viewer. Keep every number, name, lap, caveat and the structure. "
+    "Change only the wording where a model is the subject of thinking, predicting, rating, giving, "
+    "expecting or reacting (for example \"the model thinks Sainz will win\", \"the model gives Sainz "
+    "31%\", \"according to the model\"). State those numbers directly instead: \"Sainz has a 31% chance "
+    "to win\", \"Sainz's win chance rose from 26% to 31%\"; to compare models, use the name as a label: "
+    "\"Simple: 31%, More complex: 39%\". Output only the rewritten answer."
+)
 
 
 # Errors the API gateway turns into HTTP codes (503 not configured, 502 upstream failure)
@@ -297,6 +343,51 @@ def build_tools(endpoints: dict[str, Callable]) -> dict[str, Tool]:
             "drivers": drivers,
         }
 
+    def explanation(args):
+        """The SHAP explanation of one driver's win probability at one lap, in plain words and factors.
+
+        Gated exactly like a lap snapshot: the explanation of lap N is built from laps N-1 and N
+        only, so it can be shown once lap N is visible and not before.
+        """
+        lap = int(args["lap"])
+        gate = visible_through_lap()
+        refusal = not_yet_visible(args["race_id"])
+        if refusal and race_order(args["race_id"]) != race_order(request_context().get("raceId", "")):
+            return refusal
+        if gate is not None and lap > gate:
+            return {
+                "error": f"withheld: lap {lap} has not been reached; this session can see up to lap {gate}",
+                "visibleThroughLap": gate,
+            }
+        wanted = args.get("model_id") or request_context().get("inRaceModelId") or EXPLAINED_DEFAULT
+        body, missing = None, None
+        for model_id in dict.fromkeys((wanted, *EXPLAINED_FALLBACKS)):
+            try:
+                body = endpoints["race_explanation"](
+                    args["race_id"], lap=lap, driver_id=args["driver_id"], model_id=model_id, with_pack=False
+                )
+                break
+            except HTTPException as exc:
+                # A model with no pack for this race (503 "no explanations are installed", or 404 for
+                # a driver/lap it lacks): try the next one. Anything else is a real error.
+                if exc.status_code not in (404, 503) or model_id == EXPLAINED_FALLBACKS[-1]:
+                    raise
+                missing = missing or exc.detail
+        if body is None:
+            raise HTTPException(404, missing or "no explanation for this race")
+        shap = body.get("shap") or {}
+        note = None
+        if body["modelId"] != wanted:
+            note = f"{wanted} has no explanation for this race; this is {body['modelId']}'s. Say which model it is."
+        return {
+            "note": note,
+            "raceId": body["raceId"], "lap": body["lap"], "driverId": body["driverId"], "modelId": body["modelId"],
+            "plain": body.get("plain"),
+            "factors": body.get("factors"),
+            "change": shap.get("change"), "probability": shap.get("probability"),
+            "field": shap.get("field"), "versus": shap.get("versus"), "method": shap.get("method"),
+        }  # fmt: skip
+
     def driver_profile(args):
         """A driver's record before the race in question - background, never a model input.
 
@@ -352,6 +443,16 @@ def build_tools(endpoints: dict[str, Callable]) -> dict[str, Tool]:
              _obj({"race_id": RACE_ID, "driver_id": {"type": "string"}, "through_lap": {"type": "integer"}},
                   ["race_id", "driver_id", "through_lap"]),
              "GET /api/races/{race_id}/drivers/{driver_id}/probs", history),
+        Tool("get_driver_explanation", "Why the in-race model gives one driver the win probability it does at one "
+             "lap, and why it moved since the lap before: SHAP values grouped into plain factors (track position "
+             "and gaps, recent lap times, tyres and pit stops, safety car and flags, laps left, grid slot and team "
+             "form, weather) in percentage points, the rivals whose changes moved it, and the main rival. Use it for "
+             "every 'why' question about a replay or historical race.",
+             _obj({"race_id": RACE_ID, "lap": {"type": "integer"},
+                   "driver_id": {"type": "string", "description": "Ergast id, e.g. max_verstappen"},
+                   "model_id": {"type": "string", "description": "Optional; defaults to the model the page shows"}},
+                  ["race_id", "lap", "driver_id"]),
+             "GET /api/races/{race_id}/explanation", explanation),
         Tool("get_live_snapshot", "The session being collected right now: every car at its latest completed lap "
              "with position, gap, tyre, stops, each model's win probability, and the per-model explanation of "
              "whichever car the models rate highest. Use this for any question about the race in progress.",
@@ -518,6 +619,13 @@ def context_note(context: dict | None) -> str:
         parts.append(f"in-race model {context['inRaceModelId']} (the one the page is drawing)")
     if context.get("preRaceModelId"):
         parts.append(f"pre-race model {context['preRaceModelId']}")
+    if context.get("mlFamiliarity") == "familiar":
+        parts.append("the viewer is familiar with machine learning: model names and technical terms are fine")
+    elif context.get("mlFamiliarity") == "new":
+        parts.append(
+            "the viewer is new to machine learning: plain words only, and Simple / Complex / More complex "
+            "instead of model names"
+        )
     if context.get("mode") in GATED_MODES:
         # Stated so the agent can explain a refusal instead of treating it as a broken tool. The
         # rule is enforced by the tools either way; this only tells it what to expect.
@@ -613,6 +721,29 @@ class RaceAgent:
         log_question(question, context, "ok", started, result=result)
         return result
 
+    def _say_it_directly(self, messages: list[dict], answer: str, key: str, steps: list, usage: dict) -> str:
+        """One tool-free rewrite when the answer says what "the model thinks"; otherwise unchanged."""
+        if not MODEL_BELIEF.search(answer):
+            return answer
+        t0 = time.perf_counter()
+        try:
+            response = self.chat(
+                [*messages, {"role": "assistant", "content": answer}, {"role": "user", "content": REWRITE_DIRECT}],
+                None,
+                key,
+            )
+            rewritten = (response["choices"][0]["message"].get("content") or "").strip()
+        except (AgentUpstreamError, KeyError, IndexError, TypeError):
+            return answer  # the first answer is still a correct answer; wording is not worth a 502
+        for k in usage:
+            usage[k] += int((response.get("usage") or {}).get(k, 0))
+        steps.append({
+            "kind": "llm", "title": "Rewrite",
+            "summary": "Stated the numbers directly instead of what a model thinks",
+            "durationMs": round((time.perf_counter() - t0) * 1000),
+        })  # fmt: skip
+        return rewritten or answer
+
     # The tool-calling loop: ask the LLM, run the tools it requests, feed results back, repeat until it answers
     def _answer(self, question: str, context: dict | None, history: list[dict] | None) -> dict:
         key = self.api_key()
@@ -675,6 +806,7 @@ class RaceAgent:
                         steps[-1]["summary"] = "Empty completion; retrying as a concise text answer"
                         continue
                     raise AgentUpstreamError("DeepSeek returned an empty answer after a text-only retry")
+                answer = self._say_it_directly(messages, answer, key, steps, usage)
                 steps.append({"kind": "answer", "title": "Answer", "summary": f"{len(answer)} characters"})
                 return {
                     "answer": answer,

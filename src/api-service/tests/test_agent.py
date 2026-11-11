@@ -1,10 +1,12 @@
 """Race Agent gateway tests. DeepSeek is replaced by a scripted fake, so no network or API key is used."""
 
 import json
+from collections import defaultdict
 
 import agent
 import main
 import pytest
+from fastapi import HTTPException
 from fastapi.testclient import TestClient
 
 client = TestClient(main.app)
@@ -301,3 +303,82 @@ def test_the_agent_reads_the_model_the_page_is_drawing(watching):
 def test_without_a_mode_nothing_is_gated_so_existing_callers_are_unaffected():
     assert agent.visible_through_lap() is None
     assert agent.not_yet_visible("2024_21") is None
+
+
+def test_explanation_tool_returns_plain_shap_and_respects_the_lap_gate(fake_llm):
+    fake_llm(
+        reply(calls=[tool_call("get_driver_explanation", {"race_id": "2024_20", "lap": 30, "driver_id": "sainz"}),
+                     tool_call("get_driver_explanation", {"race_id": "2024_20", "lap": 50, "driver_id": "sainz"},
+                               "call_2")]),
+        reply("Sainz leads."),
+    )  # fmt: skip
+    body = client.post(
+        "/api/agent/query",
+        json={"question": "Why is Sainz favourite?", "context": {"raceId": "2024_20", "lap": 40, "mode": "replay"}},
+    ).json()
+    seen, withheld = [s for s in body["steps"] if s["kind"] == "tool"]
+    assert seen["status"] == "ok" and "chance to win" in seen["preview"]
+    assert "withheld" in withheld["preview"] and "chance of winning" not in withheld["preview"]
+
+
+def test_familiarity_reaches_the_prompt(fake_llm):
+    llm = fake_llm(reply("Hi."))
+    client.post("/api/agent/query", json={"question": "Hi", "context": {"mlFamiliarity": "new"}})
+    assert "new to machine learning" in llm.requests[0]["messages"][0]["content"]
+
+
+# "The model thinks / predicts" is rewritten once into a direct statement of the numbers
+def test_model_belief_phrasing_is_rewritten_directly(fake_llm):
+    llm = fake_llm(
+        reply("The model thinks Sainz is the favourite: it gives him a 30.9% chance to win."),
+        reply("Sainz is the favourite, with a 30.9% chance to win."),
+    )
+    body = client.post("/api/agent/query", json={"question": "Who is favourite?"}).json()
+    assert body["answer"] == "Sainz is the favourite, with a 30.9% chance to win."
+    assert llm.requests[1]["tools"] is None
+    assert "Rewrite your answer" in llm.requests[1]["messages"][-1]["content"]
+    assert [s["title"] for s in body["steps"]][-2:] == ["Rewrite", "Answer"]
+
+
+def test_a_direct_answer_is_not_rewritten(fake_llm):
+    llm = fake_llm(reply("Sainz has a 30.9% chance to win. The LightGBM model was trained on 128 races."))
+    body = client.post("/api/agent/query", json={"question": "Who is favourite?"}).json()
+    assert body["answer"].startswith("Sainz has a 30.9% chance")
+    assert len(llm.requests) == 1
+
+
+@pytest.mark.parametrize(
+    "text, hit",
+    [
+        ("the model predicts Norris", True),
+        ("the More complex model gives Sainz 39%", True),
+        ("According to the model, Norris leads", True),
+        ("the model's probability moved", True),
+        ("both models favour Sainz", True),
+        ("Simple: 30.9%, More complex: 39.2%", False),
+        ("The conditional logit model was trained on 128 races.", False),
+    ],
+)
+def test_model_belief_pattern(text, hit):
+    assert bool(agent.MODEL_BELIEF.search(text)) is hit
+
+
+# A race with a LightGBM pack only: the explanation tool falls back to it and says so
+def test_explanation_tool_falls_back_to_a_model_with_a_pack(monkeypatch):
+    calls = []
+
+    def fake(race_id, lap, driver_id, model_id, with_pack):
+        calls.append(model_id)
+        if "lightgbm" not in model_id:
+            raise HTTPException(503, f"no explanations are installed for 2024 round 8 under {model_id}")
+        return {"raceId": race_id, "lap": lap, "driverId": driver_id, "modelId": model_id, "plain": ["x"], "shap": {}}
+
+    endpoints = defaultdict(lambda: lambda *a, **k: None, race_explanation=fake)
+    tools = agent.build_tools(endpoints)
+    token = agent._REQUEST.set({"raceId": "2024_08", "inRaceModelId": "inrace-condlogit-f0f1-v0.4"})
+    try:
+        out = tools["get_driver_explanation"].run({"race_id": "2024_08", "lap": 10, "driver_id": "leclerc"})
+    finally:
+        agent._REQUEST.reset(token)
+    assert calls == ["inrace-condlogit-f0f1-v0.4", "inrace-lightgbm-f0f1-v0.4"]
+    assert out["modelId"] == "inrace-lightgbm-f0f1-v0.4" and "no explanation" in out["note"]
