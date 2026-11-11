@@ -30,11 +30,18 @@ const LOOKAHEAD_S = 180
  * and because the thing worth demonstrating - the models disagreeing, and explaining themselves
  * as a race develops - is easier to see on a race whose shape is already interesting.
  *
- * What it is NOT is a second replay. There is no scrubber and no jumping: the point is that the
- * page only ever knows what it would have known at this lap, which is also what makes the agent
- * honest here. Everything the agent is allowed to read is gated on the lap counter below, in the
- * API's tool layer - including the real live session, which is refused outright because it is a
- * different race and answering from it would be confidently wrong.
+ * What it is NOT is a second replay. There is no scrubber and no jumping: the page only ever
+ * knows what it would have known at this lap, and watching it arrive at a lap rather than
+ * landing on one is the thing being demonstrated.
+ *
+ * That is a choice about what this page is, not the mechanism that keeps the agent honest - a
+ * scrubber was added here once and taken out again, and the distinction is worth stating so the
+ * argument need not be had a third time. The gate is `visible_through_lap()` in the API's tool
+ * layer, it is driven by the lap counter below, and `replay` has always been one of the gated
+ * modes while having a scrubber of its own. Moving a playhead cannot escape it: what a response
+ * may contain is bounded by the lap asked for, which is what ADR-002 is about. The real live
+ * session is refused outright by the same layer, because it is a different race and answering
+ * from it would be confidently wrong.
  *
  * The components are the live page's. The clock is the only thing this file adds.
  */
@@ -223,47 +230,21 @@ export default function SimulatedLive() {
     const id = setInterval(() => setUiTick((n) => n + 1), 250)
     return () => clearInterval(id)
   }, [playing, track])
-  // Bumped by `seek`, consumed by the lap effect below. They are separate because the lap is
-  // derived from the clock on a timer: a seek cannot set the lap directly, it can only say that
-  // the next derivation must start from the clock rather than from the lap already on screen.
-  const seekSerial = useRef(0)
-  const appliedSeek = useRef(0)
-
   useEffect(() => {
     if (!track || !crossings.length) return
     // `crossings` contains completion times: zero crossings means pre-start/lap 1 in progress,
     // not a completed lap-1 snapshot. The previous +1 exposed L1 before lights out.
     const reached = crossings.filter((t) => t <= nowRef.current).length
-    const seeked = seekSerial.current !== appliedSeek.current
-    if (seeked) appliedSeek.current = seekSerial.current
     setLap((current) => {
       const available = reached >= firstAvailableLap ? reached : 0
-      // While playing the lap never goes backwards even if `crossings` briefly shortens - it is
-      // recomputed whenever the buffer grows, and a counter that ticked back down because a
-      // fetch was in flight would be a bug on screen. A seek is the one case where moving
-      // backwards is exactly what was asked for, so it re-bases on the clock instead.
-      const base = seeked ? available : Math.max(current, available)
-      const next = Math.min(base, maxLap || available)
-      if (next >= (maxLap || next) && playing && !seeked) setPlaying(false)
+      // The lap never goes backwards even if `crossings` briefly shortens: it is recomputed
+      // whenever the buffer grows, and a counter that ticked back down because a fetch was in
+      // flight would be a bug on screen.
+      const next = Math.min(Math.max(current, available), maxLap || available)
+      if (next >= (maxLap || next) && playing) setPlaying(false)
       return next
     })
   }, [uiTick, crossings, maxLap, playing, track, firstAvailableLap])
-
-  // Move the playhead, including forwards. What the page may hold is decided by what a response
-  // contains, not by where the playhead sits - the discipline ADR-002 actually asks for, and the
-  // reasoning Replay's own `seek` has always carried. Every request stays bounded by the lap
-  // reached, and the gate that keeps the agent honest lives in the API driven by that same lap,
-  // so it follows the playhead rather than being escaped by it.
-  const seek = useCallback((seconds) => {
-    if (!track) return
-    const target = Math.max(0, Math.min(seconds, track.durationS ?? 0))
-    nowRef.current = target
-    seekSerial.current += 1
-    setUiTick((n) => n + 1)
-    buffer.current?.ensure(target)
-      .then(() => buffer.current && setBuffered(buffer.current.loaded))
-      .catch(() => {})
-  }, [track])
 
   // One lap, from every release model, assembled into the shape the live page's components read.
   // Each model is a separate request because each has its own exported predictions; they are the
@@ -316,60 +297,6 @@ export default function SimulatedLive() {
       .catch(() => { /* superseded by the next lap */ })
     return () => controller.abort()
   }, [raceId, lap, comparable, inRaceModelId, race?.name, maxLap])
-
-  // Fill in the laps a jump skipped over.
-  //
-  // Playing forward appends one lap at a time, so the curve is complete by construction. Jumping
-  // from lap 5 to lap 40 leaves two points in `history`, and the chart would draw one straight
-  // segment across a third of the race as though nothing happened in between - a line no model
-  // produced, which is the same objection that makes this a step chart in the first place.
-  //
-  // Only the five cars the chart draws are fetched, and only when the laps on hand are not
-  // already contiguous up to the playhead, so an ordinary lap-by-lap advance costs nothing.
-  useEffect(() => {
-    if (!snapshot || !lap || !comparable.length) return undefined
-    const played = history.current.map((row) => row.lap)
-    const contiguous = played.every((value, index) => index === 0 || value === played[index - 1] + 1)
-    if (contiguous && played.at(-1) === lap) return undefined
-    const top = snapshot.drivers.slice()
-      .sort((a, b) => (b.winProbability ?? 0) - (a.winProbability ?? 0)).slice(0, 5)
-    if (!top.length) return undefined
-    const primary = comparable.includes(inRaceModelId) ? inRaceModelId : comparable[0]
-    const controller = new AbortController()
-    Promise.all(top.flatMap((driver) => comparable.map((modelId) =>
-      api.history(raceId, driver.driverId, lap, modelId, { signal: controller.signal })
-        .then((value) => [driver, modelId, value.history || []])
-        .catch((e) => { if (e.name === 'AbortError') throw e; return [driver, modelId, []] }))))
-      .then((results) => {
-        const byLap = new Map()
-        results.forEach(([driver, modelId, points]) => {
-          points.forEach((point) => {
-            if (!byLap.has(point.lap)) byLap.set(point.lap, new Map())
-            const cars = byLap.get(point.lap)
-            if (!cars.has(driver.driverId)) {
-              cars.set(driver.driverId, {
-                ...driver, lap: point.lap, winProbabilityBy: {}, podiumProbabilityBy: {},
-              })
-            }
-            const row = cars.get(driver.driverId)
-            row.winProbabilityBy[shortName(modelId)] = point.winProbability
-            row.podiumProbabilityBy[shortName(modelId)] = point.podiumProbability
-            if (modelId === primary) {
-              row.winProbability = point.winProbability
-              row.podiumProbability = point.podiumProbability
-            }
-          })
-        })
-        if (!byLap.size) return
-        history.current = [...byLap.entries()]
-          .filter(([value]) => value <= lap)
-          .sort((a, b) => a[0] - b[0])
-          .map(([value, cars]) => ({ lap: value, drivers: [...cars.values()] }))
-        setLaps(history.current)
-      })
-      .catch(() => { /* the played laps already on screen stand */ })
-    return () => controller.abort()
-  }, [snapshot, lap, raceId, comparable, inRaceModelId])
 
   // The reasons, for whichever car the selected model currently rates highest.
   const favourite = snapshot?.drivers?.slice().sort(
@@ -482,9 +409,6 @@ export default function SimulatedLive() {
 
   if (!races.length) return <Loading label="Loading races…" />
 
-  const durationS = track?.durationS ?? 0
-  const bufferedS = buffered / (track?.sampleHz || 4)
-
   // The rail's top five. With a track the order is read off the animation - distance actually
   // travelled, the only thing that can order cars between timing lines. Without one there is no
   // animation to read, so the lap snapshot's own classification stands in.
@@ -508,9 +432,9 @@ export default function SimulatedLive() {
         <div className="eyebrow">Race Replay</div>
         <h1>A finished race, as it unfolded</h1>
         <p className="lead">
-          The live page's commentary and models, driven by a race that has already happened. The
-          page shows one lap at a time and the agent is held to that same lap, so neither knows
-          anything past the playhead — wherever on the progress bar you put it.
+          The live page's commentary and models, driven by a race that has already happened. It
+          plays forward only — no scrubbing — so the page and the agent know exactly what they
+          would have known at this lap, and nothing after it.
         </p>
       </div>
       <span className="pill rehearsal">Replay</span>
@@ -557,49 +481,6 @@ export default function SimulatedLive() {
           {track ? <> · {clock(Math.round(elapsed))} into the race at {speed}× real time</> : ' · stepped by lap (no track artifact)'}
         </span>
       </div>
-
-      {/* The progress bar. Moving it is seeking, forwards included: jumping to a lap reveals that
-          lap and nothing past it, exactly as playing to it would, because the bound is what each
-          response carries rather than how the playhead got there. */}
-      {track ? (
-        <div className="transport">
-          <button className="btn" onClick={() => { setPlaying(false); seek(0) }}>Reset</button>
-          <button className="btn" onClick={() => { setPlaying(false); seek(elapsed - 30) }}>−30s</button>
-          <button className="btn" onClick={() => { setPlaying(false); seek(elapsed + 30) }}>+30s</button>
-          <div className="scrub">
-            {/* How much has been fetched. The playhead may go past it; cars hold their last known
-                place until the gap arrives. */}
-            <div className="scrub-buffer"
-              style={{ width: `${Math.min(100, (bufferedS / (durationS || 1)) * 100)}%` }} />
-            <input
-              className="slider" type="range" min="0" step="1"
-              max={Math.floor(durationS)}
-              value={Math.floor(Math.min(elapsed, durationS))}
-              onChange={(event) => { setPlaying(false); seek(Number(event.target.value)) }}
-              aria-label="Race time"
-            />
-          </div>
-          <span className="small muted mono">
-            {clock(Math.round(elapsed))} / {clock(Math.round(durationS))}
-            {elapsed > bufferedS + 0.5 ? ' · buffering…' : ''}
-          </span>
-        </div>
-      ) : (
-        <div className="transport">
-          <button className="btn" onClick={() => step(-1)} disabled={lap <= firstAvailableLap}>
-            Previous lap
-          </button>
-          <div className="scrub">
-            <input
-              className="slider" type="range" min={firstAvailableLap} step="1"
-              max={maxLap || firstAvailableLap} value={Math.max(lap, firstAvailableLap)}
-              onChange={(event) => { setPlaying(false); setLap(Number(event.target.value)) }}
-              disabled={!maxLap} aria-label="Lap"
-            />
-          </div>
-          <span className="small muted mono">lap {lap || '—'} / {maxLap || '—'}</span>
-        </div>
-      )}
       {comparable.length > 1 && (
         <div className="chart-controls">
           <ModelSwitch models={comparable} active={inRaceModelId} onSelect={setInRaceModelId} />
