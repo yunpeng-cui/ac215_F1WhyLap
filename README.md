@@ -234,6 +234,8 @@ Screenshots and logs are in [docs/evidence/](docs/evidence/README.md).
 | Training on Vertex AI | [vertex_jobs.png](docs/evidence/screenshots/vertex_jobs.png) | [01_vertex_train_once.log](docs/evidence/ms3-cloud/01_vertex_train_once.log), [05_vertex_schedule_and_jobs.log](docs/evidence/ms3-cloud/05_vertex_schedule_and_jobs.log) |
 | The deployed service responding to curl | [cloud_run_curl.png](docs/evidence/screenshots/cloud_run_curl.png) | [03_cloud_run_curl.log](docs/evidence/ms3-cloud/03_cloud_run_curl.log) |
 | Continuous deployment (Cloud Build → Cloud Run) | | [04_cloud_build_and_run_revisions.log](docs/evidence/ms3-cloud/04_cloud_build_and_run_revisions.log) |
+| Weekly job output: candidate bundle and quality gate in GCS | | [06_gcs_candidates.log](docs/evidence/ms3-cloud/06_gcs_candidates.log) |
+| Tests at the submitted commit | | [07_tests.log](docs/evidence/ms3-cloud/07_tests.log) |
 | Full pipeline, SHAP, tests, app and agent | [screenshots](docs/evidence/ms3-shap-pipeline/screenshots/) | [ms3-shap-pipeline](docs/evidence/ms3-shap-pipeline/README.md) |
 
 ![curl against the deployed service](docs/evidence/screenshots/cloud_run_curl.png)

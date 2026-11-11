@@ -1,0 +1,24 @@
+# Test suites at commit c5a3a67 (branch kyle/shap-explain), 2026-11-11T04:33:27Z
+
+$ cd src/api-service && WHYLAP_EXPLANATION_ROOT=../../data/artifacts/explanations uv run pytest tests -q
+    from starlette.testclient import TestClient as TestClient  # noqa
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+54 passed, 1 warning in 0.83s
+
+$ cd src/model-trainer && uv run pytest tests -q
+    warn(
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+=========================== short test summary info ============================
+FAILED tests/test_explain_models.py::test_the_field_move_splits_into_three_named_pieces[ebm]
+1 failed, 334 passed, 1 warning in 11.19s
+
+$ cd frontend && npm run build
+dist/assets/index-fCPCfm5E.css   44.16 kB │ gzip:  10.03 kB
+dist/assets/index-D49THsBv.js   390.52 kB │ gzip: 120.20 kB
+
+✓ built in 100ms
+
+# The one failure, test_the_field_move_splits_into_three_named_pieces[ebm], fails the same way on origin/main (05cb637)
+# without this branch's changes: checked in a clean worktree of origin/main on 2026-11-11T04:33:57Z.

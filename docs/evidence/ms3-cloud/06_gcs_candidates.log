@@ -1,0 +1,103 @@
+# Weekly Vertex AI job output: candidate bundles in GCS (read-only listing). Promotion to the served bundle is a reviewed commit.
+# 2026-11-11T04:33:12Z
+
+$ gcloud storage ls -l -r gs://ac215-f1whylap-data/candidates/
+gs://ac215-f1whylap-data/candidates/:
+
+gs://ac215-f1whylap-data/candidates/2026-19/:
+       115  2026-11-02T09:09:04Z  gs://ac215-f1whylap-data/candidates/2026-19/processed.dvc
+       110  2026-11-02T09:09:04Z  gs://ac215-f1whylap-data/candidates/2026-19/raw.dvc
+
+gs://ac215-f1whylap-data/candidates/2026-20/:
+       408  2026-11-09T09:11:34Z  gs://ac215-f1whylap-data/candidates/2026-20/gate.json
+      1160  2026-11-09T09:11:34Z  gs://ac215-f1whylap-data/candidates/2026-20/manifest.json
+     11592  2026-11-09T09:11:34Z  gs://ac215-f1whylap-data/candidates/2026-20/model.joblib
+   2392159  2026-11-09T09:11:34Z  gs://ac215-f1whylap-data/candidates/2026-20/models.joblib
+       109  2026-11-09T09:09:08Z  gs://ac215-f1whylap-data/candidates/2026-20/processed.dvc
+       104  2026-11-09T09:09:08Z  gs://ac215-f1whylap-data/candidates/2026-20/raw.dvc
+TOTAL: 8 objects, 2405757 bytes (2.29MiB)
+
+# 2026-19 holds only the data pointers (raw.dvc, processed.dvc): that run stored the new race's data but wrote no model bundle or gate.
+# 2026-20 is a full candidate: data pointers, the three-model bundle, its manifest and the quality gate.
+
+$ gcloud storage cat gs://ac215-f1whylap-data/candidates/2026-20/gate.json
+{
+  "period": 2024,
+  "inSample": true,
+  "note": "a tripwire for a broken pipeline, not a performance estimate",
+  "threshold": 0.05,
+  "new": {
+    "condlogit": 0.01838301231467097,
+    "lightgbm": 0.021656159042768266,
+    "ebm": 0.020820787620350934
+  },
+  "incumbent": {
+    "condlogit": 0.018338045185756987,
+    "lightgbm": 0.022228450358308397,
+    "ebm": 0.021471904476390278
+  },
+  "passed": true
+}
+
+$ gcloud storage cat gs://ac215-f1whylap-data/candidates/2026-20/manifest.json
+{
+  "modelId": "inrace-live",
+  "builtAt": "2026-11-09T09:11:32.390656+00:00",
+  "modelIds": [
+    "condlogit",
+    "lightgbm",
+    "ebm"
+  ],
+  "featureSets": [
+    "F1"
+  ],
+  "featuresVersion": 2,
+  "f4Variant": "rolling",
+  "trainedOn": {
+    "rows": 209244,
+    "races": 189,
+    "upTo": "2026 round 21 (exclusive)"
+  },
+  "numeric": [
+    "Position",
+    "GapToLeader",
+    "GapToAhead",
+    "GapToBehind",
+    "PaceRel3",
+    "TyreLife",
+    "Stops",
+    "OwesStop",
+    "PitThisLap",
+    "OutLap",
+    "LapsRemaining",
+    "RaceProgress",
+    "is_sc",
+    "is_vsc",
+    "is_red",
+    "is_yellow",
+    "TrackTemp",
+    "Rainfall",
+    "GridPosition",
+    "PitLaneStart",
+    "QualiGapPct",
+    "TeamForm3",
+    "is_neutral",
+    "laps_since_neutral_start",
+    "neutral_just_ended",
+    "neutral_laps_so_far",
+    "gap_to_leader_before_neutral",
+    "gap_compression",
+    "last_pit_cost",
+    "last_pit_cost_vs_circuit",
+    "laps_since_pit",
+    "cars_ahead_owing_stop",
+    "cars_behind_owing_stop",
+    "tyre_age_delta_vs_ahead",
+    "median_tyre_age_ahead",
+    "cars_within_2s"
+  ],
+  "categorical": [
+    "Compound"
+  ],
+  "dataVersion": "v0.4"
+}
