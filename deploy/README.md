@@ -108,3 +108,61 @@ it is in-sample for both bundles and is **not** a measure of the model. It is th
 broken pipeline - a bad join, a changed column, a feature gone all-null - which craters even an
 in-sample score. `scripts/retrain_job.py` says this at length; it is repeated here because this
 is the file somebody reads when they want a number to put in a slide.
+
+## Catching up a race the loop declined
+
+`deploy/catch-up-collect.json` runs the same loop with `--catch-up 0`, which offers every
+finished round of the season instead of only the newest. `collect_job` reports and skips the ones
+already in the table, so this is safe to run at any time and costs a check per race.
+
+It exists because the loop used to lose a race permanently. 2026 round 19 was offered twice on
+the Monday after it and refused both times - once inside the six-hour settling window, once while
+OpenF1 and the official classification disagreed about P7 to P9 - and the next run a week later
+asked only for the newest race, got round 20, and never looked back. Both runs ended `step_done`.
+The default is now four, which covers a stewards' decision that takes a fortnight to settle; zero
+is for a gap further back than that.
+
+```bash
+gcloud ai custom-jobs create --region=us-east1 --project=ac215-f1whylap \
+  --display-name=whylap-catch-up-collect --config=deploy/catch-up-collect.json
+```
+
+Not every absent race is a gap to close. 2025 round 6 is excluded by the processor's own quality
+gate, with the reason recorded in `race_quality.parquet`: `35% of lap rows have no tyre data`.
+Re-collecting is worth one attempt in case OpenF1 has since filled the stints in, but if it has
+not, the race stays out and that is the gate working.
+
+## Evaluating on the held-out period
+
+`backtest_job.py` runs one expanding-window backtest and publishes the result. It is the only way
+2025 and 2026 get per-race predictions, and therefore the only way Replay can offer those
+seasons at all - `retrain_job` refuses to widen the evaluation on purpose, because doing so
+decides what the project may claim.
+
+**Run this once per model, read the numbers, and write them into the experiment record before
+anything is served from them.** The point of the held-out period is that its number was produced
+before anyone tuned against it; the record is what makes that checkable afterwards, and the job
+logs a timestamped `backtest_done` line with the metrics for the same reason.
+
+```bash
+# edit --model in the body, or override it per run
+gcloud ai custom-jobs create --region=us-east1 --project=ac215-f1whylap \
+  --display-name=whylap-backtest-test-condlogit --config=deploy/backtest-test.json
+```
+
+The configuration is not in the request body: the job reads it from the released bundle's
+`manifest.json`, so the test-period run is provably the configuration that was released rather
+than one retyped into a JSON file.
+
+Output lands at `gs://ac215-f1whylap-data/backtests/test/<model>/` as `predictions.parquet` and
+`run.json`. Publishing it means concatenating those rows onto the bundle's existing
+`predictions.parquet` - the file already carries a `split` column, currently `validation`
+throughout, which is where `test` belongs - then `dvc add`, `dvc push`, and committing the
+pointer. The existing `metrics.json` stays as it is: it reports validation, and the test numbers
+are a separate record, not a replacement.
+
+To stop any of these:
+
+```bash
+gcloud ai custom-jobs cancel JOB_ID --region=us-east1 --project=ac215-f1whylap
+```
