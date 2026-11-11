@@ -112,8 +112,8 @@ flags, laps left, starting spot & team form, weather & track temperature. The se
 actually happened on track for each factor (moving up from P2 to P1, tyres a lap older) when that
 agrees with the direction of the effect, and otherwise quote the car's numbers. Against the main rival, the same factors split the gap
 between the two cars' scores. The plain sentences say which factors pushed the probability up or down and by
-how many percentage points, which rival moved it, and who the main threat is. They describe what the model
-reacted to, not what caused anything on track.
+how many percentage points, which rival moved it, and who the main threat is. Answers state the numbers directly ("Sainz's win chance rose from 26.5% to 30.9%") and never say what
+"the model thinks" or "predicts"; the factors are associations, not causes of anything on track.
 
 Pre-race: exact SHAP values of each driver's win probability, computed over every coalition of inputs (at
 most 2^10), against an average entry. They add up exactly to the probability in the table; qualifying

@@ -323,3 +323,39 @@ def test_familiarity_reaches_the_prompt(fake_llm):
     llm = fake_llm(reply("Hi."))
     client.post("/api/agent/query", json={"question": "Hi", "context": {"mlFamiliarity": "new"}})
     assert "new to machine learning" in llm.requests[0]["messages"][0]["content"]
+
+
+# "The model thinks / predicts" is rewritten once into a direct statement of the numbers
+def test_model_belief_phrasing_is_rewritten_directly(fake_llm):
+    llm = fake_llm(
+        reply("The model thinks Sainz is the favourite: it gives him a 30.9% chance to win."),
+        reply("Sainz is the favourite, with a 30.9% chance to win."),
+    )
+    body = client.post("/api/agent/query", json={"question": "Who is favourite?"}).json()
+    assert body["answer"] == "Sainz is the favourite, with a 30.9% chance to win."
+    assert llm.requests[1]["tools"] is None
+    assert "Rewrite your answer" in llm.requests[1]["messages"][-1]["content"]
+    assert [s["title"] for s in body["steps"]][-2:] == ["Rewrite", "Answer"]
+
+
+def test_a_direct_answer_is_not_rewritten(fake_llm):
+    llm = fake_llm(reply("Sainz has a 30.9% chance to win. The LightGBM model was trained on 128 races."))
+    body = client.post("/api/agent/query", json={"question": "Who is favourite?"}).json()
+    assert body["answer"].startswith("Sainz has a 30.9% chance")
+    assert len(llm.requests) == 1
+
+
+@pytest.mark.parametrize(
+    "text, hit",
+    [
+        ("the model predicts Norris", True),
+        ("the More complex model gives Sainz 39%", True),
+        ("According to the model, Norris leads", True),
+        ("the model's probability moved", True),
+        ("both models favour Sainz", True),
+        ("Simple: 30.9%, More complex: 39.2%", False),
+        ("The conditional logit model was trained on 128 races.", False),
+    ],
+)
+def test_model_belief_pattern(text, hit):
+    assert bool(agent.MODEL_BELIEF.search(text)) is hit

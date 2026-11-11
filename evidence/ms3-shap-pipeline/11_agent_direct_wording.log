@@ -1,0 +1,80 @@
+==========================================================================================
+[in-race page] Q: Why is Sainz the favourite now?
+flow: Read app context > Plan (round 1) > get_driver_explanation > get_lap_snapshot > get_driver_probability_history > Plan (round 2) > get_driver_probability_history > get_driver_probability_history > Plan (round 3) > Answer
+A: Sainz leads the Mexico City Grand Prix at lap 9 with a **30.9% win chance**, the highest on the board — up from 26.5% at lap 8 (+4.4 percentage points). That makes him the favourite, just ahead of Norris on 27.3%.
+
+The biggest help was track position: he moved from P2 to P1, worth **+14.6 points**. The other big swing was Verstappen falling from 31.9% at lap 8 to **18.2%** now, with Norris at 27.3% (up slightly from 26.0%) in P3, 1.1 seconds back.
+
+What holds Sainz back is tyres and the stops still to come: **−19.2 points**, with his mediums now nine laps old and neither he nor Norris having stopped yet. Recent lap times are also a small drag (−4.6 points). *2024 Mexico City GP, lap 9, Simple.*
+'the model thinks'-style phrases left: none
+==========================================================================================
+[in-race page] Q: What does the model think about Norris's chances?
+flow: Read app context > Plan (round 1) > get_lap_snapshot > get_driver_explanation > get_driver_probability_history > Plan (round 2) > Answer
+A: At lap 9 in Mexico City, Norris has a **27.3% chance to win** and a **73.5% chance of a podium** (Simple, the in-race model the page is showing). He's running P3, 1.1 seconds behind leader Sainz.
+
+**How it moved:** up 1.3 percentage points from lap 8, when he was on 26.0%. The lift came mainly from both Verstappen's and Sainz's chances falling on that lap. Across the race so far his win chance has bounced around inside a fairly narrow band: 25.3% on lap 1, a high of 32.4% on lap 3, a low of 23.1% on lap 6, and now 27.3%.
+
+**What's holding him back:** his place on track and the gaps to the cars ahead — being P3 and 1.1 seconds back knocks 6.4 points off his win chance. Recent lap times (another 3.0 points down) and slightly cooler track temperatures (1.5) also weigh a little. Tyres barely register right now: he's on 9-lap-old mediums, same as nearly everyone in front, and neither he nor Sainz has stopped yet — the pit stops still to come are the one thing tilting his way against Sainz.
+
+**Main threat:** Sainz, on 30.9% to win, and ahead on the road in P1. Verstappen is next at 18.2%.
+'the model thinks'-style phrases left: none
+==========================================================================================
+[in-race page] Q: Do the three models agree on who wins?
+flow: Read app context > Plan (round 1) > get_lap_snapshot > Plan (round 2) > get_live_snapshot > Plan (round 3) > get_driver_explanation > get_driver_explanation > get_driver_explanation > get_driver_explanation > get_driver_explanation > get_driver_explanation > Plan (round 4) > Answer
+A: They agree on the front group but not on the clear favourite.
+
+At lap 9 in Mexico City:
+- **Simple:** Sainz 30.9%, Norris 27.3%, Verstappen 18.2% — Sainz leads.
+- **Complex:** Sainz 58.9%, Norris 25.5%, Verstappen 8.8% — Sainz more clearly ahead.
+- **More complex:** Norris 45.7%, Sainz 39.2%, Verstappen 7.4% — Norris on top.
+
+So Simple and Complex both put Sainz first; More complex puts Norris first, with Sainz close behind. All three put Verstappen third and give him a much smaller chance than he had at the start (68.5% and 34.5% before the race for Complex and More complex).
+
+The reason is the same on-track picture that all three are looking at, but they weigh it differently: Sainz leads from pole on 9-lap-old mediums with no stop yet, Norris is P3 1.1 seconds back after closing a second on the leader, and Verstappen has slipped from P1 to P2. Complex makes the most of Sainz's track position and tyre situation (+13.8 and +7.8 points), while More complex gives more weight to the gap coming down and to Norris's stronger recent form with the team, which is why it has Norris narrowly in front.
+'the model thinks'-style phrases left: none
+==========================================================================================
+[agent page] Q: Who was favourite before the 2024 Mexico City Grand Prix, and why?
+flow: Read app context > Plan (round 1) > list_races > Plan (round 2) > get_prerace_forecast > get_prerace_forecast > Plan (round 3) > Answer
+A: **Max Verstappen was the favourite for the 2024 Mexico City Grand Prix, at 30.9% to win (Simple) and 33.0% (More complex) — even though he lined up P2 behind pole-sitter Carlos Sainz.**
+
+The rest of the front of the grid, for comparison:
+
+| Driver | Grid | Win chance (Simple) | Win chance (More complex) |
+|---|---|---|---|
+| Verstappen | P2 | 30.9% | 33.0% |
+| Sainz | P1 | 23.7% | 23.5% |
+| Norris | P3 | 22.8% | 17.5% |
+| Leclerc | P4 | 15.9% | 16.6% |
+
+**Why Verstappen headed the forecast:** his front-row slot did most of the work. In the Simple forecast, his qualifying position added 15.0 points and his grid slot 8.1, with his recent results adding another 7.7 — that combination outweighs Sainz's pole, because the gap between P1 and P2 on the grid is small while Verstappen's recent form was stronger than Sainz's (Sainz got only 1.6 points from recent results). The More complex forecast reads it the same way: qualifying position +15.2 points, grid slot +9.1, recent results +5.1, recent podiums +4.0, with only his team's recent results slightly negative at −0.4.
+
+So the picture going in was a tight three-way at the front — Verstappen marginally ahead off the line, Sainz with track position, and Norris close behind in third.
+'the model thinks'-style phrases left: none
+==========================================================================================
+[agent page] Q: How was the in-race LightGBM model trained?
+flow: Read app context > Plan (round 1) > get_project_docs > get_project_docs > get_model_evaluation > Plan (round 2) > get_model_evaluation > get_project_docs > Plan (round 3) > Answer
+A: ## How the in-race LightGBM was trained
+
+**Model and target.** It's a gradient-boosted tree ensemble (LightGBM) — the "More complex" of the three in-race candidates in release v0.4. Training rows are driver-lap snapshots: for every completed lap of every race in the training window, one row per driver, with all features known at the end of that lap. The targets are the win and podium outcomes of that race. Probabilities are normalised within each completed-lap snapshot so they sum to one for the win market and to three for the podium (clipped at one).
+
+**Hyperparameters.** 100 estimators, 31 leaves, `min_child_samples = 1120`, `reg_lambda = 1.0`, seed 0. The large leaf minimum is what keeps a 31-leaf tree honest on tens of thousands of highly correlated snapshots.
+
+**Inputs.** The F0+F1 feature set — 37 exported columns. F0 covers track position and gaps (`Position`, `GapToLeader/Ahead/Behind`), clean-lap pace (`PaceRel3`), tyres (`Compound`, `TyreLife`), pit stops (`Stops`, `OwesStop`, `PitThisLap`, `OutLap`), race progress, flags, weather, and pre-race context (`GridPosition`, `QualiGapPct`, `TeamForm3`). F1 adds neutralisation state and recovery, measured pit cost versus the circuit's typical cost, laps since pit, field strategy counts (`cars_ahead_owing_stop`, `cars_behind_owing_stop`), tyre-age comparisons and local traffic density (`cars_within_2s`). Driver and team identity features were deliberately excluded: they degraded held-out performance despite carrying real signal.
+
+**Validation protocol.** Expanding window over 24 races in 2024 (26,578 driver-lap rows). Before each validation race the model is refit using strictly earlier races only, with all laps from a given race kept in the same fold, so no snapshot from a race ever appears in its own training set. Uniform weighting, `retrain_every = 1` (refit each race), training data drawn from 2022 onwards. There is no separate test split for this candidate — the held-out numbers available are the validation ones.
+
+**Held-out performance (validation, 24 races of 2024).**
+
+| Metric | LightGBM | Baseline |
+|---|---|---|
+| Win Brier | 0.0200 | 0.0280 |
+| Win ECE | 0.0063 | 0.0280 |
+| Win log loss | 0.0723 | — |
+| Winner top pick | 75.6% | 74.2% |
+| Podium Brier | 0.0469 | 0.0688 |
+| Podium ECE | 0.0235 | 0.0688 |
+
+By race stage the win Brier goes 0.0272 (0-25%), 0.0242 (25-50%), 0.0184 (50-75%), 0.0097 (75-100%) — early laps are simply harder. Winner pick accuracy rises from 62.8% in the first quarter to 90.3% in the last, where the baseline matches it exactly; the model's edge is concentrated in the early and middle stages, which is where the interesting information is.
+
+**Explainability.** Per-driver attributions use TreeSHAP, grouped into the plain factors shown on screen (track position and gaps, recent lap times, tyres and pit stops, safety car and flags, laps left, grid slot and team form, weather), with the rivals whose changes moved the probability most.
+'the model thinks'-style phrases left: none

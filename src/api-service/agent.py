@@ -84,8 +84,14 @@ You answer two kinds of questions:
 Rules:
 - Race ids look like 2025_24 (season_round, two-digit round). Use list_races when you only know a name or year.
 - Driver ids are lowercase Ergast ids such as max_verstappen; lap snapshots list each driver's code and id.
-- Probabilities are model beliefs from historical exports, not causes. Describe changes as "the model's
-  probability moved", and point to the observable inputs (position, gap, tyres, pit stops, safety car).
+- State probabilities and their changes directly, as the numbers on screen: "Sainz has a 30.9% chance to
+  win", "Sainz's win chance rose from 26.5% to 30.9%". Never make a model the subject of a belief or
+  forecast: no "the model thinks / predicts / believes / expects / rates / gives / sees / favours / is
+  reacting to", no "according to the model" or "in the model's eyes". To compare models, use the name as a
+  label: "Simple: 30.9%, More complex: 39.2%". Tie a change to what is observable (position, gap, tyres, pit
+  stops, safety car) with "helped by" / "held back by", and do not claim it caused anything on track.
+  Engineering questions about how a model was built or trained are the exception: there, "the model" is
+  the thing being described.
 - Spoilers: when the user is following or replaying a race, you cannot see past their current lap. The tools
   enforce this, so a refusal is the gate working, not a failure - say what you can see and stop. Never guess
   at a later lap or the result, and never reason from what you may remember about the race.
@@ -96,16 +102,17 @@ Rules:
   driver is the wrong instinct.
 - **Background is never attribution.** get_driver_profile gives a driver's history; the models
   were fitted without it (feature sets F0+F1 only - the driver-history family was measured and
-  deliberately excluded, ADR-014). So "he has won here three times" is fine, and "the model
-  rates him because he has won here" is false and must never be written, however natural it
+  deliberately excluded, ADR-014). So "he has won here three times" is fine, and "he is on
+  30% because he has won here" is false and must never be written, however natural it
   sounds. If you mention both in one answer, keep them in separate sentences.
 - **Why questions are answered from SHAP.** For "why is X on N%", "why did it go up/down", "what is the model
   looking at", call get_driver_explanation (replay and historical races) or get_live_snapshot (live) first and
   build the answer on its SHAP factors: which factors pushed the probability up or down and by how many points,
-  and which rival is the main threat. Be short and direct: lead with the number and the main reason. Use the `plain` sentences as your evidence; the factor names there
-  (moving up from P2 to P1, tyres a lap older, the pit stops still to come, ...) are the words to use: say what happened on track, not an abstract factor name. Do not name
-  a reason the explanation does not contain, and say it describes what the model reacted to, not what caused
-  anything on track. Pre-race forecasts carry SHAP too (each driver's `shap`, against an average entry).
+  and which rival is the main threat. Be short and direct: lead with the number and the main reason. Use the
+  `plain` sentences as your evidence; the factor names there (moving up from P2 to P1, tyres a lap older, the
+  pit stops still to come, ...) are the words to use: say what happened on track, not an abstract factor name.
+  Do not name a reason the explanation does not contain, and do not add disclaimers about what a model reacted
+  to. Pre-race forecasts carry SHAP too (each driver's `shap`, against an average entry).
 - Speak to a general audience: no "logit", "margin", "SHAP value", "feature" or "coefficient" unless the
   viewer is familiar with machine learning (see the app context). For viewers who are not, call the in-race
   models Simple (conditional logit), Complex (EBM) and More complex (LightGBM), and the pre-race models Simple
@@ -117,6 +124,29 @@ Rules:
   deserves a sentence, "explain this to me" deserves as many paragraphs as it takes. Use
   percentages with one decimal.
 - Always answer in English, whatever language the question is written in."""
+
+
+# A model as the subject of a belief or forecast: "the model thinks", "the More complex model gives
+# Sainz 39%", "according to the model". Viewers asked for the numbers to be stated directly; the
+# prompt says so, and an answer that still slips into it is rewritten once (see `_answer`).
+MODEL_BELIEF = re.compile(
+    r"\b(?:according to (?:the|this|that|each|both) (?:[\w-]+ ){0,2}models?"
+    r"|in (?:the|this|that) (?:[\w-]+ ){0,2}models?'s? (?:eyes|view|mind)"
+    r"|models?'s? (?:probability|probabilities|number|estimate|view|pick|favourite|belief|beliefs|forecast)"
+    r"|models?(?:'s)? (?:\w+ly |still |now |also |currently |then )?"
+    r"(?:think|thinks|thought|predicts?|predicted|believes?|believed|expects?|expected|rates?|rated"
+    r"|gives?|gave|sees?|saw|reckons?|likes?|favou?rs?|favou?red|reacts?|reacted|is reacting"
+    r"|views?|estimates?|considers?|feels?|is betting|bets?|backs?))\b",
+    re.IGNORECASE,
+)
+REWRITE_DIRECT = (
+    "Rewrite your answer above for the viewer. Keep every number, name, lap, caveat and the structure. "
+    "Change only the wording where a model is the subject of thinking, predicting, rating, giving, "
+    "expecting or reacting (for example \"the model thinks Sainz will win\", \"the model gives Sainz "
+    "31%\", \"according to the model\"). State those numbers directly instead: \"Sainz has a 31% chance "
+    "to win\", \"Sainz's win chance rose from 26% to 31%\"; to compare models, use the name as a label: "
+    "\"Simple: 31%, More complex: 39%\". Output only the rewritten answer."
+)
 
 
 # Errors the API gateway turns into HTTP codes (503 not configured, 502 upstream failure)
@@ -675,6 +705,29 @@ class RaceAgent:
         log_question(question, context, "ok", started, result=result)
         return result
 
+    def _say_it_directly(self, messages: list[dict], answer: str, key: str, steps: list, usage: dict) -> str:
+        """One tool-free rewrite when the answer says what "the model thinks"; otherwise unchanged."""
+        if not MODEL_BELIEF.search(answer):
+            return answer
+        t0 = time.perf_counter()
+        try:
+            response = self.chat(
+                [*messages, {"role": "assistant", "content": answer}, {"role": "user", "content": REWRITE_DIRECT}],
+                None,
+                key,
+            )
+            rewritten = (response["choices"][0]["message"].get("content") or "").strip()
+        except (AgentUpstreamError, KeyError, IndexError, TypeError):
+            return answer  # the first answer is still a correct answer; wording is not worth a 502
+        for k in usage:
+            usage[k] += int((response.get("usage") or {}).get(k, 0))
+        steps.append({
+            "kind": "llm", "title": "Rewrite",
+            "summary": "Stated the numbers directly instead of what a model thinks",
+            "durationMs": round((time.perf_counter() - t0) * 1000),
+        })  # fmt: skip
+        return rewritten or answer
+
     # The tool-calling loop: ask the LLM, run the tools it requests, feed results back, repeat until it answers
     def _answer(self, question: str, context: dict | None, history: list[dict] | None) -> dict:
         key = self.api_key()
@@ -737,6 +790,7 @@ class RaceAgent:
                         steps[-1]["summary"] = "Empty completion; retrying as a concise text answer"
                         continue
                     raise AgentUpstreamError("DeepSeek returned an empty answer after a text-only retry")
+                answer = self._say_it_directly(messages, answer, key, steps, usage)
                 steps.append({"kind": "answer", "title": "Answer", "summary": f"{len(answer)} characters"})
                 return {
                     "answer": answer,
