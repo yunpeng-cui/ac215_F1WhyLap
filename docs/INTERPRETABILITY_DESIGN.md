@@ -525,5 +525,7 @@ marked `derived` in the response.
 
 The six 2024 races that had no packs at all (rounds 8, 15, 18, 21, 22, 23; `docs/REPLAY_BACKFILL.md`)
 had only ever been tried with the conditional logit. LightGBM reproduces all six (6,846 probabilities
-to 1e-6), so they now have LightGBM packs and every 2024 replay race can be explained. Where the
+to 1e-6), so they now have LightGBM packs and every 2024 replay race can be explained. Run on the same six,
+the conditional logit reproduces round 18 only and the EBM round 22 only; those two packs are added
+as well. Where the
 selected model has no pack, the Why panel and the agent show LightGBM's and say whose it is.

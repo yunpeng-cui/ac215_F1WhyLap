@@ -1,0 +1,109 @@
+# Can the conditional logit and EBM explain the six races? (written to a scratch folder; nothing installed)
+=== 2026-11-11T04:03:52Z 2024 round 08 condlogit
+2024 round 8: 78 laps, model fitted on 130 earlier races
+  lap 1 leclerc: artifact 0.416141 vs here 0.417792
+  lap 1 piastri: artifact 0.296906 vs here 0.296730
+  lap 1 sainz: artifact 0.158608 vs here 0.157945
+against inrace-condlogit-f0f1-v0.4: 1233 probabilities checked, 571 MISMATCHED
+the explanation was produced by a different model than the artifact it explains
+    exit=1 seconds=5
+=== 2026-11-11T04:03:57Z 2024 round 08 ebm
+/Users/ruokaiwang/Desktop/Harvard/Advanced Practical DS/Project/ac215_F1WhyLap/src/model-trainer/.venv/lib/python3.12/site-packages/interpret/glassbox/_ebm/_ebm.py:871: UserWarning: Missing values detected. Our visualizations do not currently display missing values. To retain the glassbox nature of the model you need to either set the missing values to an extreme value like -1000 that will be visible on the graphs, or manually examine the missing value score in ebm.term_scores_[term_index][0]
+  warn(
+2024 round 8: 78 laps, model fitted on 130 earlier races
+  lap 1 leclerc: artifact 0.567300 vs here 0.572695
+  lap 1 piastri: artifact 0.338224 vs here 0.329277
+  lap 1 sainz: artifact 0.064791 vs here 0.065803
+against inrace-ebm-f0f1-v0.4: 1233 probabilities checked, 675 MISMATCHED
+the explanation was produced by a different model than the artifact it explains
+    exit=1 seconds=17
+=== 2026-11-11T04:04:14Z 2024 round 15 condlogit
+2024 round 15: 72 laps, model fitted on 137 earlier races
+  lap 1 max_verstappen: artifact 0.251147 vs here 0.250738
+  lap 1 norris: artifact 0.345542 vs here 0.345607
+  lap 1 russell: artifact 0.121143 vs here 0.121221
+against inrace-condlogit-f0f1-v0.4: 1426 probabilities checked, 472 MISMATCHED
+the explanation was produced by a different model than the artifact it explains
+    exit=1 seconds=4
+=== 2026-11-11T04:04:18Z 2024 round 15 ebm
+/Users/ruokaiwang/Desktop/Harvard/Advanced Practical DS/Project/ac215_F1WhyLap/src/model-trainer/.venv/lib/python3.12/site-packages/interpret/glassbox/_ebm/_ebm.py:871: UserWarning: Missing values detected. Our visualizations do not currently display missing values. To retain the glassbox nature of the model you need to either set the missing values to an extreme value like -1000 that will be visible on the graphs, or manually examine the missing value score in ebm.term_scores_[term_index][0]
+  warn(
+2024 round 15: 72 laps, model fitted on 137 earlier races
+  lap 1 max_verstappen: artifact 0.336794 vs here 0.338091
+  lap 1 norris: artifact 0.471763 vs here 0.477628
+  lap 1 russell: artifact 0.037883 vs here 0.035867
+against inrace-ebm-f0f1-v0.4: 1426 probabilities checked, 624 MISMATCHED
+the explanation was produced by a different model than the artifact it explains
+    exit=1 seconds=18
+=== 2026-11-11T04:04:36Z 2024 round 18 condlogit
+2024 round 18: 62 laps, model fitted on 140 earlier races
+against inrace-condlogit-f0f1-v0.4: 1177 probabilities checked, match
+1177 explanations over 20 drivers -> .cache/explanations-probe/2024-18-condlogit.json
+    exit=0 seconds=5
+=== 2026-11-11T04:04:41Z 2024 round 18 ebm
+/Users/ruokaiwang/Desktop/Harvard/Advanced Practical DS/Project/ac215_F1WhyLap/src/model-trainer/.venv/lib/python3.12/site-packages/interpret/glassbox/_ebm/_ebm.py:871: UserWarning: Missing values detected. Our visualizations do not currently display missing values. To retain the glassbox nature of the model you need to either set the missing values to an extreme value like -1000 that will be visible on the graphs, or manually examine the missing value score in ebm.term_scores_[term_index][0]
+  warn(
+Traceback (most recent call last):
+  File "/Users/ruokaiwang/Desktop/Harvard/Advanced Practical DS/Project/ac215_F1WhyLap/src/model-trainer/.venv/lib/python3.12/site-packages/joblib/externals/loky/backend/resource_tracker.py", line 397, in main
+    cache[rtype][name] -= 1
+    ~~~~~~~~~~~~^^^^^^
+KeyError: '/var/folders/f1/0g_lnd857q19bx650vmk7qzm0000gn/T/joblib_memmapping_folder_20804_4d68206526d64e76bad9a4c4d852c300_d5c797c10c9340228d1f2a3fa8b179be/20804-5018687568-67744bb43b9c4888a28204ca58d0226f.pkl'
+2024 round 18: 62 laps, model fitted on 140 earlier races
+  lap 1 norris: artifact 0.762831 vs here 0.760066
+  lap 1 max_verstappen: artifact 0.173425 vs here 0.175668
+  lap 1 hamilton: artifact 0.018159 vs here 0.018409
+against inrace-ebm-f0f1-v0.4: 1177 probabilities checked, 461 MISMATCHED
+the explanation was produced by a different model than the artifact it explains
+    exit=1 seconds=18
+=== 2026-11-11T04:04:59Z 2024 round 21 condlogit
+2024 round 21: 69 laps, model fitted on 143 earlier races
+  lap 1 russell: artifact 0.776984 vs here 0.776972
+  lap 1 norris: artifact 0.178734 vs here 0.178748
+  lap 1 tsunoda: artifact 0.024308 vs here 0.024306
+against inrace-condlogit-f0f1-v0.4: 1133 probabilities checked, 222 MISMATCHED
+the explanation was produced by a different model than the artifact it explains
+    exit=1 seconds=4
+=== 2026-11-11T04:05:03Z 2024 round 21 ebm
+/Users/ruokaiwang/Desktop/Harvard/Advanced Practical DS/Project/ac215_F1WhyLap/src/model-trainer/.venv/lib/python3.12/site-packages/interpret/glassbox/_ebm/_ebm.py:871: UserWarning: Missing values detected. Our visualizations do not currently display missing values. To retain the glassbox nature of the model you need to either set the missing values to an extreme value like -1000 that will be visible on the graphs, or manually examine the missing value score in ebm.term_scores_[term_index][0]
+  warn(
+2024 round 21: 69 laps, model fitted on 143 earlier races
+  lap 1 russell: artifact 0.902847 vs here 0.907291
+  lap 1 norris: artifact 0.057465 vs here 0.051952
+  lap 1 tsunoda: artifact 0.005830 vs here 0.006407
+against inrace-ebm-f0f1-v0.4: 1133 probabilities checked, 753 MISMATCHED
+the explanation was produced by a different model than the artifact it explains
+    exit=1 seconds=18
+=== 2026-11-11T04:05:21Z 2024 round 22 condlogit
+2024 round 22: 50 laps, model fitted on 144 earlier races
+  lap 1 russell: artifact 0.256981 vs here 0.257028
+  lap 1 sainz: artifact 0.129405 vs here 0.129391
+  lap 1 gasly: artifact 0.063611 vs here 0.063604
+against inrace-condlogit-f0f1-v0.4: 938 probabilities checked, 274 MISMATCHED
+the explanation was produced by a different model than the artifact it explains
+    exit=1 seconds=4
+=== 2026-11-11T04:05:25Z 2024 round 22 ebm
+/Users/ruokaiwang/Desktop/Harvard/Advanced Practical DS/Project/ac215_F1WhyLap/src/model-trainer/.venv/lib/python3.12/site-packages/interpret/glassbox/_ebm/_ebm.py:871: UserWarning: Missing values detected. Our visualizations do not currently display missing values. To retain the glassbox nature of the model you need to either set the missing values to an extreme value like -1000 that will be visible on the graphs, or manually examine the missing value score in ebm.term_scores_[term_index][0]
+  warn(
+2024 round 22: 50 laps, model fitted on 144 earlier races
+against inrace-ebm-f0f1-v0.4: 938 probabilities checked, match
+938 explanations over 20 drivers -> .cache/explanations-probe/2024-22-ebm.json
+    exit=0 seconds=18
+=== 2026-11-11T04:05:43Z 2024 round 23 condlogit
+2024 round 23: 57 laps, model fitted on 145 earlier races
+  lap 1 max_verstappen: artifact 0.295841 vs here 0.295681
+  lap 1 norris: artifact 0.256683 vs here 0.256649
+  lap 1 russell: artifact 0.180442 vs here 0.180421
+against inrace-condlogit-f0f1-v0.4: 939 probabilities checked, 454 MISMATCHED
+the explanation was produced by a different model than the artifact it explains
+    exit=1 seconds=4
+=== 2026-11-11T04:05:47Z 2024 round 23 ebm
+/Users/ruokaiwang/Desktop/Harvard/Advanced Practical DS/Project/ac215_F1WhyLap/src/model-trainer/.venv/lib/python3.12/site-packages/interpret/glassbox/_ebm/_ebm.py:871: UserWarning: Missing values detected. Our visualizations do not currently display missing values. To retain the glassbox nature of the model you need to either set the missing values to an extreme value like -1000 that will be visible on the graphs, or manually examine the missing value score in ebm.term_scores_[term_index][0]
+  warn(
+2024 round 23: 57 laps, model fitted on 145 earlier races
+  lap 1 max_verstappen: artifact 0.077304 vs here 0.077707
+  lap 1 norris: artifact 0.055261 vs here 0.053310
+  lap 1 russell: artifact 0.287709 vs here 0.284766
+against inrace-ebm-f0f1-v0.4: 939 probabilities checked, 640 MISMATCHED
+the explanation was produced by a different model than the artifact it explains
+    exit=1 seconds=19
+=== done 2026-11-11T04:06:06Z

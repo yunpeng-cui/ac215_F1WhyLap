@@ -3769,3 +3769,25 @@ INFO:     127.0.0.1:59866 - "GET /api/races/2024_08/laps/10?model_id=inrace-cond
 {"severity": "INFO", "message": "[agent] ok 7386ms 2 tool(s) 12957 tok 2024_08 lap 10 | Q: Why is Leclerc on this win chance right now?", "event": "agent_query", "outcome": "ok", "model": "deepseek-flash", "durationMs": 7386, "question": "Why is Leclerc on this win chance right now?", "context": {"raceId": "2024_08", "raceName": "Monaco Grand Prix", "lap": 10, "driverId": "leclerc", "inRaceModelId": "inrace-condlogit-f0f1-v0.4", "mode": "replay", "mlFamiliarity": "new"}, "rounds": 3, "tools": [{"tool": "get_driver_explanation", "endpoint": "GET /api/races/2024_08/explanation", "status": "ok", "ms": 1}, {"tool": "get_lap_snapshot", "endpoint": "GET /api/races/2024_08/laps/10", "status": "ok", "ms": 6}], "usage": {"prompt_tokens": 12174, "completion_tokens": 783}, "answer": "Leclerc leads Monaco on lap 10, and that track position is most of the story. **On the page (Simple):** Leclerc is on **68.4%** to win, with Piastri next at 21.9% and Sainz at 7.3%. He is P1, 0.9s ahead of Piastri, on hard tyres that are 9 laps old, with no pit stops yet \u2014 and nobody behind him has\u2026", "error": null}
 {"severity": "INFO", "message": "[api] POST /api/agent/query 200 7388.2ms", "event": "http_request", "method": "POST", "path": "/api/agent/query", "query": "", "status": 200, "duration_ms": 7388.2}
 INFO:     127.0.0.1:59879 - "POST /api/agent/query HTTP/1.1" 200 OK
+{"severity": "INFO", "message": "[api] GET /api/models 200 16.3ms", "event": "http_request", "method": "GET", "path": "/api/models", "query": "task=inRace", "status": 200, "duration_ms": 16.3}
+{"severity": "INFO", "message": "[api] GET /api/models 200 16.7ms", "event": "http_request", "method": "GET", "path": "/api/models", "query": "task=inRace", "status": 200, "duration_ms": 16.7}
+INFO:     127.0.0.1:59914 - "GET /api/models?task=inRace HTTP/1.1" 200 OK
+INFO:     127.0.0.1:59916 - "GET /api/models?task=inRace HTTP/1.1" 200 OK
+{"severity": "INFO", "message": "[api] GET /api/races 200 17.5ms", "event": "http_request", "method": "GET", "path": "/api/races", "query": "task=inRace&model_id=inrace-condlogit-f0f1-v0.4", "status": 200, "duration_ms": 17.5}
+{"severity": "INFO", "message": "[api] GET /api/races 200 16.9ms", "event": "http_request", "method": "GET", "path": "/api/races", "query": "task=inRace&model_id=inrace-lightgbm-f0f1-v0.4", "status": 200, "duration_ms": 16.9}
+INFO:     127.0.0.1:59919 - "GET /api/races?task=inRace&model_id=inrace-condlogit-f0f1-v0.4 HTTP/1.1" 200 OK
+INFO:     127.0.0.1:59920 - "GET /api/races?task=inRace&model_id=inrace-lightgbm-f0f1-v0.4 HTTP/1.1" 200 OK
+{"severity": "INFO", "message": "[api] GET /api/races 200 20.1ms", "event": "http_request", "method": "GET", "path": "/api/races", "query": "task=inRace&model_id=inrace-ebm-f0f1-v0.4", "status": 200, "duration_ms": 20.1}
+INFO:     127.0.0.1:59921 - "GET /api/races?task=inRace&model_id=inrace-ebm-f0f1-v0.4 HTTP/1.1" 200 OK
+{"severity": "INFO", "message": "[api] GET /api/races 200 50.6ms", "event": "http_request", "method": "GET", "path": "/api/races", "query": "", "status": 200, "duration_ms": 50.6}
+{"severity": "INFO", "message": "[api] GET /api/races 200 53.8ms", "event": "http_request", "method": "GET", "path": "/api/races", "query": "", "status": 200, "duration_ms": 53.8}
+INFO:     127.0.0.1:59917 - "GET /api/races HTTP/1.1" 200 OK
+{"severity": "INFO", "message": "[api] GET /api/races/2024_24/track 200 4.9ms", "event": "http_request", "method": "GET", "path": "/api/races/2024_24/track", "query": "", "status": 200, "duration_ms": 4.9}
+INFO:     127.0.0.1:59927 - "GET /api/races/2024_24/track HTTP/1.1" 200 OK
+{"severity": "INFO", "message": "[api] GET /api/races/2024_24/laps 200 6.4ms", "event": "http_request", "method": "GET", "path": "/api/races/2024_24/laps", "query": "model_id=inrace-condlogit-f0f1-v0.4", "status": 200, "duration_ms": 6.4}
+INFO:     127.0.0.1:59926 - "GET /api/races/2024_24/laps?model_id=inrace-condlogit-f0f1-v0.4 HTTP/1.1" 200 OK
+{"severity": "INFO", "message": "[prediction] preRace 2024_24 expanded: PIA 21% win", "event": "prediction", "task": "preRace", "model_id": "expanded", "race_id": "2024_24", "split": "test", "lap": null, "drivers": 20, "top_driver": "piastri", "top_win_probability": 0.2126577240311327}
+{"severity": "INFO", "message": "[api] GET /api/races/2024_24/prerace 200 13.4ms", "event": "http_request", "method": "GET", "path": "/api/races/2024_24/prerace", "query": "model_id=expanded", "status": 200, "duration_ms": 13.4}
+INFO:     127.0.0.1:59925 - "GET /api/races/2024_24/prerace?model_id=expanded HTTP/1.1" 200 OK
+{"severity": "INFO", "message": "[api] GET /api/races 200 14.5ms", "event": "http_request", "method": "GET", "path": "/api/races", "query": "season=2024", "status": 200, "duration_ms": 14.5}
+INFO:     127.0.0.1:59971 - "GET /api/races?season=2024 HTTP/1.1" 200 OK
