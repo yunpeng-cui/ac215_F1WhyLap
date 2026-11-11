@@ -464,8 +464,9 @@ exact chain in section 6, changes nothing underneath it, and makes every reader 
 | `field.rivals` | each rival's share of the field block, with its own factors | yes, as in `explain_change` |
 | `versus` | the gap to the main rival in score space, split over factors | yes - it sums to `z_i - z_k` |
 
-**Factors.** `explain/shap_view.py` maps every input to one of seven: position & gaps, recent
-pace, tyres & pit stops, safety car & flags, laps remaining, grid & team form, weather. An EBM
+**Factors.** `explain/shap_view.py` maps every input to one of seven: place on track & gaps to
+other cars, recent lap times, tyre age & pit stops, safety car / flags, laps left, starting spot &
+team form, weather & track temperature. An EBM
 interaction is split evenly between its two inputs' factors,
 the usual convention for SHAP interaction values. A test fails if any labelled input has no
 factor, because an input in "other" can never be named as a reason.
@@ -477,8 +478,13 @@ the safety car), and the biggest rival with the factor on which each is stronger
 of section 3 carry over and are tested: points not percent, no causal verbs, and a cancelled
 block is said to have cancelled instead of being given a size. The wording is short and direct
 after viewer feedback: the number first (`Sainz: 26.5% → 30.9% chance to win (+4.4 pts).`), then
-`Main reason:`, `Helped by ... ; held back by ...`, `Now:` and `Biggest rival:`, never "the model
-rates / gives / predicts" - the panel already says whose number it is. Standard library only, so the API
+`Main reason:`, `Helped by ...`, `Held back by ...`, `Now:` and `Biggest rival:`, never "the model
+rates / gives / predicts" - the panel already says whose number it is. A factor is said as what
+happened on track ("moving up from P2 to P1", "tyres a lap older") only when that event's
+direction agrees with the effect: a factor bundles many inputs and its net effect can run against
+the one a viewer notices, and "held back by closing the gap" reads as nonsense. Otherwise the
+factor is named with the car's numbers ("place on track & gaps to other cars - P3, 1.1s behind
+the leader"). The rival comparison quotes both cars ("ahead on the road (P1 vs P3)"). Standard library only, so the API
 loads it by file exactly like `render.py`.
 
 **Who reads it.** The explanation endpoint returns `plain`, `factors` and `shap` beside the

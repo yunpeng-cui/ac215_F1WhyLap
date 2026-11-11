@@ -81,12 +81,39 @@ def test_plain_lines_use_points_names_and_no_jargon():
     assert "max_verstappen" not in text
     assert "Main reason: Norris's chances fell." in lines
     assert "Now: P1, on 12-lap-old medium tyres, pitted this lap." in lines
-    assert lines[-1] == (
-        "Biggest rival: Norris (33.6%). Verstappen is stronger on position & gaps; Norris on grid & team form."
-    )
     # Direct: no "the model rates / gives / predicts", no jargon, no causes
     for jargon in ("SHAP", "logit", "margin", "coefficient", "feature", "model", "caused"):
         assert jargon not in text
+
+
+def test_factors_are_said_as_what_happened_on_track():
+    # tyres helped and the car pitted this lap: name the stop, not "tyres & pit stops"
+    lines = sv.plain(pack())
+    assert "Helped by pitting this lap for medium tyres (+1.1 pts)." in lines
+
+
+def observed(**values):
+    return [{"feature": k, "before": b, "after": a, "missing": a is None} for k, (b, a) in values.items()]
+
+
+def test_an_event_is_named_only_when_its_direction_agrees():
+    gained = observed(Position=(3, 2), GapToLeader=(2.0, 1.0))
+    closed = observed(Position=(3, 3), GapToLeader=(2.1, 1.1))
+    assert sv._what_changed("position", sv._obs({"observed": gained}), "en", 1) == "moving up from P3 to P2"
+    # closing the gap but the factor hurt: do not say "held back by closing the gap"
+    said = sv._what_changed("position", sv._obs({"observed": closed}), "en", -1)
+    assert "closing" not in said and "P3, 1.1s behind the leader" in said
+    assert sv._what_changed("position", sv._obs({"observed": closed}), "en", 1).startswith("gap to the leader closing")
+
+
+def test_the_rival_comparison_quotes_both_cars():
+    me = pack()
+    me["observed"] += [{"feature": "Stops", "after": 1, "missing": False}]
+    rival = {"observed": observed(Position=(2, 3), TyreLife=(20.0, 21.0), Stops=(0, 0))}
+    me["shap"]["versus"]["factors"] = {"position": 0.5, "tyres": -0.2}
+    last = sv.plain(me, rival_pack=rival)[-1]
+    assert "Verstappen is ahead on the road (P1 vs P3)" in last
+    assert "Norris" in last and "model" not in last
 
 
 def test_cancelled_parts_are_not_given_a_size():
@@ -98,6 +125,7 @@ def test_cancelled_parts_are_not_given_a_size():
 def test_chinese_lines():
     text = "".join(sv.plain(pack(), "zh"))
     assert "36.5% → 39.9%" in text and "个百分点" in text and "最大对手：Norris" in text and "模型" not in text
+    assert "本圈进站" in text
 
 
 def test_old_packs_are_summarised_from_their_top_inputs():

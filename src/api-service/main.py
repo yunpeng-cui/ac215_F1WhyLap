@@ -755,6 +755,12 @@ def race_explanation(
     lines = (render.render(pack, language) if changed else []) + render.render_level(pack, language)
     shap_view = _shap_view()
     shap = shap_view.summary(pack)
+    # The biggest rival's pack at the same lap, so the comparison can quote both cars' numbers
+    # (P1 vs P3, 9 vs 14 laps on the tyres). Same file, same lap: nothing later than the viewer's lap.
+    rival_id = (shap.get("versus") or {}).get("rival")
+    rival_pack = next(
+        (p for p in body.get("drivers", {}).get(rival_id) or [] if int(p.get("lap", -1)) == lap), None
+    )
     return {
         "raceId": selected_race_id,
         "lap": lap,
@@ -767,7 +773,7 @@ def race_explanation(
         "lines": lines,
         # The same explanation for a viewer: SHAP values summed into a few named factors and said
         # in plain words. `lines` stays the technical account; both read the same pack.
-        "plain": shap_view.plain(pack, language),
+        "plain": shap_view.plain(pack, language, rival_pack=rival_pack),
         "factors": shap_view.factor_rows(shap, language),
         "shap": shap,
         # Off by default. The replay refetches this every time the lap changes, and a pack is tens

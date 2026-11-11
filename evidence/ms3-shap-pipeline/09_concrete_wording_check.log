@@ -1,0 +1,24 @@
+COMMENTARY
+  [measured] L1  VER leads, 28% to win.
+  [measured] L2  Quiet lap. VER leads, 25% to win.
+  [measured] L3  Quiet lap. VER leads, 22% to win.
+  [measured] L4  Quiet lap. VER leads, 25% to win.
+  [measured] L5  Quiet lap. VER leads, 24% to win.
+  [measured] L6  Quiet lap. VER leads, 31% to win.
+  [measured] L7  Quiet lap. VER leads, 37% to win.
+  [measured] L8  Quiet lap. VER leads, 32% to win.
+  [agent] L9  Verstappen drops from P1 to P2 behind Sainz, cutting his win chance from 31.9% to 18.2%.
+WHY
+  Sainz: 26.5% → 30.9% chance to win (+4.4 pts).
+  Main reason: Verstappen's and Norris's chances fell.
+  Helped by moving up from P2 to P1 (+14.6 pts).
+  Held back by tyres a lap older, now 9 laps (−19.2 pts).
+  Now: P1, on 9-lap-old medium tyres.
+  Biggest rival: Norris (27.3%). Sainz is ahead on the road (P1 vs P3); the pit stops still to come favour Norris (same tyres, neither has stopped yet).
+caption: SAI, at lap 9. Bars: how much each factor moved the win chance since the last lap.
+PRE-RACE
+  Verstappen: 30.9% chance to win. Helped by qualifying position (+15.0 pts) and grid slot (+8.1 pts).
+  Sainz: 23.7% chance to win. Helped by qualifying position (+13.9 pts) and grid slot (+8.1 pts).
+  Norris: 22.8% chance to win. Helped by qualifying position (+10.6 pts) and recent results (+6.3 pts).
+  footnote: Points are added to an average driver's 0.1% win chance; together they make the number in the table.
+console errors: none

@@ -803,7 +803,7 @@ select, input[type='text'], .chat-input input { font: inherit; font-size: 13px; 
 /* SHAP factors in the Why panel: signed bars around a centre line, in percentage points */
 .explain-plain li { font-size: 13.5px; }
 .factor-bars { display: flex; flex-direction: column; gap: 5px; margin: 10px 0 2px; }
-.factor-row { display: grid; grid-template-columns: minmax(0, 11rem) minmax(0, 1fr) 4.6rem; align-items: center; gap: 8px; font-size: 12px; }
+.factor-row { display: grid; grid-template-columns: minmax(0, 15rem) minmax(0, 1fr) 4.6rem; align-items: center; gap: 8px; font-size: 12px; }
 .factor-label { color: var(--ink-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .factor-track { position: relative; height: 10px; border-left: 1px solid transparent; }
 .factor-track::before { content: ""; position: absolute; left: 50%; top: -2px; bottom: -2px; border-left: 1px solid var(--line); }
