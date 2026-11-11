@@ -59,3 +59,210 @@ state: finished | name: backtest-ms3
 config: {'seed': 0, 'model': 'lightgbm', 'params': {'num_leaves': 31, 'reg_lambda': 1, 'n_estimators': 100, 'min_child_samples': 1120}, 'period': 'validation', 'features': ['F1'], 'retrains': 24, 'data_rows': 207878, 'use_extra': False}
 history rows: 0 | keys: []
 summary: {'val/base_brier_win': 0.028, 'val/brier_podium': 0.0469, 'val/brier_win': 0.02, 'val/late_base_brier': 0.0111, 'val/late_brier_win': 0.0097, 'val/rw_brier_win': 0.0193, 'val/rw_late_brier': 0.0088, 'val/s2024_brier': 0.02}
+
+# 2026-11-11T04:38:09Z released condlogit configuration, online
+$ uv run python backtest.py --data ../../data/processed/v0.4 --period validation --model condlogit --features F1 --params '{"l2":1e-05}' --wandb --out ../../.cache/backtest-ms3-condlogit
+data: 207,878 rows, 188 races, seasons 2018-2026
+split: pool<=2023  validation=(2024,)  test=(2025, 2026)
+config: condlogit features=F0+F1 retrain_every=1 weighting=uniform normalise=True
+
+running expanding window over the validation period...
+  + 14 derived features from F1
+    10/24 races, 10 fits, 9s
+    20/24 races, 20 fits, 19s
+wandb: [wandb.login()] Loaded credentials for https://api.forge.coreweave.com from /Users/ruokaiwang/.netrc.
+wandb: Currently logged in as: kyleewang (kyleewang-harvard-univesity) to https://api.forge.coreweave.com. Use `wandb login --relogin` to force relogin
+wandb: WARNING Using a boolean value for 'reinit' is deprecated. Use 'return_previous' or 'finish_previous' instead.
+wandb: Tracking run with wandb version 0.31.0
+wandb: Run data is saved locally in /Users/ruokaiwang/Desktop/Harvard/Advanced Practical DS/Project/ac215_F1WhyLap/src/model-trainer/../../.cache/wandb/run-20261110_233852-bnp1n1c0
+wandb: Run `wandb offline` to turn off syncing.
+wandb: Syncing run backtest-ms3-condlogit
+wandb: ⭐️ View project at https://forge.coreweave.com/wandb/kyleewang-harvard-univesity/whylap-inrace
+wandb: 🚀 View run at https://forge.coreweave.com/wandb/kyleewang-harvard-univesity/whylap-inrace/runs/bnp1n1c0
+wandb: updating run metadata; uploading summary
+wandb: uploading summary
+wandb: 
+wandb: Run summary:
+wandb:             seconds 22.9
+wandb:  val/base_brier_win 0.02799
+wandb:    val/base_toppick 0.74238
+wandb:    val/brier_podium 0.04642
+wandb:       val/brier_win 0.01936
+wandb:         val/ece_win 0.01059
+wandb: val/late_base_brier 0.0111
+wandb:  val/late_brier_win 0.0107
+wandb:      val/late_skill 0.03587
+wandb:    val/late_toppick 0.88949
+wandb:                 +12 ...
+wandb: 
+wandb: 🚀 View run backtest-ms3-condlogit at: https://forge.coreweave.com/wandb/kyleewang-harvard-univesity/whylap-inrace/runs/bnp1n1c0
+wandb: ⭐️ View project at: https://forge.coreweave.com/wandb/kyleewang-harvard-univesity/whylap-inrace
+wandb: Synced 4 W&B file(s), 0 media file(s), 0 artifact file(s) and 0 other file(s)
+wandb: Find logs at: ./../../.cache/wandb/run-20261110_233852-bnp1n1c0/logs
+
+24 retrains (2 models each) in 23s (1.0s per retrain)
+
+  ALL          rows= 26578  win_brier 0.01936 vs 0.02799 ok    podium 0.04642 vs 0.06878   top_pick 0.7943 vs 0.7424
+  0-25%        rows=  6739  win_brier 0.02933 vs 0.04155 ok    podium 0.06148 vs 0.09645   top_pick 0.6733 vs 0.6023
+  25-50%       rows=  6841  win_brier 0.02187 vs 0.03596 ok    podium 0.05449 vs 0.10145   top_pick 0.7562 vs 0.6630
+  50-75%       rows=  6509  win_brier 0.01503 vs 0.02243 ok    podium 0.03722 vs 0.04916   top_pick 0.8539 vs 0.7949
+  75-100%      rows=  6489  win_brier 0.01070 vs 0.01110 ok    podium 0.03151 vs 0.02527   top_pick 0.8895 vs 0.9030
+  2024         rows= 26578  win_brier 0.01936 vs 0.02799 ok    podium 0.04642 vs 0.06878   top_pick 0.7943 vs 0.7424
+
+written to ../../.cache/backtest-ms3-condlogit
+wandb: https://forge.coreweave.com/wandb/kyleewang-harvard-univesity/whylap-inrace/runs/bnp1n1c0
+# condlogit took 45 s
+
+# 2026-11-11T04:38:54Z released ebm configuration, online
+$ uv run python backtest.py --data ../../data/processed/v0.4 --period validation --model ebm --features F1 --params '{"interactions":10,"outer_bags":1,"learning_rate":0.1,"max_rounds":200,"max_bins":64,"early_stopping_rounds":20}' --wandb --out ../../.cache/backtest-ms3-ebm
+data: 207,878 rows, 188 races, seasons 2018-2026
+split: pool<=2023  validation=(2024,)  test=(2025, 2026)
+config: ebm features=F0+F1 retrain_every=1 weighting=uniform normalise=True
+
+running expanding window over the validation period...
+  + 14 derived features from F1
+/Users/ruokaiwang/Desktop/Harvard/Advanced Practical DS/Project/ac215_F1WhyLap/src/model-trainer/.venv/lib/python3.12/site-packages/interpret/glassbox/_ebm/_ebm.py:871: UserWarning: Missing values detected. Our visualizations do not currently display missing values. To retain the glassbox nature of the model you need to either set the missing values to an extreme value like -1000 that will be visible on the graphs, or manually examine the missing value score in ebm.term_scores_[term_index][0]
+  warn(
+/Users/ruokaiwang/Desktop/Harvard/Advanced Practical DS/Project/ac215_F1WhyLap/src/model-trainer/.venv/lib/python3.12/site-packages/interpret/glassbox/_ebm/_ebm.py:871: UserWarning: Missing values detected. Our visualizations do not currently display missing values. To retain the glassbox nature of the model you need to either set the missing values to an extreme value like -1000 that will be visible on the graphs, or manually examine the missing value score in ebm.term_scores_[term_index][0]
+  warn(
+/Users/ruokaiwang/Desktop/Harvard/Advanced Practical DS/Project/ac215_F1WhyLap/src/model-trainer/.venv/lib/python3.12/site-packages/interpret/glassbox/_ebm/_ebm.py:871: UserWarning: Missing values detected. Our visualizations do not currently display missing values. To retain the glassbox nature of the model you need to either set the missing values to an extreme value like -1000 that will be visible on the graphs, or manually examine the missing value score in ebm.term_scores_[term_index][0]
+  warn(
+/Users/ruokaiwang/Desktop/Harvard/Advanced Practical DS/Project/ac215_F1WhyLap/src/model-trainer/.venv/lib/python3.12/site-packages/interpret/glassbox/_ebm/_ebm.py:871: UserWarning: Missing values detected. Our visualizations do not currently display missing values. To retain the glassbox nature of the model you need to either set the missing values to an extreme value like -1000 that will be visible on the graphs, or manually examine the missing value score in ebm.term_scores_[term_index][0]
+  warn(
+/Users/ruokaiwang/Desktop/Harvard/Advanced Practical DS/Project/ac215_F1WhyLap/src/model-trainer/.venv/lib/python3.12/site-packages/interpret/glassbox/_ebm/_ebm.py:871: UserWarning: Missing values detected. Our visualizations do not currently display missing values. To retain the glassbox nature of the model you need to either set the missing values to an extreme value like -1000 that will be visible on the graphs, or manually examine the missing value score in ebm.term_scores_[term_index][0]
+  warn(
+/Users/ruokaiwang/Desktop/Harvard/Advanced Practical DS/Project/ac215_F1WhyLap/src/model-trainer/.venv/lib/python3.12/site-packages/interpret/glassbox/_ebm/_ebm.py:871: UserWarning: Missing values detected. Our visualizations do not currently display missing values. To retain the glassbox nature of the model you need to either set the missing values to an extreme value like -1000 that will be visible on the graphs, or manually examine the missing value score in ebm.term_scores_[term_index][0]
+  warn(
+/Users/ruokaiwang/Desktop/Harvard/Advanced Practical DS/Project/ac215_F1WhyLap/src/model-trainer/.venv/lib/python3.12/site-packages/interpret/glassbox/_ebm/_ebm.py:871: UserWarning: Missing values detected. Our visualizations do not currently display missing values. To retain the glassbox nature of the model you need to either set the missing values to an extreme value like -1000 that will be visible on the graphs, or manually examine the missing value score in ebm.term_scores_[term_index][0]
+  warn(
+/Users/ruokaiwang/Desktop/Harvard/Advanced Practical DS/Project/ac215_F1WhyLap/src/model-trainer/.venv/lib/python3.12/site-packages/interpret/glassbox/_ebm/_ebm.py:871: UserWarning: Missing values detected. Our visualizations do not currently display missing values. To retain the glassbox nature of the model you need to either set the missing values to an extreme value like -1000 that will be visible on the graphs, or manually examine the missing value score in ebm.term_scores_[term_index][0]
+  warn(
+/Users/ruokaiwang/Desktop/Harvard/Advanced Practical DS/Project/ac215_F1WhyLap/src/model-trainer/.venv/lib/python3.12/site-packages/interpret/glassbox/_ebm/_ebm.py:871: UserWarning: Missing values detected. Our visualizations do not currently display missing values. To retain the glassbox nature of the model you need to either set the missing values to an extreme value like -1000 that will be visible on the graphs, or manually examine the missing value score in ebm.term_scores_[term_index][0]
+  warn(
+/Users/ruokaiwang/Desktop/Harvard/Advanced Practical DS/Project/ac215_F1WhyLap/src/model-trainer/.venv/lib/python3.12/site-packages/interpret/glassbox/_ebm/_ebm.py:871: UserWarning: Missing values detected. Our visualizations do not currently display missing values. To retain the glassbox nature of the model you need to either set the missing values to an extreme value like -1000 that will be visible on the graphs, or manually examine the missing value score in ebm.term_scores_[term_index][0]
+  warn(
+/Users/ruokaiwang/Desktop/Harvard/Advanced Practical DS/Project/ac215_F1WhyLap/src/model-trainer/.venv/lib/python3.12/site-packages/interpret/glassbox/_ebm/_ebm.py:871: UserWarning: Missing values detected. Our visualizations do not currently display missing values. To retain the glassbox nature of the model you need to either set the missing values to an extreme value like -1000 that will be visible on the graphs, or manually examine the missing value score in ebm.term_scores_[term_index][0]
+  warn(
+/Users/ruokaiwang/Desktop/Harvard/Advanced Practical DS/Project/ac215_F1WhyLap/src/model-trainer/.venv/lib/python3.12/site-packages/interpret/glassbox/_ebm/_ebm.py:871: UserWarning: Missing values detected. Our visualizations do not currently display missing values. To retain the glassbox nature of the model you need to either set the missing values to an extreme value like -1000 that will be visible on the graphs, or manually examine the missing value score in ebm.term_scores_[term_index][0]
+  warn(
+/Users/ruokaiwang/Desktop/Harvard/Advanced Practical DS/Project/ac215_F1WhyLap/src/model-trainer/.venv/lib/python3.12/site-packages/interpret/glassbox/_ebm/_ebm.py:871: UserWarning: Missing values detected. Our visualizations do not currently display missing values. To retain the glassbox nature of the model you need to either set the missing values to an extreme value like -1000 that will be visible on the graphs, or manually examine the missing value score in ebm.term_scores_[term_index][0]
+  warn(
+/Users/ruokaiwang/Desktop/Harvard/Advanced Practical DS/Project/ac215_F1WhyLap/src/model-trainer/.venv/lib/python3.12/site-packages/interpret/glassbox/_ebm/_ebm.py:871: UserWarning: Missing values detected. Our visualizations do not currently display missing values. To retain the glassbox nature of the model you need to either set the missing values to an extreme value like -1000 that will be visible on the graphs, or manually examine the missing value score in ebm.term_scores_[term_index][0]
+  warn(
+/Users/ruokaiwang/Desktop/Harvard/Advanced Practical DS/Project/ac215_F1WhyLap/src/model-trainer/.venv/lib/python3.12/site-packages/interpret/glassbox/_ebm/_ebm.py:871: UserWarning: Missing values detected. Our visualizations do not currently display missing values. To retain the glassbox nature of the model you need to either set the missing values to an extreme value like -1000 that will be visible on the graphs, or manually examine the missing value score in ebm.term_scores_[term_index][0]
+  warn(
+/Users/ruokaiwang/Desktop/Harvard/Advanced Practical DS/Project/ac215_F1WhyLap/src/model-trainer/.venv/lib/python3.12/site-packages/interpret/glassbox/_ebm/_ebm.py:871: UserWarning: Missing values detected. Our visualizations do not currently display missing values. To retain the glassbox nature of the model you need to either set the missing values to an extreme value like -1000 that will be visible on the graphs, or manually examine the missing value score in ebm.term_scores_[term_index][0]
+  warn(
+/Users/ruokaiwang/Desktop/Harvard/Advanced Practical DS/Project/ac215_F1WhyLap/src/model-trainer/.venv/lib/python3.12/site-packages/interpret/glassbox/_ebm/_ebm.py:871: UserWarning: Missing values detected. Our visualizations do not currently display missing values. To retain the glassbox nature of the model you need to either set the missing values to an extreme value like -1000 that will be visible on the graphs, or manually examine the missing value score in ebm.term_scores_[term_index][0]
+  warn(
+/Users/ruokaiwang/Desktop/Harvard/Advanced Practical DS/Project/ac215_F1WhyLap/src/model-trainer/.venv/lib/python3.12/site-packages/interpret/glassbox/_ebm/_ebm.py:871: UserWarning: Missing values detected. Our visualizations do not currently display missing values. To retain the glassbox nature of the model you need to either set the missing values to an extreme value like -1000 that will be visible on the graphs, or manually examine the missing value score in ebm.term_scores_[term_index][0]
+  warn(
+/Users/ruokaiwang/Desktop/Harvard/Advanced Practical DS/Project/ac215_F1WhyLap/src/model-trainer/.venv/lib/python3.12/site-packages/interpret/glassbox/_ebm/_ebm.py:871: UserWarning: Missing values detected. Our visualizations do not currently display missing values. To retain the glassbox nature of the model you need to either set the missing values to an extreme value like -1000 that will be visible on the graphs, or manually examine the missing value score in ebm.term_scores_[term_index][0]
+  warn(
+/Users/ruokaiwang/Desktop/Harvard/Advanced Practical DS/Project/ac215_F1WhyLap/src/model-trainer/.venv/lib/python3.12/site-packages/interpret/glassbox/_ebm/_ebm.py:871: UserWarning: Missing values detected. Our visualizations do not currently display missing values. To retain the glassbox nature of the model you need to either set the missing values to an extreme value like -1000 that will be visible on the graphs, or manually examine the missing value score in ebm.term_scores_[term_index][0]
+  warn(
+    10/24 races, 10 fits, 220s
+/Users/ruokaiwang/Desktop/Harvard/Advanced Practical DS/Project/ac215_F1WhyLap/src/model-trainer/.venv/lib/python3.12/site-packages/interpret/glassbox/_ebm/_ebm.py:871: UserWarning: Missing values detected. Our visualizations do not currently display missing values. To retain the glassbox nature of the model you need to either set the missing values to an extreme value like -1000 that will be visible on the graphs, or manually examine the missing value score in ebm.term_scores_[term_index][0]
+  warn(
+/Users/ruokaiwang/Desktop/Harvard/Advanced Practical DS/Project/ac215_F1WhyLap/src/model-trainer/.venv/lib/python3.12/site-packages/interpret/glassbox/_ebm/_ebm.py:871: UserWarning: Missing values detected. Our visualizations do not currently display missing values. To retain the glassbox nature of the model you need to either set the missing values to an extreme value like -1000 that will be visible on the graphs, or manually examine the missing value score in ebm.term_scores_[term_index][0]
+  warn(
+/Users/ruokaiwang/Desktop/Harvard/Advanced Practical DS/Project/ac215_F1WhyLap/src/model-trainer/.venv/lib/python3.12/site-packages/interpret/glassbox/_ebm/_ebm.py:871: UserWarning: Missing values detected. Our visualizations do not currently display missing values. To retain the glassbox nature of the model you need to either set the missing values to an extreme value like -1000 that will be visible on the graphs, or manually examine the missing value score in ebm.term_scores_[term_index][0]
+  warn(
+/Users/ruokaiwang/Desktop/Harvard/Advanced Practical DS/Project/ac215_F1WhyLap/src/model-trainer/.venv/lib/python3.12/site-packages/interpret/glassbox/_ebm/_ebm.py:871: UserWarning: Missing values detected. Our visualizations do not currently display missing values. To retain the glassbox nature of the model you need to either set the missing values to an extreme value like -1000 that will be visible on the graphs, or manually examine the missing value score in ebm.term_scores_[term_index][0]
+  warn(
+/Users/ruokaiwang/Desktop/Harvard/Advanced Practical DS/Project/ac215_F1WhyLap/src/model-trainer/.venv/lib/python3.12/site-packages/interpret/glassbox/_ebm/_ebm.py:871: UserWarning: Missing values detected. Our visualizations do not currently display missing values. To retain the glassbox nature of the model you need to either set the missing values to an extreme value like -1000 that will be visible on the graphs, or manually examine the missing value score in ebm.term_scores_[term_index][0]
+  warn(
+/Users/ruokaiwang/Desktop/Harvard/Advanced Practical DS/Project/ac215_F1WhyLap/src/model-trainer/.venv/lib/python3.12/site-packages/interpret/glassbox/_ebm/_ebm.py:871: UserWarning: Missing values detected. Our visualizations do not currently display missing values. To retain the glassbox nature of the model you need to either set the missing values to an extreme value like -1000 that will be visible on the graphs, or manually examine the missing value score in ebm.term_scores_[term_index][0]
+  warn(
+Traceback (most recent call last):
+  File "/Users/ruokaiwang/Desktop/Harvard/Advanced Practical DS/Project/ac215_F1WhyLap/src/model-trainer/.venv/lib/python3.12/site-packages/joblib/externals/loky/backend/resource_tracker.py", line 397, in main
+    cache[rtype][name] -= 1
+    ~~~~~~~~~~~~^^^^^^
+KeyError: '/var/folders/f1/0g_lnd857q19bx650vmk7qzm0000gn/T/joblib_memmapping_folder_23485_8e36ce54df604d9c8e136196bb4dcec3_5f78922213d94884a3815ca827e18e26/23485-5617601472-2ab958343f254e94a05094ac3b9647ea.pkl'
+/Users/ruokaiwang/Desktop/Harvard/Advanced Practical DS/Project/ac215_F1WhyLap/src/model-trainer/.venv/lib/python3.12/site-packages/interpret/glassbox/_ebm/_ebm.py:871: UserWarning: Missing values detected. Our visualizations do not currently display missing values. To retain the glassbox nature of the model you need to either set the missing values to an extreme value like -1000 that will be visible on the graphs, or manually examine the missing value score in ebm.term_scores_[term_index][0]
+  warn(
+/Users/ruokaiwang/Desktop/Harvard/Advanced Practical DS/Project/ac215_F1WhyLap/src/model-trainer/.venv/lib/python3.12/site-packages/interpret/glassbox/_ebm/_ebm.py:871: UserWarning: Missing values detected. Our visualizations do not currently display missing values. To retain the glassbox nature of the model you need to either set the missing values to an extreme value like -1000 that will be visible on the graphs, or manually examine the missing value score in ebm.term_scores_[term_index][0]
+  warn(
+/Users/ruokaiwang/Desktop/Harvard/Advanced Practical DS/Project/ac215_F1WhyLap/src/model-trainer/.venv/lib/python3.12/site-packages/interpret/glassbox/_ebm/_ebm.py:871: UserWarning: Missing values detected. Our visualizations do not currently display missing values. To retain the glassbox nature of the model you need to either set the missing values to an extreme value like -1000 that will be visible on the graphs, or manually examine the missing value score in ebm.term_scores_[term_index][0]
+  warn(
+/Users/ruokaiwang/Desktop/Harvard/Advanced Practical DS/Project/ac215_F1WhyLap/src/model-trainer/.venv/lib/python3.12/site-packages/interpret/glassbox/_ebm/_ebm.py:871: UserWarning: Missing values detected. Our visualizations do not currently display missing values. To retain the glassbox nature of the model you need to either set the missing values to an extreme value like -1000 that will be visible on the graphs, or manually examine the missing value score in ebm.term_scores_[term_index][0]
+  warn(
+/Users/ruokaiwang/Desktop/Harvard/Advanced Practical DS/Project/ac215_F1WhyLap/src/model-trainer/.venv/lib/python3.12/site-packages/interpret/glassbox/_ebm/_ebm.py:871: UserWarning: Missing values detected. Our visualizations do not currently display missing values. To retain the glassbox nature of the model you need to either set the missing values to an extreme value like -1000 that will be visible on the graphs, or manually examine the missing value score in ebm.term_scores_[term_index][0]
+  warn(
+/Users/ruokaiwang/Desktop/Harvard/Advanced Practical DS/Project/ac215_F1WhyLap/src/model-trainer/.venv/lib/python3.12/site-packages/interpret/glassbox/_ebm/_ebm.py:871: UserWarning: Missing values detected. Our visualizations do not currently display missing values. To retain the glassbox nature of the model you need to either set the missing values to an extreme value like -1000 that will be visible on the graphs, or manually examine the missing value score in ebm.term_scores_[term_index][0]
+  warn(
+/Users/ruokaiwang/Desktop/Harvard/Advanced Practical DS/Project/ac215_F1WhyLap/src/model-trainer/.venv/lib/python3.12/site-packages/interpret/glassbox/_ebm/_ebm.py:871: UserWarning: Missing values detected. Our visualizations do not currently display missing values. To retain the glassbox nature of the model you need to either set the missing values to an extreme value like -1000 that will be visible on the graphs, or manually examine the missing value score in ebm.term_scores_[term_index][0]
+  warn(
+/Users/ruokaiwang/Desktop/Harvard/Advanced Practical DS/Project/ac215_F1WhyLap/src/model-trainer/.venv/lib/python3.12/site-packages/interpret/glassbox/_ebm/_ebm.py:871: UserWarning: Missing values detected. Our visualizations do not currently display missing values. To retain the glassbox nature of the model you need to either set the missing values to an extreme value like -1000 that will be visible on the graphs, or manually examine the missing value score in ebm.term_scores_[term_index][0]
+  warn(
+/Users/ruokaiwang/Desktop/Harvard/Advanced Practical DS/Project/ac215_F1WhyLap/src/model-trainer/.venv/lib/python3.12/site-packages/interpret/glassbox/_ebm/_ebm.py:871: UserWarning: Missing values detected. Our visualizations do not currently display missing values. To retain the glassbox nature of the model you need to either set the missing values to an extreme value like -1000 that will be visible on the graphs, or manually examine the missing value score in ebm.term_scores_[term_index][0]
+  warn(
+/Users/ruokaiwang/Desktop/Harvard/Advanced Practical DS/Project/ac215_F1WhyLap/src/model-trainer/.venv/lib/python3.12/site-packages/interpret/glassbox/_ebm/_ebm.py:871: UserWarning: Missing values detected. Our visualizations do not currently display missing values. To retain the glassbox nature of the model you need to either set the missing values to an extreme value like -1000 that will be visible on the graphs, or manually examine the missing value score in ebm.term_scores_[term_index][0]
+  warn(
+/Users/ruokaiwang/Desktop/Harvard/Advanced Practical DS/Project/ac215_F1WhyLap/src/model-trainer/.venv/lib/python3.12/site-packages/interpret/glassbox/_ebm/_ebm.py:871: UserWarning: Missing values detected. Our visualizations do not currently display missing values. To retain the glassbox nature of the model you need to either set the missing values to an extreme value like -1000 that will be visible on the graphs, or manually examine the missing value score in ebm.term_scores_[term_index][0]
+  warn(
+/Users/ruokaiwang/Desktop/Harvard/Advanced Practical DS/Project/ac215_F1WhyLap/src/model-trainer/.venv/lib/python3.12/site-packages/interpret/glassbox/_ebm/_ebm.py:871: UserWarning: Missing values detected. Our visualizations do not currently display missing values. To retain the glassbox nature of the model you need to either set the missing values to an extreme value like -1000 that will be visible on the graphs, or manually examine the missing value score in ebm.term_scores_[term_index][0]
+  warn(
+/Users/ruokaiwang/Desktop/Harvard/Advanced Practical DS/Project/ac215_F1WhyLap/src/model-trainer/.venv/lib/python3.12/site-packages/interpret/glassbox/_ebm/_ebm.py:871: UserWarning: Missing values detected. Our visualizations do not currently display missing values. To retain the glassbox nature of the model you need to either set the missing values to an extreme value like -1000 that will be visible on the graphs, or manually examine the missing value score in ebm.term_scores_[term_index][0]
+  warn(
+/Users/ruokaiwang/Desktop/Harvard/Advanced Practical DS/Project/ac215_F1WhyLap/src/model-trainer/.venv/lib/python3.12/site-packages/interpret/glassbox/_ebm/_ebm.py:871: UserWarning: Missing values detected. Our visualizations do not currently display missing values. To retain the glassbox nature of the model you need to either set the missing values to an extreme value like -1000 that will be visible on the graphs, or manually examine the missing value score in ebm.term_scores_[term_index][0]
+  warn(
+    20/24 races, 20 fits, 453s
+/Users/ruokaiwang/Desktop/Harvard/Advanced Practical DS/Project/ac215_F1WhyLap/src/model-trainer/.venv/lib/python3.12/site-packages/interpret/glassbox/_ebm/_ebm.py:871: UserWarning: Missing values detected. Our visualizations do not currently display missing values. To retain the glassbox nature of the model you need to either set the missing values to an extreme value like -1000 that will be visible on the graphs, or manually examine the missing value score in ebm.term_scores_[term_index][0]
+  warn(
+/Users/ruokaiwang/Desktop/Harvard/Advanced Practical DS/Project/ac215_F1WhyLap/src/model-trainer/.venv/lib/python3.12/site-packages/interpret/glassbox/_ebm/_ebm.py:871: UserWarning: Missing values detected. Our visualizations do not currently display missing values. To retain the glassbox nature of the model you need to either set the missing values to an extreme value like -1000 that will be visible on the graphs, or manually examine the missing value score in ebm.term_scores_[term_index][0]
+  warn(
+/Users/ruokaiwang/Desktop/Harvard/Advanced Practical DS/Project/ac215_F1WhyLap/src/model-trainer/.venv/lib/python3.12/site-packages/interpret/glassbox/_ebm/_ebm.py:871: UserWarning: Missing values detected. Our visualizations do not currently display missing values. To retain the glassbox nature of the model you need to either set the missing values to an extreme value like -1000 that will be visible on the graphs, or manually examine the missing value score in ebm.term_scores_[term_index][0]
+  warn(
+/Users/ruokaiwang/Desktop/Harvard/Advanced Practical DS/Project/ac215_F1WhyLap/src/model-trainer/.venv/lib/python3.12/site-packages/interpret/glassbox/_ebm/_ebm.py:871: UserWarning: Missing values detected. Our visualizations do not currently display missing values. To retain the glassbox nature of the model you need to either set the missing values to an extreme value like -1000 that will be visible on the graphs, or manually examine the missing value score in ebm.term_scores_[term_index][0]
+  warn(
+/Users/ruokaiwang/Desktop/Harvard/Advanced Practical DS/Project/ac215_F1WhyLap/src/model-trainer/.venv/lib/python3.12/site-packages/interpret/glassbox/_ebm/_ebm.py:871: UserWarning: Missing values detected. Our visualizations do not currently display missing values. To retain the glassbox nature of the model you need to either set the missing values to an extreme value like -1000 that will be visible on the graphs, or manually examine the missing value score in ebm.term_scores_[term_index][0]
+  warn(
+/Users/ruokaiwang/Desktop/Harvard/Advanced Practical DS/Project/ac215_F1WhyLap/src/model-trainer/.venv/lib/python3.12/site-packages/interpret/glassbox/_ebm/_ebm.py:871: UserWarning: Missing values detected. Our visualizations do not currently display missing values. To retain the glassbox nature of the model you need to either set the missing values to an extreme value like -1000 that will be visible on the graphs, or manually examine the missing value score in ebm.term_scores_[term_index][0]
+  warn(
+/Users/ruokaiwang/Desktop/Harvard/Advanced Practical DS/Project/ac215_F1WhyLap/src/model-trainer/.venv/lib/python3.12/site-packages/interpret/glassbox/_ebm/_ebm.py:871: UserWarning: Missing values detected. Our visualizations do not currently display missing values. To retain the glassbox nature of the model you need to either set the missing values to an extreme value like -1000 that will be visible on the graphs, or manually examine the missing value score in ebm.term_scores_[term_index][0]
+  warn(
+/Users/ruokaiwang/Desktop/Harvard/Advanced Practical DS/Project/ac215_F1WhyLap/src/model-trainer/.venv/lib/python3.12/site-packages/interpret/glassbox/_ebm/_ebm.py:871: UserWarning: Missing values detected. Our visualizations do not currently display missing values. To retain the glassbox nature of the model you need to either set the missing values to an extreme value like -1000 that will be visible on the graphs, or manually examine the missing value score in ebm.term_scores_[term_index][0]
+  warn(
+wandb: [wandb.login()] Loaded credentials for https://api.forge.coreweave.com from /Users/ruokaiwang/.netrc.
+wandb: Currently logged in as: kyleewang (kyleewang-harvard-univesity) to https://api.forge.coreweave.com. Use `wandb login --relogin` to force relogin
+wandb: WARNING Using a boolean value for 'reinit' is deprecated. Use 'return_previous' or 'finish_previous' instead.
+wandb: Tracking run with wandb version 0.31.0
+wandb: Run data is saved locally in /Users/ruokaiwang/Desktop/Harvard/Advanced Practical DS/Project/ac215_F1WhyLap/src/model-trainer/../../.cache/wandb/run-20261110_234826-uyejcswy
+wandb: Run `wandb offline` to turn off syncing.
+wandb: Syncing run backtest-ms3-ebm
+wandb: ⭐️ View project at https://forge.coreweave.com/wandb/kyleewang-harvard-univesity/whylap-inrace
+wandb: 🚀 View run at https://forge.coreweave.com/wandb/kyleewang-harvard-univesity/whylap-inrace/runs/uyejcswy
+wandb: updating run metadata; uploading summary
+wandb: uploading summary
+wandb: 
+wandb: Run summary:
+wandb:             seconds 551.6
+wandb:  val/base_brier_win 0.02799
+wandb:    val/base_toppick 0.74238
+wandb:    val/brier_podium 0.05191
+wandb:       val/brier_win 0.0186
+wandb:         val/ece_win 0.00755
+wandb: val/late_base_brier 0.0111
+wandb:  val/late_brier_win 0.00946
+wandb:      val/late_skill 0.14783
+wandb:    val/late_toppick 0.90296
+wandb:                 +12 ...
+wandb: 
+wandb: 🚀 View run backtest-ms3-ebm at: https://forge.coreweave.com/wandb/kyleewang-harvard-univesity/whylap-inrace/runs/uyejcswy
+wandb: ⭐️ View project at: https://forge.coreweave.com/wandb/kyleewang-harvard-univesity/whylap-inrace
+wandb: Synced 4 W&B file(s), 0 media file(s), 0 artifact file(s) and 0 other file(s)
+wandb: Find logs at: ./../../.cache/wandb/run-20261110_234826-uyejcswy/logs
+
+24 retrains (2 models each) in 552s (23.0s per retrain)
+
+  ALL          rows= 26578  win_brier 0.01860 vs 0.02799 ok    podium 0.05191 vs 0.06878   top_pick 0.7770 vs 0.7424
+  0-25%        rows=  6739  win_brier 0.02659 vs 0.04155 ok    podium 0.06968 vs 0.09645   top_pick 0.6335 vs 0.6023
+  25-50%       rows=  6841  win_brier 0.02246 vs 0.03596 ok    podium 0.06201 vs 0.10145   top_pick 0.7260 vs 0.6630
+  50-75%       rows=  6509  win_brier 0.01539 vs 0.02243 ok    podium 0.04771 vs 0.04916   top_pick 0.8399 vs 0.7949
+  75-100%      rows=  6489  win_brier 0.00946 vs 0.01110 ok    podium 0.02702 vs 0.02527   top_pick 0.9030 vs 0.9030
+  2024         rows= 26578  win_brier 0.01860 vs 0.02799 ok    podium 0.05191 vs 0.06878   top_pick 0.7770 vs 0.7424
+
+written to ../../.cache/backtest-ms3-ebm
+wandb: https://forge.coreweave.com/wandb/kyleewang-harvard-univesity/whylap-inrace/runs/uyejcswy
+# ebm took 574 s
