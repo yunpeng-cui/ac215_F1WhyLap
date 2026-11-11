@@ -492,7 +492,10 @@ technical `lines`; live snapshots get the same. The Why panel shows the plain se
 factor bar chart to everyone, and the technical lines under a fold to viewers who chose
 "familiar" in Settings. The commentary is one line per lap - the lap's biggest change only, at
 most 20 words - and waits up to four seconds for the lap's explanation so that line can say what
-it did to the win chance; the explanation itself stays in the Why panel. The agent has a new
+it did to the win chance; the explanation itself stays in the Why panel. The panel's bars are the driver's own factors
+and, beneath them, the other cars (the two rivals who moved this driver's number most and the rest
+of the field), with the total underneath: drawing only the driver's own part left a headline of
++2.4 pts over bars summing to +0.6, and viewers asked where the rest went. The agent has a new
 tool, `get_driver_explanation`, gated at the viewer's lap like the snapshot tools, and its prompt
 says to answer every "why" from it.
 

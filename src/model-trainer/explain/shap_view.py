@@ -564,6 +564,43 @@ def _why_moved(
     return lines
 
 
+def bar_rows(shap: dict, language: str = "en", names: dict | None = None) -> list[dict]:
+    """Every bar the Why panel draws, adding up exactly to the headline change.
+
+    The driver's own factors, plus the other cars: the two rivals who moved this driver's number
+    most, and the rest of the field as one bar. Without the other cars the bars added up to the
+    driver's own part only, so a viewer saw "+2.4 pts" over bars summing to +0.6 and could not
+    tell where the rest came from.
+    """
+    lang = language if language in LABELS else "en"
+    zh = lang == "zh"
+    rows = [dict(r, kind="own") for r in factor_rows(shap, lang)]
+    field = shap.get("field") or {}
+    total = field.get("points")
+    if total is None:
+        return rows
+    movers = sorted(field.get("rivals") or [], key=lambda r: -abs(r["points"]))
+    named = [r for r in movers if abs(r["points"]) >= NOTABLE][:2]
+    for r in named:
+        rival = display_name(r["driver"], names)
+        # A rival's part is in this driver's points: positive means the rival's chances fell.
+        fell = r["points"] > 0
+        label = (
+            f"{rival}的机会{'下降' if fell else '上升'}"
+            if zh
+            else f"{rival}'s chances {'fell' if fell else 'rose'}"
+        )
+        rows.append({"factor": f"rival:{r['driver']}", "label": label, "points": r["points"], "kind": "field"})
+    rest = total - sum(r["points"] for r in named)
+    if abs(rest) < 0.0005 and named:
+        # Too small to draw as its own bar: keep the bars exact by folding it into the last rival's.
+        rows[-1]["points"] += rest
+    elif abs(rest) >= 0.0005:
+        label = ("其余车手" if named else "其他车") if zh else ("rest of the field" if named else "the other cars")
+        rows.append({"factor": "field", "label": label, "points": rest, "kind": "field"})
+    return sorted(rows, key=lambda r: -abs(r["points"]))
+
+
 def factor_rows(shap: dict, language: str = "en") -> list[dict]:
     """The driver's factors as rows for a small bar chart: label and signed points, largest first."""
     label = LABELS.get(language, LABELS["en"])

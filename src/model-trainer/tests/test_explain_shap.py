@@ -145,3 +145,13 @@ def test_old_packs_are_summarised_from_their_top_inputs():
     shap = sv.summary(old)
     assert shap["driver"]["factors"] == {"position": 0.04, "tyres": 0.01}
     assert sv.plain(old)[0] == "Sainz: 50.0% → 56.0% chance to win (+6.0 pts)."
+
+
+@pytest.mark.parametrize("kind", KINDS)
+def test_the_bars_add_up_to_the_headline_change(kind):
+    """The panel's bars - own factors plus the other cars - must sum to the change it prints."""
+    shap, _, _, _ = summaries(kind)
+    rows = sv.bar_rows(shap)
+    assert {r["kind"] for r in rows} <= {"own", "field"}
+    if not shap["driver"]["cancelled"]:
+        assert sum(r["points"] for r in rows) == pytest.approx(shap["change"], abs=1e-12)

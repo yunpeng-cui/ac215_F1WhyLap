@@ -818,3 +818,13 @@ select, input[type='text'], .chat-input input { font: inherit; font-size: 13px; 
 .explain-technical ul { margin-top: 6px; }
 @media (max-width: 560px) { .factor-row { grid-template-columns: minmax(0, 8rem) minmax(0, 1fr) 4.2rem; } }
 .factor-row.two { grid-template-columns: minmax(0, 1fr) auto; }
+/* Why bars: the driver's own situation and the other cars, then the total */
+.explain-driver { color: var(--ink-2); }
+.factor-group + .factor-group { margin-top: 8px; }
+.factor-group-title { margin: 2px 0 4px; font-weight: 600; }
+.factor-row.from-field .factor-bar { opacity: .6; }
+.factor-total { margin-top: 6px; padding-top: 6px; border-top: 1px solid var(--line); font-weight: 600; }
+@media (max-width: 600px) {
+  .factor-row { grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr) auto; }
+  .factor-row .factor-label { white-space: normal; overflow: visible; text-overflow: clip; line-height: 1.25; }
+}

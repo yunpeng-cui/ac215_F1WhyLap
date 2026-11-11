@@ -279,6 +279,7 @@ def test_explanation_has_plain_shap_lines_and_factors():
     ).json()
     assert data["lines"] and data["plain"]
     assert "chance to win" in data["plain"][0]
+    assert sum(b["points"] for b in data["bars"]) == pytest.approx(data["shap"]["change"], abs=1e-9)
     text = " ".join(data["plain"])
     assert driver not in text, "ids are for machines; the plain lines use the name"
     for jargon in ("logit", "margin", "SHAP", "coefficient"):

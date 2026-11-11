@@ -41,6 +41,7 @@ For any "why" question the agent calls `get_driver_explanation` (the explanation
 
 - `plain`: two to five short, direct sentences for a general viewer: the change (`Sainz: 26.5% → 30.9% chance to win (+4.4 pts).`), the main reason, what helped and what held the driver back in on-track terms (`Helped by moving up from P2 to P1 (+14.6 pts).`), what is on the timing screen now, and the biggest rival with both cars' numbers (`Sainz is ahead on the road (P1 vs P3)`).
 - `factors`: `[{factor, label, points}]`, the driver's part of the change split over seven factors (place on track & gaps to other cars, recent lap times, tyre age & pit stops, safety car / flags, laps left, starting spot & team form, weather & track temperature; `other` only for older packs). Points are fractions of probability and add up to the driver's part.
+- `bars`: what the Why panel draws: the `factors` (`kind: own`) plus the other cars (`kind: field`: the two rivals who moved this driver most, e.g. `Verstappen's chances fell`, and the `rest of the field`). They add up exactly to the change in the first sentence.
 - `shap`: the summary they come from (`probability`, `change`, `driver`, `field.rivals`, `versus` = factor split of the gap to the main rival, `method`).
 
 Live snapshots carry the same `plain` and `factors` next to each model's `lines`.

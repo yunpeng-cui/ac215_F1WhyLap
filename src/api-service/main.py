@@ -775,6 +775,8 @@ def race_explanation(
         # in plain words. `lines` stays the technical account; both read the same pack.
         "plain": shap_view.plain(pack, language, rival_pack=rival_pack),
         "factors": shap_view.factor_rows(shap, language),
+        # What the panel draws: the driver's factors plus the other cars, adding up to the change
+        "bars": shap_view.bar_rows(shap, language),
         "shap": shap,
         # Off by default. The replay refetches this every time the lap changes, and a pack is tens
         # of kilobytes against a few hundred bytes of sentences; the pack is for someone reading
@@ -1054,7 +1056,9 @@ def live_snapshot():
         pack = (body or {}).get("pack")
         if pack and "plain" not in body:
             body["plain"] = shap_view.plain(pack)
-            body["factors"] = shap_view.factor_rows(shap_view.summary(pack))
+            summary = shap_view.summary(pack)
+            body["factors"] = shap_view.factor_rows(summary)
+            body["bars"] = shap_view.bar_rows(summary)
     return payload
 
 

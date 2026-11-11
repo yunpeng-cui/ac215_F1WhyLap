@@ -39,12 +39,12 @@ export default function Explanations({ explanations, models, active, driverCode,
             <section key={id} className={`explain-card${active === id ? ' on' : ''}`}>
               <h4 style={{ '--model': modelColour(id) }}>
                 <span className="model-dot" style={{ background: modelColour(id) }} aria-hidden="true" />
-                {modelName(id)}
+                {modelName(id)}{driverCode ? <span className="explain-driver"> · {driverCode}</span> : null}
               </h4>
               {plain.length ? (
                 <ul className="explain-plain">{plain.map((line, i) => <li key={i}>{line}</li>)}</ul>
               ) : !lines.length && <p className="small muted">This model produced no sentence for this lap.</p>}
-              <FactorBars factors={body.factors} />
+              <FactorBars bars={body.bars || body.factors} driver={driverCode} />
               {/* The technical account is the same pack read term by term. A viewer new to machine
                   learning gets the plain version only; it is never a different explanation. */}
               {lines.length > 0 && (familiar || !plain.length) && (
@@ -64,33 +64,59 @@ export default function Explanations({ explanations, models, active, driverCode,
             shape functions for the EBM, TreeSHAP for LightGBM — grouped into factors. The split between this
             driver and the rest of the field is an exact Shapley value; inside the driver's part, points are
             shared in proportion to each input's SHAP value, and the parts add back up to the change shown.</>
-          : <>Bars: how much each factor moved the win chance since the last lap.</>}
+          : <>Bars: how much each thing moved {driverCode ? <b>{driverCode}</b> : 'this driver'}'s win chance since the last lap; together they make the total.</>}
       </p>
     </>
   )
 }
 
-/** The driver's SHAP factors as signed horizontal bars, in percentage points. */
-function FactorBars({ factors }) {
-  const rows = (factors || []).filter((row) => Math.abs(row.points) >= 0.0005)
-  if (!rows.length) return null
-  const scale = Math.max(...rows.map((row) => Math.abs(row.points)))
+const pts = (points) => `${points >= 0 ? '+' : '−'}${Math.abs(points * 100).toFixed(1)} pts`
+
+/**
+ * What moved the win chance, as signed bars in percentage points, in two groups: the driver's own
+ * situation and the other cars. Together they add up to the change in the first sentence - the
+ * total is printed underneath so a viewer can check it.
+ */
+function FactorBars({ bars, driver }) {
+  const all = bars || []
+  if (!all.length) return null
+  const scale = Math.max(...all.map((row) => Math.abs(row.points)), 1e-9)
+  const total = all.reduce((sum, row) => sum + row.points, 0)
+  const groups = [
+    [driver ? `${driver}'s own situation` : 'Own situation', all.filter((row) => row.kind !== 'field')],
+    ['Other cars', all.filter((row) => row.kind === 'field')],
+  ]
+  const hasField = groups[1][1].length > 0
   return (
-    <div className="factor-bars" role="list" aria-label="What moved the win probability, in percentage points">
-      {rows.map((row) => (
-        <div className="factor-row" role="listitem" key={row.factor}>
-          <span className="factor-label">{row.label}</span>
-          <span className="factor-track" aria-hidden="true">
-            <span
-              className={`factor-bar ${row.points >= 0 ? 'up' : 'down'}`}
-              style={{ width: `${(50 * Math.abs(row.points)) / scale}%` }}
-            />
-          </span>
-          <span className={`factor-value ${row.points >= 0 ? 'up' : 'down'}`}>
-            {row.points >= 0 ? '+' : '−'}{Math.abs(row.points * 100).toFixed(1)} pts
-          </span>
+    <div className="factor-bars" role="list" aria-label="What moved the win chance, in percentage points">
+      {groups.map(([title, rows]) => {
+        const shown = rows.filter((row) => Math.abs(row.points) >= 0.0005)
+        if (!shown.length) return null
+        return (
+          <div key={title} className="factor-group">
+            {hasField && <div className="factor-group-title small muted">{title}</div>}
+            {shown.map((row) => (
+              <div className={`factor-row${row.kind === 'field' ? ' from-field' : ''}`} role="listitem" key={row.factor}>
+                <span className="factor-label">{row.label}</span>
+                <span className="factor-track" aria-hidden="true">
+                  <span
+                    className={`factor-bar ${row.points >= 0 ? 'up' : 'down'}`}
+                    style={{ width: `${(50 * Math.abs(row.points)) / scale}%` }}
+                  />
+                </span>
+                <span className={`factor-value ${row.points >= 0 ? 'up' : 'down'}`}>{pts(row.points)}</span>
+              </div>
+            ))}
+          </div>
+        )
+      })}
+      {hasField && (
+        <div className="factor-row factor-total">
+          <span className="factor-label">Total change</span>
+          <span />
+          <span className={`factor-value ${total >= 0 ? 'up' : 'down'}`}>{pts(total)}</span>
         </div>
-      ))}
+      )}
     </div>
   )
 }
