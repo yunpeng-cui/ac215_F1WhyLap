@@ -1,0 +1,26 @@
+# Deployed service: Cloud Run whylap-demo (us-east1), revision whylap-demo-00028-tr4, built from main by Cloud Build
+# 2026-11-11T04:11:35Z. The password comes from the environment and is never written here.
+
+$ curl -s -u whylap:$WHYLAP_DEMO_PASSWORD https://whylap-demo-nccze26n5q-ue.a.run.app/api/health
+{"status":"ok","artifacts":{"preRace":true,"inRace":true}}
+
+$ curl -s -u whylap:$WHYLAP_DEMO_PASSWORD "https://whylap-demo-nccze26n5q-ue.a.run.app/api/races?season=2024" | jq -c ".[0:3][] | {raceId, name}"
+{"raceId":"2024_24","name":"Abu Dhabi Grand Prix"}
+{"raceId":"2024_23","name":"Qatar Grand Prix"}
+{"raceId":"2024_22","name":"Las Vegas Grand Prix"}
+
+$ curl -s -u whylap:$WHYLAP_DEMO_PASSWORD "https://whylap-demo-nccze26n5q-ue.a.run.app/api/races/2024_20/prerace?model_id=original" | jq -c ".drivers[0:3][] | {code, grid, winProbability, podiumProbability}"
+{"code":"VER","grid":2.0,"winProbability":0.30860584630749993,"podiumProbability":0.7114627722149482}
+{"code":"SAI","grid":1.0,"winProbability":0.23664635980462997,"podiumProbability":0.6315488194881913}
+{"code":"NOR","grid":3.0,"winProbability":0.22783247136055873,"podiumProbability":0.6107765347866672}
+
+$ curl -s -u whylap:$WHYLAP_DEMO_PASSWORD "https://whylap-demo-nccze26n5q-ue.a.run.app/api/races/2024_20/laps/9?model_id=inrace-lightgbm-f0f1-v0.4" | jq -c ".drivers[0:3][] | {position, code, compound, tyreLife, winProbability}"
+{"position":1,"code":"SAI","compound":"MEDIUM","tyreLife":9.0,"winProbability":0.3919596043104399}
+{"position":2,"code":"VER","compound":"MEDIUM","tyreLife":9.0,"winProbability":0.07399859477475759}
+{"position":3,"code":"NOR","compound":"MEDIUM","tyreLife":9.0,"winProbability":0.4566907356246035}
+
+$ curl -s -u whylap:$WHYLAP_DEMO_PASSWORD https://whylap-demo-nccze26n5q-ue.a.run.app/api/agent/status | jq -c "{configured, model, tools: (.tools | length)}"
+{"configured":true,"model":"deepseek-flash","tools":10}
+
+$ curl -s -o /dev/null -w "%{http_code}\n" https://whylap-demo-nccze26n5q-ue.a.run.app/api/health     # no credentials
+401

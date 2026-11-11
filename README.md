@@ -2,14 +2,30 @@
 
 Who's winning, and why, every lap. AC215 project (Kyle Wang, Leo Li, Sia Sheng, Yunpeng Cui).
 
+WhyLap shows win and podium probabilities for every Formula 1 driver before a race and after every lap of it, explains each number in plain words (SHAP), and answers questions about it through a Race Agent. It replays historical races lap by lap without spoilers and follows a live session when one is running.
+
 ```
-collector  ->  processor-prerace  ->  trainer-prerace  \
-FastF1         1 row/driver/race      position + win/podium   publish    api (:8000)  ->  frontend (:8080)
-           ->  processor-inrace   ->  trainer-inrace   /   (DVC)       FastAPI          React app
-               1 row/driver/lap       win/podium per lap
+                    LOCAL / DOCKER COMPOSE                               GOOGLE CLOUD (us-east1)
+collector  ->  processor-prerace  ->  trainer-prerace  \                 Cloud Scheduler (Mon 09:00 UTC)
+FastF1         1 row/driver/race      position + win/podium   publish         -> Vertex AI custom job (retrain image)
+           ->  processor-inrace   ->  trainer-inrace   /   (DVC + GCS)        -> candidate bundle in GCS
+               1 row/driver/lap       win/podium per lap        |        GitHub main -> Cloud Build -> Cloud Run
+                                                                v                   (tests, image, deploy)
+                                                 api (FastAPI) + frontend (React)  = whylap-demo
 ```
 
-Each step is its own Docker container (`src/<name>/`). The app serves frozen, DVC tracked model outputs in `data/artifacts/`; the pipeline writes new versions to `DATA_ROOT` (local volume or the team bucket), and `make publish` moves a version into `data/artifacts/`.
+Each step is its own Docker container (`src/<name>/`). The app serves frozen, DVC-tracked model outputs in `data/artifacts/`; the pipeline writes new versions to `DATA_ROOT` (a local volume or the team bucket `gs://ac215-f1whylap-data`), and `make publish` moves a version into `data/artifacts/`.
+
+**Deployed:** https://whylap-demo-533259670870.us-east1.run.app (Cloud Run `whylap-demo`, HTTP basic auth, user `whylap`; ask the team for the password). Evidence of it running: [docs/evidence](docs/evidence/README.md).
+
+| Section | What it covers |
+|---|---|
+| [Quickstart](#quickstart-app-only-5-minutes) | the app on your laptop |
+| [How to run the ML pipeline](#how-to-run-the-ml-pipeline) | collect → process → train → explain → publish, locally and on Vertex AI |
+| [How to reproduce training runs](#how-to-reproduce-training-runs) | W&B experiment tracking and the Vertex AI job configuration |
+| [How to deploy the service](#how-to-deploy-the-service) | Cloud Build → Cloud Run configuration and commands |
+| [How to access the API](#how-to-access-the-api) | endpoints and example calls |
+| [Evidence of a running system](#evidence-of-a-running-system) | screenshots and logs |
 
 ## Quickstart (app only, 5 minutes)
 
@@ -18,26 +34,204 @@ brew install uv git node                # Mac. Also install Docker Desktop and t
 git clone https://github.com/yunpeng-cui/ac215_F1WhyLap.git && cd ac215_F1WhyLap
 uv sync && uv run pre-commit install    # root env: dvc, pre-commit, ruff hooks
 gcloud auth application-default login   # access to the team bucket (ask Yunpeng for Editor access)
-make data-pull                          # dvc pull: the two Parquet exports the API serves
+make data-pull                          # dvc pull: the model outputs and explanation packs the API serves
 cp .env.example .env
 make app                                # api on http://localhost:8000/docs, app on http://localhost:8080
 ```
 
 Without Docker: `uv sync --project src/api-service`, `cd src/api-service && uv run uvicorn main:app --reload --port 8000`, and in another terminal `cd frontend && npm ci && npm run dev` (http://127.0.0.1:5173). See [docs/demo.md](docs/demo.md) for the demo flow.
 
-## Full pipeline
+## How to run the ML pipeline
+
+### Locally, with Docker Compose
 
 ```bash
-make pipeline     # collect -> process -> train, writes to DATA_ROOT from .env
-make publish      # models/<version> from DATA_ROOT -> data/artifacts/<version> + dvc add
-make data-push    # upload the new Parquet / joblib contents to the bucket
-git add data/artifacts && git commit    # the .dvc pointers and manifests
+make pipeline     # collector -> both processors -> both trainers (writes to DATA_ROOT from .env)
+make explain      # SHAP explanation packs for the replays, each verified against the published probabilities
+make publish      # models/<version> from DATA_ROOT -> data/artifacts/<version>, manifest.json, dvc add
+make data-push    # upload the new Parquet / joblib / JSON contents to the bucket
+git add data/artifacts && git commit    # the .dvc pointers and manifests are the review
 make run          # pipeline and app together (log in logs/)
 ```
+
+| Step | Container / script | Reads | Writes |
+|---|---|---|---|
+| collect | `src/data-collector` | FastF1 / F1 timing | `raw/<DATA_VERSION>/` (7 tables per race) |
+| process | `src/data-processor` | raw | `processed/<v>/prerace.parquet` (driver × race), `inrace.parquet` (driver × lap) |
+| train pre-race | `src/model-trainer/train_prerace.py` | prerace.parquet | `models/prerace-<v>/` predictions, metrics, **`shap.parquet`** |
+| train in-race | `src/model-trainer/train_inrace.py` | inrace.parquet | `models/inrace-<v>/` |
+| explain | `scripts/regenerate_explanations.sh` (`make explain`) | processed + published artifacts | `data/artifacts/explanations/<season>-<round>-<model>.json` |
+| publish | `scripts/publish_artifacts.py` (`make publish`) | DATA_ROOT | `data/artifacts/` + DVC |
 
 * `DATA_ROOT=/data` (default) keeps everything in a local Docker volume. `DATA_ROOT=gs://ac215-f1whylap-data` uses the shared bucket, which already holds `raw/v0.2` (2018 to 2025), so the collector skips the download.
 * The collector only works from a laptop: F1's timing server blocks cloud IPs. A full download is 2 to 3 hours (FastF1 rate limit); it is resumable.
 * Needs `../secrets/whylap-pipeline.json` (service account key, see [docs/SETUP.md](docs/SETUP.md)) when `DATA_ROOT` is the bucket.
+* `make explain` refits each model on the races before each replayed race and refuses to write a pack unless it reproduces every published probability to 1e-6; `ROUNDS="08 15" MODELS=lightgbm bash scripts/regenerate_explanations.sh` runs a subset.
+
+### In the cloud: the weekly loop on Vertex AI
+
+After every race weekend Cloud Scheduler starts a Vertex AI custom job that collects the newest race, checks it has settled (`scripts/race_ready.py`), refits the three in-race models on every race up to it (`scripts/retrain_job.py`), and writes a candidate bundle with its quality gate to `gs://ac215-f1whylap-data/candidates/<season>-<round>/`. Promotion to the served bundle is a reviewed commit, never automatic. Configuration and commands: [deploy/README.md](deploy/README.md), design: [docs/AUTO_RETRAIN.md](docs/AUTO_RETRAIN.md).
+
+```
+Cloud Scheduler  whylap-retrain-weekly   0 9 * * MON (UTC) -> POST to the Vertex AI REST API
+  body           deploy/weekly-retrain.json  n1-standard-4, image whylap/retrain:loop
+  entry          scripts/weekly_job.py       collect -> race_ready -> retrain -> candidate + gate.json
+```
+
+```bash
+gcloud scheduler jobs run whylap-retrain-weekly --location=us-east1          # run it now
+gcloud ai custom-jobs list --region=us-east1 --limit=5                       # see the runs
+```
+
+## How to reproduce training runs
+
+### Experiment tracking (Weights & Biases)
+
+Every in-race training run is an expanding-window backtest: before each validation race the model is refit on strictly earlier races and scored on that race, so 24 races of 2024 give 24 fits. `backtest.py --wandb` logs the configuration (model, feature sets, hyperparameters, seed, weighting) as the run config and streams one row per race (Brier, ECE, log loss and top pick for the model and the baseline), then the summary by race stage. A local `run.json` holds the same numbers, so W&B is the comparison view rather than the only record. Project: `whylap-inrace` (`WANDB_PROJECT` overrides it).
+
+```bash
+cd src/model-trainer
+uv run wandb login                                   # once; or WANDB_MODE=offline and `wandb sync` later
+# the released LightGBM configuration, refit before each of the 24 validation races
+uv run python backtest.py --data ../../data/processed/v0.4 --period validation \
+  --model lightgbm --features F1 \
+  --params '{"n_estimators":100,"num_leaves":31,"min_child_samples":1120,"reg_lambda":1.0}' \
+  --wandb --out ../../.cache/backtest-lightgbm
+uv run python backtest.py ... --model condlogit      # or ebm / logreg: same flags
+uv run python sweep.py --data ../../data/processed/v0.4 --model condlogit --out ../../.cache/sweeps   # grid sweep, one W&B run per point
+uv run python tracking.py --backfill ../../.cache/sweeps                                            # upload runs recorded without W&B
+```
+
+The released configurations (feature sets, hyperparameters, seed, training cut, data version, sha256 of every file) are in `data/artifacts/release.json`; `data/artifacts/<model>/manifest.json` has the same per model. Expected result of the command above: validation win Brier **0.0200** against 0.0280 for the baseline ([log](docs/evidence/ms3-cloud/02_wandb_backtest.log)).
+
+Pre-race: `make pipeline` (or `cd src/model-trainer && uv run python train_prerace.py`) trains both variants on 2018-2022, validates on 2023, tests on 2024-2025, and checks that the SHAP values add back up to every probability. The re-run reproduces the published `prerace-v0.2` predictions to 1e-11 ([log](docs/evidence/ms3-shap-pipeline/03_prerace_reproduction_and_shap.log)).
+
+### Vertex AI job configuration
+
+Training runs in the cloud as a Vertex AI **custom job** on the image built from `Dockerfile.retrain` (trainer, collector and processor code, plus the `.dvc` pointers; data is `dvc pull`ed at start).
+
+| File | What it configures |
+|---|---|
+| `Dockerfile.retrain` | the training image; default entry `scripts/retrain_job.py` |
+| `cloudbuild.retrain.yaml` | builds and pushes it to `us-east1-docker.pkg.dev/ac215-f1whylap/whylap/retrain:<tag>` |
+| `deploy/train-once.json` | one training run: fit the three in-race models on every race before 2024 R20 and score them (`n1-standard-4`, nothing published) |
+| `deploy/weekly-retrain.json` | the scheduled job: `scripts/weekly_job.py --season 2026 --out-prefix gs://ac215-f1whylap-data/candidates` |
+
+```bash
+# 1. build the training image
+gcloud builds submit --config cloudbuild.retrain.yaml \
+  --ignore-file .gcloudignore.retrain --substitutions=_TAG=loop
+
+# 2. submit one training job (the same REST call Cloud Scheduler makes)
+curl -X POST -H "Authorization: Bearer $(gcloud auth print-access-token)" -H "Content-Type: application/json" \
+  https://us-east1-aiplatform.googleapis.com/v1/projects/ac215-f1whylap/locations/us-east1/customJobs \
+  -d @deploy/train-once.json
+
+# 3. follow it
+gcloud ai custom-jobs list --region=us-east1 --limit=5
+gcloud ai custom-jobs stream-logs <JOB_ID> --region=us-east1
+```
+
+A run costs one `n1-standard-4` for a few minutes (the fit takes about 133 s), under a cent.
+
+## How to deploy the service
+
+The API and the built frontend ship as one container (`Dockerfile`) on **Cloud Run** service `whylap-demo` in `us-east1`. Every merge to `main` deploys it: the Cloud Build trigger `whylap-main-deploy` runs `cloudbuild.yaml`:
+
+| Step | Does |
+|---|---|
+| `restore-versioned-artifacts` | `dvc pull`: the model outputs and explanation packs named by the committed pointers |
+| `test-api` | the API test suite; a failing test stops the deploy |
+| `build-demo-image`, `push-demo-image` | `us-east1-docker.pkg.dev/$PROJECT_ID/whylap/demo:$SHORT_SHA` |
+| `deploy-demo` | `gcloud run deploy whylap-demo` with the settings below |
+
+| Cloud Run setting | Value |
+|---|---|
+| region / port | `us-east1` / 8080 |
+| CPU / memory | 1 vCPU / 1 GiB |
+| concurrency | 20 requests per instance |
+| scaling | min 0 (scales to zero, no idle cost), max 3 |
+| environment | `WHYLAP_EXPLANATION_ROOT`, `WHYLAP_DEMO_USER`, `WHYLAP_DEMO_PASSWORD_SHA256` (basic auth), `DEEPSEEK_API_KEY` (Race Agent), `OPENF1_*` and `WHYLAP_LIVE_ROOT` (live session); set once on the service and kept by later deploys, never in the repository |
+
+Manual deploy (same result as the trigger):
+
+```bash
+make data-pull
+gcloud builds submit --tag us-east1-docker.pkg.dev/ac215-f1whylap/whylap/demo:manual
+gcloud run deploy whylap-demo --image=us-east1-docker.pkg.dev/ac215-f1whylap/whylap/demo:manual \
+  --region=us-east1 --port=8080 --cpu=1 --memory=1Gi --concurrency=20 --min-instances=0 --max-instances=3
+gcloud run services update whylap-demo --region=us-east1 --update-env-vars=DEEPSEEK_API_KEY=...   # once
+```
+
+One-time project setup (APIs, Artifact Registry, the trigger, Secret Manager option): [docs/deployment.md](docs/deployment.md).
+
+## How to access the API
+
+Base URL: `https://whylap-demo-533259670870.us-east1.run.app` (deployed, basic auth) or `http://localhost:8000` (local, no auth). Interactive docs: `/docs`. Probabilities are fractions (0.309 = 30.9%); race ids are `<season>_<round>` with a two-digit round.
+
+| Endpoint | Returns |
+|---|---|
+| `GET /api/health` | status and which artifacts loaded |
+| `GET /api/races?season=2024` | race catalog with capabilities (pre-race, replay, track, which models are explained) |
+| `GET /api/models?task=inRace` | model registry (`preRace` / `inRace`) |
+| `GET /api/races/{raceId}/prerace?model_id=original` | pre-race forecast per driver, with its SHAP factors |
+| `GET /api/races/{raceId}/laps` | lap numbers available for the replay |
+| `GET /api/races/{raceId}/laps/{lap}?model_id=...` | timing and win/podium probabilities at one lap (no future data) |
+| `GET /api/races/{raceId}/explanation?lap=N&driver_id=...&model_id=...` | why one driver's win chance is what it is: plain sentences, SHAP factor bars, technical lines |
+| `GET /api/races/{raceId}/drivers/{driverId}/probs?through_lap=N` | one driver's probability history up to lap N |
+| `GET /api/races/{raceId}/results?context=historical-analysis` | the actual result (only on request) |
+| `GET /api/evaluation?task=inRace&model_id=...&split=validation` | held-out metrics |
+| `GET /api/live/status`, `/api/live/snapshot` | the live session being followed, if any |
+| `GET /api/agent/status`, `POST /api/agent/query` | the Race Agent |
+| `GET /api/metrics` | request and error counters |
+
+```bash
+export WHYLAP=https://whylap-demo-533259670870.us-east1.run.app   # or http://localhost:8000
+export AUTH="whylap:$WHYLAP_DEMO_PASSWORD"                         # omit -u for local
+
+curl -s -u $AUTH $WHYLAP/api/health
+# {"status":"ok","artifacts":{"preRace":true,"inRace":true}}
+
+curl -s -u $AUTH "$WHYLAP/api/races/2024_20/prerace?model_id=original" \
+  | jq -c '.drivers[0:3][] | {code, grid, winProbability}'
+# {"code":"VER","grid":2.0,"winProbability":0.3086...}
+
+curl -s -u $AUTH "$WHYLAP/api/races/2024_20/laps/9?model_id=inrace-lightgbm-f0f1-v0.4" \
+  | jq -c '.drivers[0:3][] | {position, code, winProbability}'
+
+curl -s -u $AUTH "$WHYLAP/api/races/2024_20/explanation?lap=9&driver_id=sainz&model_id=inrace-condlogit-f0f1-v0.4" \
+  | jq '.plain'
+# ["Sainz: 26.5% → 30.9% chance to win (+4.4 pts).", "Main reason: Verstappen's and Norris's chances fell.", ...]
+
+curl -s -u $AUTH -X POST $WHYLAP/api/agent/query -H 'Content-Type: application/json' \
+  -d '{"question": "Why is Sainz the favourite?", "context": {"raceId": "2024_20", "lap": 9, "mode": "replay"}}' \
+  | jq -r '.answer'
+```
+
+The explanation sentences above are from this branch; the deployed revision serves them once it is merged to `main`. Full request and response shapes: [docs/frontend-data-contract.md](docs/frontend-data-contract.md).
+
+## Evidence of a running system
+
+Screenshots and logs are in [docs/evidence/](docs/evidence/README.md).
+
+| What | Screenshot | Log |
+|---|---|---|
+| A training run tracked in W&B | [wandb_run.png](docs/evidence/screenshots/wandb_run.png) | [02_wandb_backtest.log](docs/evidence/ms3-cloud/02_wandb_backtest.log) |
+| Training on Vertex AI | [vertex_jobs.png](docs/evidence/screenshots/vertex_jobs.png) | [01_vertex_train_once.log](docs/evidence/ms3-cloud/01_vertex_train_once.log), [05_vertex_schedule_and_jobs.log](docs/evidence/ms3-cloud/05_vertex_schedule_and_jobs.log) |
+| The deployed service responding to curl | [cloud_run_curl.png](docs/evidence/screenshots/cloud_run_curl.png) | [03_cloud_run_curl.log](docs/evidence/ms3-cloud/03_cloud_run_curl.log) |
+| Continuous deployment (Cloud Build → Cloud Run) | | [04_cloud_build_and_run_revisions.log](docs/evidence/ms3-cloud/04_cloud_build_and_run_revisions.log) |
+| Full pipeline, SHAP, tests, app and agent | [screenshots](docs/evidence/ms3-shap-pipeline/screenshots/) | [ms3-shap-pipeline](docs/evidence/ms3-shap-pipeline/README.md) |
+
+![curl against the deployed service](docs/evidence/screenshots/cloud_run_curl.png)
+
+## Changes since MS2
+
+* **Cloud training:** weekly Vertex AI custom job (collect → settle check → refit → candidate with a quality gate), Cloud Scheduler, a separate training image.
+* **Models:** three in-race candidates (conditional logit, EBM, LightGBM, data v0.4) evaluated by expanding-window backtest and tracked in W&B; pre-race `prerace-v0.2`.
+* **Explainability:** exact SHAP in plain words for every probability; the Race Agent answers "why" from it.
+* **Deployment:** Cloud Build trigger on `main` (tests → image → Cloud Run), basic auth, scale to zero.
+* **Product:** live session following, spoiler-free replays with track animation, commentary, an ML-familiarity setting.
+* **Monitoring:** structured JSON logs, `/api/metrics`, a Cloud Logging error alert.
 
 ## Versions
 
@@ -85,7 +279,7 @@ Older `v0.1` / `baseline-v0.1` runs (6 races of 2024) stay in the bucket. Their 
 
 ## Explainability (SHAP)
 
-Every probability on screen can be explained. In-race, the change since the last lap is split exactly between the driver and the rest of the field, and the driver's part over every input by its SHAP value (TreeSHAP for LightGBM, exact from the coefficients / shape functions for the conditional logit and EBM), grouped into seven factors a viewer recognises. Pre-race, `train_prerace.py` writes exact SHAP values of each win probability (`shap.parquet`). The Why panel, the live commentary and the Race Agent all read these, in plain words; Settings → Machine learning chooses between plain labels (Simple / Complex / More complex, default) and the model names. Details: [docs/INTERPRETABILITY_DESIGN.md](docs/INTERPRETABILITY_DESIGN.md) section 8; the MS3 run that produced them: [evidence/ms3-shap-pipeline](evidence/ms3-shap-pipeline/README.md).
+Every probability on screen can be explained. In-race, the change since the last lap is split exactly between the driver and the rest of the field, and the driver's part over every input by its SHAP value (TreeSHAP for LightGBM, exact from the coefficients / shape functions for the conditional logit and EBM), grouped into seven factors a viewer recognises. Pre-race, `train_prerace.py` writes exact SHAP values of each win probability (`shap.parquet`). The Why panel, the live commentary and the Race Agent all read these, in plain words; Settings → Machine learning chooses between plain labels (Simple / Complex / More complex, default) and the model names. Details: [docs/INTERPRETABILITY_DESIGN.md](docs/INTERPRETABILITY_DESIGN.md) section 8; the MS3 run that produced them: [evidence/ms3-shap-pipeline](docs/evidence/ms3-shap-pipeline/README.md).
 
 ## Monitoring
 

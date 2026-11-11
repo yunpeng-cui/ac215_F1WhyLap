@@ -1,0 +1,20 @@
+# 2026-11-11T04:12:05Z
+$ gcloud scheduler jobs describe whylap-retrain-weekly --location=us-east1 --format="yaml(name,schedule,timeZone,state,lastAttemptTime,httpTarget.uri)"
+httpTarget:
+  uri: https://us-east1-aiplatform.googleapis.com/v1/projects/ac215-f1whylap/locations/us-east1/customJobs
+lastAttemptTime: '2026-11-09T09:00:06.190617Z'
+name: projects/ac215-f1whylap/locations/us-east1/jobs/whylap-retrain-weekly
+schedule: 0 9 * * MON
+state: ENABLED
+timeZone: UTC
+
+$ gcloud ai custom-jobs list --region=us-east1 --limit=8 --format="table(displayName,state,createTime,endTime)"
+DISPLAY_NAME                   STATE                CREATE_TIME                  END_TIME
+whylap-train-once              JOB_STATE_PENDING    2026-11-11T04:11:02.602545Z
+whylap-weekly-loop             JOB_STATE_SUCCEEDED  2026-11-09T09:00:06.682404Z  2026-11-09T09:11:52Z
+whylap-weekly-loop             JOB_STATE_SUCCEEDED  2026-11-02T09:00:04.425339Z  2026-11-02T09:09:34Z
+whylap-weekly-loop             JOB_STATE_SUCCEEDED  2026-11-02T00:37:32.984691Z  2026-11-02T00:40:50Z
+whylap-2024-replay-backfill-2  JOB_STATE_FAILED     2026-11-01T16:40:07.901996Z  2026-11-01T18:12:21Z
+whylap-2024-replay-backfill    JOB_STATE_FAILED     2026-11-01T14:56:09.661692Z  2026-11-01T16:28:40Z
+whylap-publish-smoke           JOB_STATE_SUCCEEDED  2026-11-01T14:32:31.878786Z  2026-11-01T14:35:23Z
+whylap-weekly-loop             JOB_STATE_SUCCEEDED  2026-11-01T14:26:11.797764Z  2026-11-01T14:29:16Z

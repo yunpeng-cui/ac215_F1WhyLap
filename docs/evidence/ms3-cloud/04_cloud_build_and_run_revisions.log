@@ -1,0 +1,19 @@
+# 2026-11-11T04:12:13Z
+$ gcloud builds list --region=us-east1 --limit=8 --format="table(id,status,createTime,substitutions.TRIGGER_NAME,substitutions.SHORT_SHA)"
+ID                                    STATUS   CREATE_TIME                TRIGGER_NAME        SHORT_SHA
+8f1440f0-a432-47d3-a322-09742c5fc4d6  SUCCESS  2026-11-01T20:54:04+00:00  whylap-main-deploy  05cb637
+9f3cfee2-4ea2-44f5-8621-f2910ae677bf  SUCCESS  2026-11-01T20:37:45+00:00  whylap-main-deploy  a6851b6
+e8fac3f7-a0ff-43de-a334-fa6e696465b2  SUCCESS  2026-11-01T20:24:25+00:00
+90c33d7a-320e-47a4-bce8-7db263e11768  SUCCESS  2026-11-01T20:23:48+00:00  whylap-main-deploy  cb39035
+4e6edf83-51aa-48a1-913b-96187c20e6ba  SUCCESS  2026-11-01T20:15:55+00:00
+cd5a3775-3041-446e-bee4-928ba818e01e  SUCCESS  2026-11-01T20:15:05+00:00  whylap-main-deploy  0edd7e7
+00832453-9740-4537-be74-a094f58b6aab  SUCCESS  2026-11-01T20:06:21+00:00
+108333d7-5b9c-4230-9dd8-8023480504e3  SUCCESS  2026-11-01T20:05:38+00:00  whylap-main-deploy  2b38776
+
+$ gcloud run revisions list --service=whylap-demo --region=us-east1 --limit=5 --format="table(metadata.name,status.conditions[0].status,metadata.creationTimestamp)"
+NAME                   STATUS  CREATION_TIMESTAMP
+whylap-demo-00028-tr4  True    2026-11-01T20:57:13.620311Z
+whylap-demo-00027-85z  True    2026-11-01T20:41:20.570724Z
+whylap-demo-00026-9pz  True    2026-11-01T20:36:06.132221Z
+whylap-demo-00025-tg7  True    2026-11-01T20:26:55.477599Z
+whylap-demo-00024-q4z  True    2026-11-01T20:18:25.834702Z

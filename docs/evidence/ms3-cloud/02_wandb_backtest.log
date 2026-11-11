@@ -1,0 +1,45 @@
+params {"n_estimators":100,"num_leaves":31,"min_child_samples":1120,"reg_lambda":1.0}
+$ WANDB_MODE=offline uv run python backtest.py --data ../../data/processed/v0.4 --period validation --model lightgbm --features F1 --params '{"n_estimators":100,"num_leaves":31,"min_child_samples":1120,"reg_lambda":1.0}' --wandb --out ../../.cache/backtest-ms3   (run from src/model-trainer, WANDB_DIR=../../.cache)
+data: 207,878 rows, 188 races, seasons 2018-2026
+split: pool<=2023  validation=(2024,)  test=(2025, 2026)
+config: lightgbm features=F0+F1 retrain_every=1 weighting=uniform normalise=True
+
+running expanding window over the validation period...
+  + 14 derived features from F1
+    10/24 races, 10 fits, 16s
+    20/24 races, 20 fits, 33s
+wandb: WARNING Using a boolean value for 'reinit' is deprecated. Use 'return_previous' or 'finish_previous' instead.
+wandb: Tracking run with wandb version 0.31.0
+wandb: W&B syncing is set to `offline` in this directory. Run `wandb online` or set WANDB_MODE=online to enable cloud syncing.
+wandb: Run data is saved locally in /Users/ruokaiwang/Desktop/Harvard/Advanced Practical DS/Project/ac215_F1WhyLap/src/model-trainer/../../.cache/wandb/offline-run-20261110_231207-5n9pm4ed
+wandb: View this run in the terminal with `wandb leet`
+wandb: 
+wandb: Run summary:
+wandb:             seconds 39.8
+wandb:  val/base_brier_win 0.02799
+wandb:    val/base_toppick 0.74238
+wandb:    val/brier_podium 0.04691
+wandb:       val/brier_win 0.01996
+wandb:         val/ece_win 0.00629
+wandb: val/late_base_brier 0.0111
+wandb:  val/late_brier_win 0.00966
+wandb:      val/late_skill 0.12916
+wandb:    val/late_toppick 0.90296
+wandb:                 +12 ...
+wandb: 
+wandb: You can sync this run to the cloud by running:
+wandb: wandb sync /Users/ruokaiwang/Desktop/Harvard/Advanced Practical DS/Project/ac215_F1WhyLap/src/model-trainer/../../.cache/wandb/offline-run-20261110_231207-5n9pm4ed
+wandb: Find logs at: ./../../.cache/wandb/offline-run-20261110_231207-5n9pm4ed/logs
+wandb: WARNING URL not available in offline run
+
+24 retrains (2 models each) in 40s (1.7s per retrain)
+
+  ALL          rows= 26578  win_brier 0.01996 vs 0.02799 ok    podium 0.04691 vs 0.06878   top_pick 0.7562 vs 0.7424
+  0-25%        rows=  6739  win_brier 0.02716 vs 0.04155 ok    podium 0.06301 vs 0.09645   top_pick 0.6278 vs 0.6023
+  25-50%       rows=  6841  win_brier 0.02417 vs 0.03596 ok    podium 0.05697 vs 0.10145   top_pick 0.6959 vs 0.6630
+  50-75%       rows=  6509  win_brier 0.01836 vs 0.02243 ok    podium 0.04180 vs 0.04916   top_pick 0.7921 vs 0.7949
+  75-100%      rows=  6489  win_brier 0.00966 vs 0.01110 ok    podium 0.02473 vs 0.02527   top_pick 0.9030 vs 0.9030
+  2024         rows= 26578  win_brier 0.01996 vs 0.02799 ok    podium 0.04691 vs 0.06878   top_pick 0.7562 vs 0.7424
+
+written to ../../.cache/backtest-ms3
+wandb: recorded locally (offline, or not configured)

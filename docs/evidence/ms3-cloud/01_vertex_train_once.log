@@ -1,0 +1,11 @@
+# Vertex AI custom job: fit the three in-race models on every race before 2024 R20 and score them.
+# No --out: fit and score only, nothing published. Same image and REST call as the weekly schedule.
+$ curl -X POST -H "Authorization: Bearer $(gcloud auth print-access-token)" -H 'Content-Type: application/json' \
+    https://us-east1-aiplatform.googleapis.com/v1/projects/ac215-f1whylap/locations/us-east1/customJobs -d @deploy/train-once.json
+2026-11-11T04:11:01Z
+{
+  "name": "projects/533259670870/locations/us-east1/customJobs/998795469318520832",
+  "displayName": "whylap-train-once",
+  "state": "JOB_STATE_PENDING",
+  "createTime": "2026-11-11T04:11:02.602545Z"
+}
