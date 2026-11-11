@@ -146,7 +146,7 @@ gcloud ai custom-jobs list --region=us-east1 --limit=5
 gcloud ai custom-jobs stream-logs <JOB_ID> --region=us-east1
 ```
 
-A run costs one `n1-standard-4` for a few minutes (the fit takes about 133 s), under a cent.
+A run costs one `n1-standard-4` for a few minutes, under a cent. The `train-once` run on 2026-11-11 fitted the three models on 156,226 rows (142 races) in 102 s, after about 7 minutes of Vertex provisioning ([log and Cloud Logging output](docs/evidence/ms3-cloud/01_vertex_train_once.log)).
 
 ## How to deploy the service
 

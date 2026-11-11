@@ -8,7 +8,7 @@ credentials never are (the demo password is passed as `$WHYLAP_DEMO_PASSWORD`).
 | | |
 |---|---|
 | [screenshots/wandb_run.png](screenshots/wandb_run.png) | a training run tracked in Weights & Biases: the released LightGBM configuration, refit before each of the 24 validation races of 2024, one logged row per race |
-| [screenshots/vertex_jobs.png](screenshots/vertex_jobs.png) | training on Vertex AI: the one-off `whylap-train-once` job and the scheduled `whylap-weekly-loop` runs |
+| [screenshots/vertex_jobs.png](screenshots/vertex_jobs.png) | training on Vertex AI: the one-off `whylap-train-once` job, its configuration, state `JOB_STATE_SUCCEEDED` and its Cloud Logging output (start → three models fitted → done in 102 s) |
 | [screenshots/cloud_run_curl.png](screenshots/cloud_run_curl.png) | the deployed Cloud Run service answering curl calls (health, catalog, pre-race forecast, a lap's probabilities, Race Agent status; 401 without credentials) |
 | [ms3-shap-pipeline/screenshots/](ms3-shap-pipeline/screenshots/) | the app: ML-familiarity setting, the Why panel with SHAP bars, commentary, pre-race SHAP, Monaco explained by LightGBM |
 
@@ -18,7 +18,7 @@ credentials never are (the demo password is passed as `$WHYLAP_DEMO_PASSWORD`).
 
 | Log | Shows |
 |---|---|
-| [01_vertex_train_once.log](ms3-cloud/01_vertex_train_once.log) | submitting `deploy/train-once.json` to Vertex AI, the job's state and its output |
+| [01_vertex_train_once.log](ms3-cloud/01_vertex_train_once.log) | submitting `deploy/train-once.json` to Vertex AI, `gcloud ai custom-jobs describe`, and the job's Cloud Logging output |
 | [02_wandb_backtest.log](ms3-cloud/02_wandb_backtest.log) | the W&B-tracked backtest: per-race progress and the summary (win Brier 0.0200 vs 0.0280 baseline) |
 | [03_cloud_run_curl.log](ms3-cloud/03_cloud_run_curl.log) | the curl calls in the screenshot, as text |
 | [04_cloud_build_and_run_revisions.log](ms3-cloud/04_cloud_build_and_run_revisions.log) | Cloud Build runs of the `whylap-main-deploy` trigger and the Cloud Run revisions they created |
