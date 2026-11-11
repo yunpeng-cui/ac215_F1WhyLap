@@ -1,0 +1,49 @@
+{
+  "artifactVersion": "prerace-lgbm-ms3-v01",
+  "dataVersion": "v0.2",
+  "sourceExperiment": "data/experiments/prerace-lgbm-v01",
+  "trainingInputSha256": "2790318d7a71482752bf50c56d3b9bd9b78c759b9dd6c673c4603ef9b0974bba",
+  "modelFamily": "lightgbm",
+  "files": {
+    "baseline_bundles.joblib": {
+      "sha256": "4a5b8ce27a1d14acc429164d1de15a44a171b17148ce7a54f1b31a270dbabbae",
+      "bytes": 6537
+    },
+    "cleaning_report.json": {
+      "sha256": "624b9d623dbd16339c8293317555874b1801a28a31197903a7c64d9fc5f4551e",
+      "bytes": 672
+    },
+    "excluded_entries.json": {
+      "sha256": "eb1147749d8693326c9af499cf191bb36a8a5be3f789c0607a20554ac0b2f50b",
+      "bytes": 661
+    },
+    "features.json": {
+      "sha256": "5590498d6654dedd751956caeab2ea8db7bb6db253863b7a6a970d56a915543d",
+      "bytes": 319
+    },
+    "features_and_predictions.parquet": {
+      "sha256": "d8b67b24282db57a644a6af298df12799e5e31109b4db93b4986f17bd308a931",
+      "bytes": 321929
+    },
+    "historical_grid_rates.csv": {
+      "sha256": "ccb56cb44a6f075af84ff7b975e599ac6bf4f31558ab0f5274b2451d6886792f",
+      "bytes": 1440
+    },
+    "metrics.json": {
+      "sha256": "eb19b25a6e3a4eff061edcba5f2a5672f2667a5c593f7ea84dacd538730db73c",
+      "bytes": 56606
+    },
+    "model.joblib": {
+      "sha256": "d4d751f49d2543af2fdd28fc249cc741457d2dffc1fcdb2ce961d862b44a665e",
+      "bytes": 695518
+    },
+    "provenance.json": {
+      "sha256": "4196cc486afccc35140a36d2288408c8ce4732620bd75aa683c9845c6ef0d11a",
+      "bytes": 351
+    },
+    "selected_settings.json": {
+      "sha256": "5b79bc028bc362d1be71620212c98620bc481d07e92f9ea100fafa24d3384721",
+      "bytes": 48
+    }
+  }
+}

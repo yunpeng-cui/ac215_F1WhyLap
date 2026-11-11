@@ -1,0 +1,9 @@
+{
+  "script": "/workspaces/ac215_F1WhyLap/src/model-trainer/run_prerace_lgbm_experiment.py",
+  "argv": [
+    "run_prerace_lgbm_experiment.py"
+  ],
+  "input_sha256": "2790318d7a71482752bf50c56d3b9bd9b78c759b9dd6c673c4603ef9b0974bba",
+  "output": "/workspaces/ac215_F1WhyLap/data/experiments/prerace-lgbm-v01",
+  "evaluation_previously_examined": true
+}

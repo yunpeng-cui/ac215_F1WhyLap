@@ -1,0 +1,48 @@
+{
+  "candidates": [
+    {
+      "n_estimators": 300,
+      "max_depth": null,
+      "min_samples_leaf": 1,
+      "max_features": 1.0
+    },
+    {
+      "n_estimators": 300,
+      "max_depth": 12,
+      "min_samples_leaf": 1,
+      "max_features": "sqrt"
+    },
+    {
+      "n_estimators": 600,
+      "max_depth": null,
+      "min_samples_leaf": 2,
+      "max_features": 1.0
+    },
+    {
+      "n_estimators": 600,
+      "max_depth": 12,
+      "min_samples_leaf": 2,
+      "max_features": "sqrt"
+    }
+  ],
+  "common_settings": {
+    "random_state": 0,
+    "n_jobs": 4,
+    "bootstrap": true,
+    "class_weight": null
+  },
+  "train_seasons": [
+    2018,
+    2019,
+    2020,
+    2021,
+    2022
+  ],
+  "validation_season": 2023,
+  "test_seasons": [
+    2024,
+    2025
+  ],
+  "regression_selection": "validation position MAE, then candidate order",
+  "classification_selection": "validation podium Brier, then win Brier, then candidate order"
+}

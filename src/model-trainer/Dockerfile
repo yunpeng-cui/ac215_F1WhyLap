@@ -18,5 +18,5 @@ ENV PATH="/app/.venv/bin:$PATH"
 
 # Copy the code (.dockerignore keeps out .venv and __pycache__)
 COPY . .
-# Default command: step 3a, the pre-race trainer (compose overrides it with train_inrace.py for step 3b)
-CMD ["python", "train_prerace.py"]
+# Default command: step 3a, the repository-compatible pre-race trainer.
+CMD ["python", "train.py"]
