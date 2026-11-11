@@ -9,13 +9,15 @@
 # provably explains the number the app shows.
 #
 #   bash scripts/regenerate_explanations.sh [OUT]      (default OUT: .cache/explanations-v3)
+#   ROUNDS="08 15" MODELS=lightgbm bash scripts/regenerate_explanations.sh   (a subset)
 #   then copy the files that were written into data/artifacts/explanations and `dvc add` them.
 set -u
 cd "$(dirname "$0")/.."
 OUT=${1:-.cache/explanations-v3}
 ROUNDS=${ROUNDS:-"01 02 03 04 05 06 07 09 10 11 12 13 14 16 17 19 20 24"}
+MODELS=${MODELS:-"condlogit lightgbm ebm"}
 for rnd in $ROUNDS; do
-  for m in condlogit lightgbm ebm; do
+  for m in $MODELS; do
     P=$(python3 -c "import json;print(json.dumps(json.load(open('data/artifacts/inrace-$m-f0f1-v0.4/manifest.json'))['config'].get('params',{}),separators=(',',':')))")
     echo "=== $(date -u +%FT%TZ) 2024 round $rnd $m"
     start=$(date +%s)

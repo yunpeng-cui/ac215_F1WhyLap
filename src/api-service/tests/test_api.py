@@ -45,7 +45,7 @@ def test_catalog_uses_real_prerace_artifact():
     # than about the scored artifact, and both are false for far more races than are scored - the
     # page needs them separate so it can offer a race it can replay but cannot explain.
     assert body[0]["capabilities"] == {
-        "preRace": True, "replay": True, "track": False, "explanations": False,
+        "preRace": True, "replay": True, "track": False, "explanations": False, "explainedModels": [],
     }  # fmt: skip
 
 
@@ -313,3 +313,10 @@ def test_prerace_shap_is_attached_when_installed(tmp_path, monkeypatch):
     )
     assert "chance to win. Helped by grid slot" in top["plain"]
     assert "model" not in top["plain"].lower()
+
+
+def test_catalog_lists_which_models_explain_each_race(tmp_path, monkeypatch):
+    for name in ("2024-08-lightgbm.json", "2024-20-condlogit.json", "2024-20-lightgbm.json"):
+        (tmp_path / name).write_text("{}")
+    monkeypatch.setattr(main, "EXPLANATION_ROOT", tmp_path)
+    assert main.explained_models() == {"2024_08": ["lightgbm"], "2024_20": ["condlogit", "lightgbm"]}

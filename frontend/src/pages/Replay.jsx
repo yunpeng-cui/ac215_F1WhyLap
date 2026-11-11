@@ -9,7 +9,7 @@ import DriverCard from '../components/DriverCard.jsx'
 import { Card, DriverTag, Loading, Notice, pct } from '../components/ui.jsx'
 import { modelColour } from '../components/ProbabilityChart.jsx'
 import ModelSwitch, { modelName } from '../components/ModelSwitch.jsx'
-import { useMlFamiliarity } from '../data/mlFamiliarity.js'
+import { explainable, useMlFamiliarity } from '../data/mlFamiliarity.js'
 import Explanations from '../components/Explanations.jsx'
 
 /**
@@ -434,7 +434,7 @@ export default function Replay() {
     setProvenance(null)
     if (!driverId || !cappedLap || !comparable.length) return undefined
     const controller = new AbortController()
-    Promise.all(comparable.map((id) => api.raceExplanation(raceId, cappedLap, driverId, id, { signal: controller.signal })
+    Promise.all(explainable(comparable, race).map((id) => api.raceExplanation(raceId, cappedLap, driverId, id, { signal: controller.signal })
       .then((value) => [id, value, null])
       .catch((e) => {
         if (e.name === 'AbortError') throw e
@@ -454,7 +454,7 @@ export default function Replay() {
       })
       .catch(() => { /* aborted by the next lap */ })
     return () => controller.abort()
-  }, [raceId, cappedLap, driverId, comparable])
+  }, [raceId, cappedLap, driverId, comparable, race])
 
   const bufferedS = buffered / (manifest?.sampleHz || 4)
 

@@ -64,3 +64,10 @@ export function modelFamily(id) {
 }
 
 export const plainModelName = (id) => PLAIN[modelFamily(id)]
+
+// The models that have an explanation pack for this race, from the race catalog. Older API
+// responses without the list leave every model in.
+export function explainable(modelIds, race) {
+  const have = race?.capabilities?.explainedModels
+  return Array.isArray(have) ? modelIds.filter((id) => have.includes(modelFamily(id))) : modelIds
+}

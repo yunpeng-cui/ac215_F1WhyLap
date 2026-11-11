@@ -465,6 +465,23 @@ def explained_races() -> set[str]:
     return found
 
 
+def explained_models() -> dict[str, list[str]]:
+    """Which models have a pack for each race: {"2024_08": ["lightgbm"], ...}.
+
+    Not every race is explained by all three: six 2024 races have LightGBM packs only, because the
+    other two refits do not reproduce the published numbers there. The page asks only for these,
+    instead of asking all three and getting a 503 for each missing one on every lap.
+    """
+    if not EXPLANATION_ROOT.exists():
+        return {}
+    found: dict[str, set[str]] = {}
+    for path in EXPLANATION_ROOT.glob("*.json"):
+        match = re.match(r"(\d{4})-(\d{2})-([a-z]+)\.json$", path.name)
+        if match:
+            found.setdefault(race_id(int(match.group(1)), int(match.group(2))), set()).add(match.group(3))
+    return {key: sorted(models) for key, models in found.items()}
+
+
 # One catalog entry per race, flagged with what it supports (pre-race forecast or replay)
 def catalog_rows(df: pd.DataFrame, capability: str) -> dict[str, dict]:
     result = {}
@@ -524,9 +541,11 @@ def races(
     # separate from `replay` on purpose: a race can be replayed with no pack to read, which is
     # true of 23 of the 24 offered here, and the page needs to be able to say so.
     explained = explained_races()
+    by_model = explained_models()
     for key, value in catalog.items():
         value["capabilities"]["track"] = track_dir(key).exists()
         value["capabilities"]["explanations"] = key in explained
+        value["capabilities"]["explainedModels"] = by_model.get(key, [])
     rows = list(catalog.values())
     if season is not None:
         rows = [row for row in rows if row["season"] == season]

@@ -49,6 +49,9 @@ KNOWLEDGE_PATH = Path(__file__).with_name("agent_knowledge.md")
 INRACE_MODEL_ID = "inrace-logreg-v0.2"
 # The app's default in-race model, and one that has explanation packs (the logistic baseline has none)
 EXPLAINED_DEFAULT = "inrace-condlogit-f0f1-v0.4"
+# Tried in this order when the requested model has no explanation pack for a race. Six 2024 races
+# have LightGBM packs only: the conditional logit and EBM refits do not reproduce there.
+EXPLAINED_FALLBACKS = ("inrace-lightgbm-f0f1-v0.4", "inrace-condlogit-f0f1-v0.4", "inrace-ebm-f0f1-v0.4")
 
 # Everything the agent is allowed to know about this one request: which race and model the page is
 # showing, how far through it the viewer has been allowed to see, and which mode they are in.
@@ -356,15 +359,28 @@ def build_tools(endpoints: dict[str, Callable]) -> dict[str, Tool]:
                 "error": f"withheld: lap {lap} has not been reached; this session can see up to lap {gate}",
                 "visibleThroughLap": gate,
             }
-        body = endpoints["race_explanation"](
-            args["race_id"],
-            lap=lap,
-            driver_id=args["driver_id"],
-            model_id=args.get("model_id") or request_context().get("inRaceModelId") or EXPLAINED_DEFAULT,
-            with_pack=False,
-        )
+        wanted = args.get("model_id") or request_context().get("inRaceModelId") or EXPLAINED_DEFAULT
+        body, missing = None, None
+        for model_id in dict.fromkeys((wanted, *EXPLAINED_FALLBACKS)):
+            try:
+                body = endpoints["race_explanation"](
+                    args["race_id"], lap=lap, driver_id=args["driver_id"], model_id=model_id, with_pack=False
+                )
+                break
+            except HTTPException as exc:
+                # A model with no pack for this race (503 "no explanations are installed", or 404 for
+                # a driver/lap it lacks): try the next one. Anything else is a real error.
+                if exc.status_code not in (404, 503) or model_id == EXPLAINED_FALLBACKS[-1]:
+                    raise
+                missing = missing or exc.detail
+        if body is None:
+            raise HTTPException(404, missing or "no explanation for this race")
         shap = body.get("shap") or {}
+        note = None
+        if body["modelId"] != wanted:
+            note = f"{wanted} has no explanation for this race; this is {body['modelId']}'s. Say which model it is."
         return {
+            "note": note,
             "raceId": body["raceId"], "lap": body["lap"], "driverId": body["driverId"], "modelId": body["modelId"],
             "plain": body.get("plain"),
             "factors": body.get("factors"),

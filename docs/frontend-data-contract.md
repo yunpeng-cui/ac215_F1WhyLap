@@ -46,6 +46,8 @@ For any "why" question the agent calls `get_driver_explanation` (the explanation
 
 Live snapshots carry the same `plain` and `factors` next to each model's `lines`.
 
+The race catalog's `capabilities.explainedModels` lists which models have a pack for that race (six 2024 races: `["lightgbm"]` only). The page requests explanations for those models only, and shows another model's explanation, labelled, when the selected one has none.
+
 ## Pre-race driver DTO
 
 driverId, code, team, grid, predictedFinish, winProbability, and podiumProbability; plus `shap` when `prerace-v0.2/shap.parquet` is installed: `{referenceProbability, factors: [{feature, label, points}], plain}`, exact SHAP values of the win probability against an average entry (reference + sum of points = winProbability).

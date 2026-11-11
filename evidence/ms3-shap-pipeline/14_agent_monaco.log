@@ -1,0 +1,14 @@
+Q: Why is Leclerc on this win chance right now? | page model: Simple (no pack for Monaco)
+  tool get_driver_explanation GET /api/races/2024_08/explanation -> ok | {"note":"inrace-condlogit-f0f1-v0.4 has no explanation for this race; this is inrace-lightgbm-f0f1-v0.4's. Say which model it is.","raceId":"2024_08","lap":10,"
+  tool get_lap_snapshot GET /api/races/2024_08/laps/10 -> ok
+A: Leclerc leads Monaco on lap 10, and that track position is most of the story.
+
+**On the page (Simple):** Leclerc is on **68.4%** to win, with Piastri next at 21.9% and Sainz at 7.3%. He is P1, 0.9s ahead of Piastri, on hard tyres that are 9 laps old, with no pit stops yet — and nobody behind him has stopped either. Around Monaco, being the car in front matters more than anywhere else, and 68 of the 78 laps are still to run.
+
+**The reason breakdown below is from More complex**, which has him a bit lower, at **54.9%** (up from 52.7%, +2.2 percentage points):
+- **Main reason for the rise: Sainz's chances fell.** His team-mate is the one whose number moved most, which lifts Leclerc's share.
+- **Place on track and gaps** was the biggest positive for him.
+- **Starting spot and team form** pulled slightly the other way.
+- **Tyres and pit stops** and **recent lap times** were small positives; **laps left** and **safety car / flags** barely registered.
+
+**Biggest rival: Piastri, at 24.2%.** Leclerc is ahead on the road (P1 vs P2), but with 68 laps left, time is on Piastri's side — the pit-stop phase is the main thing that can take this lead away from him.

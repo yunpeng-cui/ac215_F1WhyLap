@@ -14,6 +14,7 @@ import DriverCard from '../components/DriverCard.jsx'
 import RaceChat from '../components/RaceChat.jsx'
 import { ProgressBuffer, lapCrossings, clock } from '../data/replay.js'
 import StartLights from '../components/StartLights.jsx'
+import { explainable } from '../data/mlFamiliarity.js'
 
 // How fast race time runs against wall-clock time. A Mexico lap is about 80 seconds, so 4x puts
 // a lap on screen every 20 seconds - fast enough to watch, slow enough to read the commentary.
@@ -293,7 +294,7 @@ export default function SimulatedLive() {
     setExplainNote('')
     if (!raceId || !lap || !favourite?.driverId || !comparable.length) return undefined
     const controller = new AbortController()
-    Promise.all(comparable.map((id) => api.raceExplanation(raceId, lap, favourite.driverId, id, { signal: controller.signal })
+    Promise.all(explainable(comparable, race).map((id) => api.raceExplanation(raceId, lap, favourite.driverId, id, { signal: controller.signal })
       .then((value) => [shortName(id), value, null])
       .catch((e) => { if (e.name === 'AbortError') throw e; return [shortName(id), null, e] })))
       .then((results) => {
@@ -306,7 +307,7 @@ export default function SimulatedLive() {
       })
       .catch(() => {})
     return () => controller.abort()
-  }, [raceId, lap, favourite?.driverId, comparable])
+  }, [raceId, lap, favourite?.driverId, comparable, race])
 
   // Who and which lap the explanation on screen is actually about, from the response itself. The
   // favourite can change between the request and the answer, and a label taken from the current
@@ -425,7 +426,7 @@ export default function SimulatedLive() {
           <select value={raceId} onChange={(event) => changeRace(event.target.value)}>
             {playable.map((item) => (
               <option key={item.raceId} value={item.raceId}>
-                {item.name}{item.capabilities?.explanations ? ' — full explanations' : ''}
+                {item.name}
               </option>
             ))}
           </select>

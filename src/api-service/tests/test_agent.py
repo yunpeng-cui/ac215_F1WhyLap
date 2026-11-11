@@ -1,10 +1,12 @@
 """Race Agent gateway tests. DeepSeek is replaced by a scripted fake, so no network or API key is used."""
 
 import json
+from collections import defaultdict
 
 import agent
 import main
 import pytest
+from fastapi import HTTPException
 from fastapi.testclient import TestClient
 
 client = TestClient(main.app)
@@ -359,3 +361,24 @@ def test_a_direct_answer_is_not_rewritten(fake_llm):
 )
 def test_model_belief_pattern(text, hit):
     assert bool(agent.MODEL_BELIEF.search(text)) is hit
+
+
+# A race with a LightGBM pack only: the explanation tool falls back to it and says so
+def test_explanation_tool_falls_back_to_a_model_with_a_pack(monkeypatch):
+    calls = []
+
+    def fake(race_id, lap, driver_id, model_id, with_pack):
+        calls.append(model_id)
+        if "lightgbm" not in model_id:
+            raise HTTPException(503, f"no explanations are installed for 2024 round 8 under {model_id}")
+        return {"raceId": race_id, "lap": lap, "driverId": driver_id, "modelId": model_id, "plain": ["x"], "shap": {}}
+
+    endpoints = defaultdict(lambda: lambda *a, **k: None, race_explanation=fake)
+    tools = agent.build_tools(endpoints)
+    token = agent._REQUEST.set({"raceId": "2024_08", "inRaceModelId": "inrace-condlogit-f0f1-v0.4"})
+    try:
+        out = tools["get_driver_explanation"].run({"race_id": "2024_08", "lap": 10, "driver_id": "leclerc"})
+    finally:
+        agent._REQUEST.reset(token)
+    assert calls == ["inrace-condlogit-f0f1-v0.4", "inrace-lightgbm-f0f1-v0.4"]
+    assert out["modelId"] == "inrace-lightgbm-f0f1-v0.4" and "no explanation" in out["note"]

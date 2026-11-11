@@ -18,7 +18,9 @@ export default function Explanations({ explanations, models, active, driverCode,
   const [familiarity] = useMlFamiliarity()
   const familiar = familiarity === 'familiar'
   const candidates = models?.length ? models : Object.keys(explanations || {})
-  const selected = candidates.includes(active) ? active : candidates.find((id) => explanations?.[id])
+  // The selected model when it has an explanation; otherwise whichever model does (six 2024 races
+  // have LightGBM packs only), named in the card so it is clear whose reasons these are.
+  const selected = explanations?.[active] ? active : candidates.find((id) => explanations?.[id])
   const ids = selected && explanations?.[selected] ? [selected] : []
   if (!ids.length) {
     // `note` is what the server said, passed down by the caller. The sentence this replaced named
@@ -37,6 +39,9 @@ export default function Explanations({ explanations, models, active, driverCode,
           const plain = body.plain || []
           return (
             <section key={id} className={`explain-card${active === id ? ' on' : ''}`}>
+              {id !== active && active && (
+                <p className="small muted">No explanation from {modelName(active)} for this race; showing {modelName(id)}.</p>
+              )}
               <h4 style={{ '--model': modelColour(id) }}>
                 <span className="model-dot" style={{ background: modelColour(id) }} aria-hidden="true" />
                 {modelName(id)}{driverCode ? <span className="explain-driver"> · {driverCode}</span> : null}
