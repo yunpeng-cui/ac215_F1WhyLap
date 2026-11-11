@@ -87,6 +87,20 @@ gcloud ai custom-jobs list --region=us-east1 --limit=5                       # s
 
 ### Experiment tracking (Weights & Biases)
 
+Model selection is recorded in [docs/MS3_LIVE_EXPERIMENT_RECORD.md](docs/MS3_LIVE_EXPERIMENT_RECORD.md) (protocol, sweeps, final comparison) and the full notebook [docs/EXPERIMENTS.md](docs/EXPERIMENTS.md). The team's W&B projects:
+
+* classical sweeps: [`whylap-inrace`](https://forge.coreweave.com/wandb/xsheng-harvard-university/whylap-inrace)
+* three-model comparison over all 24 folds: [`whylap-sequence`, suite `hcjgy42x`](https://forge.coreweave.com/wandb/xsheng-harvard-university/whylap-sequence/runs/hcjgy42x)
+* run map: `research/f1-sequence-model/results/full-2024-24folds/wandb_runs.json`
+
+| Model (deployed, F0+F1) | Selected configuration | Race-weighted win Brier (2024, 24 folds) |
+|---|---|---:|
+| Conditional logit | `l2=1e-5` | 0.01853 |
+| EBM | 10 interactions, learning rate 0.10, 200 rounds, 64 bins, 1 outer bag, early-stopping patience 20 | 0.01819 |
+| LightGBM | 100 trees, 31 leaves, `min_child_samples=1120`, `reg_lambda=1` | 0.0193 (research-best on F0+F1+F2: 0.01818) |
+
+No paired bootstrap interval between the leading candidates excludes zero, so the app keeps all three side by side.
+
 Every in-race training run is an expanding-window backtest: before each validation race the model is refit on strictly earlier races and scored on that race, so 24 races of 2024 give 24 fits. `backtest.py --wandb` logs the configuration (model, feature sets, hyperparameters, seed, weighting) as the run config and streams one row per race (Brier, ECE, log loss and top pick for the model and the baseline), then the summary by race stage. A local `run.json` holds the same numbers, so W&B is the comparison view rather than the only record. Project: `whylap-inrace` (`WANDB_PROJECT` overrides it).
 
 ```bash
@@ -102,7 +116,7 @@ uv run python sweep.py --data ../../data/processed/v0.4 --model condlogit --out 
 uv run python tracking.py --backfill ../../.cache/sweeps                                            # upload runs recorded without W&B
 ```
 
-The released configurations (feature sets, hyperparameters, seed, training cut, data version, sha256 of every file) are in `data/artifacts/release.json`; `data/artifacts/<model>/manifest.json` has the same per model. Expected result of the command above: validation win Brier **0.0200** against 0.0280 for the baseline ([log](docs/evidence/ms3-cloud/02_wandb_backtest.log)).
+The released configurations (feature sets, hyperparameters, seed, training cut, data version, sha256 of every file) are in `data/artifacts/release.json`; `data/artifacts/<model>/manifest.json` has the same per model. Expected result of the command above: win Brier **0.0200** per row (0.0193 race-weighted) against 0.0280 for the current-leader baseline. Re-run on 2026-11-10 and tracked as W&B run [`backtest-ms3`](https://forge.coreweave.com/wandb/kyleewang-harvard-univesity/whylap-inrace/runs/5n9pm4ed) ([log](docs/evidence/ms3-cloud/02_wandb_backtest.log)).
 
 Pre-race: `make pipeline` (or `cd src/model-trainer && uv run python train_prerace.py`) trains both variants on 2018-2022, validates on 2023, tests on 2024-2025, and checks that the SHAP values add back up to every probability. The re-run reproduces the published `prerace-v0.2` predictions to 1e-11 ([log](docs/evidence/ms3-shap-pipeline/03_prerace_reproduction_and_shap.log)).
 

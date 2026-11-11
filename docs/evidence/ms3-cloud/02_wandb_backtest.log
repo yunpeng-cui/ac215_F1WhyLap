@@ -43,3 +43,19 @@ wandb: WARNING URL not available in offline run
 
 written to ../../.cache/backtest-ms3
 wandb: recorded locally (offline, or not configured)
+
+# 2026-11-11T04:26:24Z after wandb login: upload the offline run
+$ uv run wandb sync --project whylap-inrace ../../.cache/wandb/offline-run-20261110_231207-5n9pm4ed
+wandb: Syncing 1 run(s):
+wandb:   ../../.cache/wandb/offline-run-20261110_231207-5n9pm4ed/run-5n9pm4ed.wandb
+wandb: [wandb sync] Loaded credentials for https://api.forge.coreweave.com from /Users/ruokaiwang/.netrc.
+wandb: [whylap-inrace/5n9pm4ed] setting up run 5n9pm4ed
+wandb: [whylap-inrace/5n9pm4ed] View run backtest-ms3 at https://forge.coreweave.com/wandb/kyleewang-harvard-univesity/whylap-inrace/runs/5n9pm4ed
+wandb: [whylap-inrace/5n9pm4ed] updating run metadata; uploading summary
+wandb: [whylap-inrace/5n9pm4ed] uploading wandb-metadata.json; uploading requirements.txt; uploading wandb-summary.json; uploading config.yaml
+wandb: [whylap-inrace/5n9pm4ed] uploading summary
+wandb: [whylap-inrace/5n9pm4ed] Finished syncing ../../.cache/wandb/offline-run-20261110_231207-5n9pm4ed
+state: finished | name: backtest-ms3
+config: {'seed': 0, 'model': 'lightgbm', 'params': {'num_leaves': 31, 'reg_lambda': 1, 'n_estimators': 100, 'min_child_samples': 1120}, 'period': 'validation', 'features': ['F1'], 'retrains': 24, 'data_rows': 207878, 'use_extra': False}
+history rows: 0 | keys: []
+summary: {'val/base_brier_win': 0.028, 'val/brier_podium': 0.0469, 'val/brier_win': 0.02, 'val/late_base_brier': 0.0111, 'val/late_brier_win': 0.0097, 'val/rw_brier_win': 0.0193, 'val/rw_late_brier': 0.0088, 'val/s2024_brier': 0.02}
