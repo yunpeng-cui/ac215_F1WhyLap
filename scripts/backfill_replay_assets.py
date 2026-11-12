@@ -170,23 +170,35 @@ def main() -> int:
                             print("  would build track")
                         else:
                             build_track(session_key, args.season, rnd, str(track_root), str(args.cache))
-                    for model in MODELS:
-                        # Either form counts as present. Packs are written gzipped now and the
-                        # ones published before that are not; checking only one spelling would
-                        # make this job regenerate a whole season it already has.
-                        stem = f"{args.season}-{rnd:02d}-{model}"
-                        done = any((explanation_dir / f"{stem}{ext}").exists()
-                                   for ext in (".json.gz", ".json"))
-                        if args.skip_explanations or done:
-                            continue
-                        command = explanation_command(args.season, rnd, model, args.data, explanation_dir)
-                        if args.dry_run:
-                            print("  would explain", model)
-                        else:
-                            subprocess.run(command, cwd=ROOT, check=True)
                 except Exception as exc:  # continue so one damaged session does not erase the inventory
-                    failures.append(f"{race_id}: {type(exc).__name__}: {exc}")
+                    failures.append(f"{race_id}: track: {type(exc).__name__}: {exc}")
                     print(f"  FAILED: {failures[-1]}", file=sys.stderr, flush=True)
+
+                for model in MODELS:
+                    # Either form counts as present. Packs are written gzipped now and the ones
+                    # published before that are not; checking only one spelling would make this
+                    # job regenerate a whole season it already has.
+                    stem = f"{args.season}-{rnd:02d}-{model}"
+                    done = any((explanation_dir / f"{stem}{ext}").exists()
+                               for ext in (".json.gz", ".json"))
+                    if args.skip_explanations or done:
+                        continue
+                    # One `try` per model, not per race. The reproduction check is a property of
+                    # a (race, model) pair: six 2024 races have the published condlogit
+                    # probabilities fail to reproduce while LightGBM and the EBM reproduce fine.
+                    # Under a per-race handler those races got no packs at all, because condlogit
+                    # is scored first and its failure skipped the other two - and somebody then
+                    # generated the LightGBM packs for them by hand. Scoping the handler to the
+                    # model means a race keeps whatever does reproduce.
+                    command = explanation_command(args.season, rnd, model, args.data, explanation_dir)
+                    if args.dry_run:
+                        print("  would explain", model)
+                        continue
+                    try:
+                        subprocess.run(command, cwd=ROOT, check=True)
+                    except Exception as exc:
+                        failures.append(f"{race_id} {model}: {type(exc).__name__}: {exc}")
+                        print(f"  FAILED: {failures[-1]}", file=sys.stderr, flush=True)
 
     finally:
         publish(args)
