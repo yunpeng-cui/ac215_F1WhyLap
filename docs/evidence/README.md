@@ -9,6 +9,7 @@ credentials never are (the demo password is passed as `$WHYLAP_DEMO_PASSWORD`).
 |---|---|
 | [screenshots/wandb_run.png](screenshots/wandb_run.png) | training runs tracked in Weights & Biases: the three released configurations (conditional logit, EBM, LightGBM), each refit before every one of the 24 validation races of 2024, side by side with their config and Brier scores |
 | [screenshots/wandb_prerace.png](screenshots/wandb_prerace.png) | a pre-race training run tracked in W&B (`train.py`, project `whylap-prerace`): metrics for every split and method, calibration table, model artifact |
+| [screenshots/wandb_prerace_calibration.png](screenshots/wandb_prerace_calibration.png) | the same run's calibration table in W&B (validation, original model): predicted vs observed win rate per probability bin |
 | [screenshots/cloud_run_prerace_checks.png](screenshots/cloud_run_prerace_checks.png) | the deployed service after the pre-race and monitoring merges: a pre-race forecast with its SHAP factors, `/api/checks` (every served model re-scored against real results, all ok), an in-race explanation |
 | [screenshots/vertex_jobs.png](screenshots/vertex_jobs.png) | training on Vertex AI: the one-off `whylap-train-once` job, its configuration, state `JOB_STATE_SUCCEEDED` and its Cloud Logging output (start → three models fitted → done in 102 s) |
 | [screenshots/cloud_run_curl.png](screenshots/cloud_run_curl.png) | the deployed Cloud Run service answering curl calls (health, catalog, pre-race forecast, a lap's probabilities, Race Agent status; 401 without credentials) |
