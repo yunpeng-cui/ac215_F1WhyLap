@@ -47,7 +47,7 @@ Because the served models are frozen on historical seasons, "prediction vs outco
 | `http_error` | api, unhandled exception | `error`, `traceback`; the client gets a 500 | always ERROR |
 | `step_start` / `step_done` / `step_failed` | processors, trainers, publish, the weekly job | step, versions, duration_s, summary | `step_failed` is ERROR with the traceback |
 | `checks_done` | after every run of the checks | number of checks, failed count, duration | ERROR when any check failed |
-| Cloud Run built-in metrics | always | request count by status class, latency percentiles, instances, memory | alert when latency p95 is above 3 s for 5 minutes |
+| Cloud Run built-in metrics | always | request count by status class, latency percentiles, instances, memory | alert when latency p95 is above 10 s for 10 minutes (a cold start is 3 to 5 s and does not count) |
 
 ## Where to see it
 
@@ -90,7 +90,7 @@ gcloud logging read 'resource.labels.service_name="whylap-demo" AND jsonPayload.
 | `whylap_data_check_failed` | `data_check` lines with `status=failed` | **WhyLap data check failed** |
 | `whylap_model_check_failed` | `model_check` lines with `status=failed` | **WhyLap model check failed** |
 | `whylap_model_win_brier` (distribution, label `model_id`) | the recomputed win Brier from every `model_check` line | charted on the dashboard, no alert (the check itself alerts) |
-| Cloud Run `request_latencies` | built in | **WhyLap API latency p95 > 3s** for 5 minutes |
+| Cloud Run `request_latencies` | built in | **WhyLap API latency p95 > 10s** for 10 minutes |
 
 Dashboard "WhyLap monitoring": six charts, one per row above plus requests by status class. Both are defined in `scripts/monitoring_config.py`.
 

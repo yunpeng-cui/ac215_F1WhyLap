@@ -6,7 +6,7 @@
 #   metrics    whylap_errors, whylap_data_check_failed, whylap_model_check_failed (counters),
 #              whylap_model_win_brier (distribution of the recomputed win Brier per model)
 #   policies   WhyLap errors (api + training), WhyLap data check failed, WhyLap model check failed,
-#              WhyLap API latency p95 > 3s             -> each emails EMAIL
+#              WhyLap API latency p95 > 10s             -> each emails EMAIL
 #   dashboard  WhyLap monitoring
 set -euo pipefail
 

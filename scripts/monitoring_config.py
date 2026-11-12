@@ -105,16 +105,16 @@ def main(out: Path, service: str, channel: str) -> None:
             'Logs Explorer: jsonPayload.event="model_check" AND jsonPayload.status="failed".',
         ),
         {
-            "displayName": "WhyLap API latency p95 > 3s",
+            "displayName": "WhyLap API latency p95 > 10s",
             "combiner": "OR",
             "conditions": [
                 {
-                    "displayName": "Cloud Run request latency p95 over 3 s for 5 minutes",
+                    "displayName": "Cloud Run request latency p95 over 10 s for 10 minutes",
                     "conditionThreshold": {
                         "filter": f'metric.type="run.googleapis.com/request_latencies" AND {api}',
                         "comparison": "COMPARISON_GT",
-                        "thresholdValue": 3000,
-                        "duration": "300s",
+                        "thresholdValue": 10000,
+                        "duration": "600s",
                         "aggregations": [
                             {
                                 "alignmentPeriod": "60s",
@@ -128,9 +128,10 @@ def main(out: Path, service: str, channel: str) -> None:
             "notificationChannels": [channel],
             "documentation": {
                 "mimeType": "text/markdown",
-                "content": "The API answered slowly for 5 minutes (p95 above 3 s). Check Cloud Run > Metrics for "
-                "instance count and memory, and Logs Explorer "
-                'jsonPayload.event="http_request" AND jsonPayload.duration_ms>3000. See docs/monitoring.md.',
+                "content": "The API answered slowly for 10 minutes (p95 above 10 s; a cold start alone takes "
+                "3 to 5 s and does not count). Check Cloud Run > Metrics for instance count and memory, "
+                "and Logs Explorer "
+                'jsonPayload.event="http_request" AND jsonPayload.duration_ms>10000. See docs/monitoring.md.',
             },
         },
     ]

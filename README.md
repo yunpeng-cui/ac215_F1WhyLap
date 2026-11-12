@@ -309,7 +309,7 @@ Three layers, all as JSON log lines (locally in `logs/<target>_<time>.log`, in t
 * **Model performance:** every served model is re-scored at API start on its held-out races, prediction against real result, and must beat its naive baseline and match `metrics.json` (`model_check`); the weekly training job logs its quality gate; every forecast served is logged.
 * **System health:** every request with status and latency, every unhandled error with its traceback, every pipeline step with duration; `GET /api/metrics` has the counters, `GET /api/checks` the check results.
 
-`make monitoring-setup` creates four email alerts (errors, data check failed, model check failed, latency) and the "WhyLap monitoring" dashboard in Cloud Monitoring. Details and queries: [docs/monitoring.md](docs/monitoring.md).
+`make monitoring-setup` creates four email alerts (errors, data check failed, model check failed, latency p95 above 10 s) and the "WhyLap monitoring" dashboard in Cloud Monitoring. Details and queries: [docs/monitoring.md](docs/monitoring.md).
 
 ## Cloud costs
 
