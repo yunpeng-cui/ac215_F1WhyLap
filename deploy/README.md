@@ -31,8 +31,12 @@ Both commands are idempotent. The scheduler is *updated*, not recreated, so its 
 
 ```bash
 # 1. build the image (from the repository root)
+#    _COMMIT is what a run manifest reports as the code that produced it:
+#    `builds submit` uploads a tarball rather than a checkout, so nothing fills
+#    it in by itself, and the image carries no .git for git_commit() to ask.
 gcloud builds submit --config cloudbuild.retrain.yaml \
-  --ignore-file .gcloudignore.retrain --substitutions=_TAG=loop
+  --ignore-file .gcloudignore.retrain \
+  --substitutions=_TAG=loop,_COMMIT=$(git rev-parse HEAD)
 
 # 2. point the schedule at the body in this directory
 gcloud scheduler jobs update http whylap-retrain-weekly \

@@ -87,6 +87,13 @@ COPY data/artifacts/inrace-ebm-f0f1-v0.4/ ./data/artifacts/inrace-ebm-f0f1-v0.4/
 # untouched and a developer's `dvc pull` still behaves normally.
 RUN dvc config --local core.no_scm true
 
+# The commit this image was built from. There is no `.git` in here - it is excluded on purpose,
+# being 100 MB of history no job reads - so `backtest.py`'s `git_commit()` had nothing to ask and
+# wrote "unknown" into every run manifest produced in the cloud. That is the one field a manifest
+# exists to carry, so it is passed in at build time instead.
+ARG WHYLAP_CODE_COMMIT=unknown
+ENV WHYLAP_CODE_COMMIT=${WHYLAP_CODE_COMMIT}
+
 # No CMD with baked-in arguments. The cut to train up to is a property of the run, not of the
 # image, and an image that defaults to some particular race would eventually train the wrong one
 # quietly. Vertex AI passes the arguments.
