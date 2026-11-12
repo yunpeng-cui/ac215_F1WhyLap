@@ -1,0 +1,27 @@
+# Tests on main b8c5d7f + the prerace_tracking fix, 2026-11-12T17:26:42Z
+
+$ cd src/api-service && uv run pytest tests -q
+57 passed, 3 warnings in 2.96s
+
+$ cd src/model-trainer && uv run pytest tests -q
+FAILED tests/test_explain_models.py::test_the_field_move_splits_into_three_named_pieces[ebm]
+1 failed, 341 passed, 1 warning in 20.46s
+
+$ cd src/data-processor && uv run pytest tests -q
+67 passed in 3.42s
+
+$ cd src/data-collector && uv run pytest tests -q
+75 passed in 5.23s
+
+$ uv run pytest scripts -q
+FAILED scripts/test_publish_artifacts.py::test_experiment_package_contract_and_hashes[prerace-lgbm-v01-prerace-lgbm-ms3-v01-lightgbm]
+FAILED scripts/test_publish_artifacts.py::test_experiment_package_contract_and_hashes[prerace-rf-v01-prerace-rf-ms3-v01-random_forest]
+2 failed, 1 passed in 0.42s
+
+$ cd frontend && npm run build
+
+✓ built in 259ms
+
+# The two scripts/ failures need data/experiments/prerace-{lgbm,rf}-v01/ (the original experiment output, git-ignored,
+# on the machine that ran the experiments): FileNotFoundError: missing experiment artifact .../model_bundle.joblib.
+# The trainer failure test_the_field_move_splits_into_three_named_pieces[ebm] also fails on main before this branch.

@@ -119,7 +119,18 @@ uv run python tracking.py --backfill ../../.cache/sweeps                        
 
 The released configurations (feature sets, hyperparameters, seed, training cut, data version, sha256 of every file) are in `data/artifacts/release.json`; `data/artifacts/<model>/manifest.json` has the same per model. Expected result of the command above: win Brier **0.0200** per row (0.0193 race-weighted) against 0.0280 for the current-leader baseline. Re-run on 2026-11-10 and tracked as W&B run [`backtest-ms3-lightgbm`](https://forge.coreweave.com/wandb/kyleewang-harvard-univesity/whylap-inrace/runs/5n9pm4ed) ([log](docs/evidence/ms3-cloud/02_wandb_backtest.log)).
 
-Pre-race: `make pipeline` (or `cd src/model-trainer && uv run python train_prerace.py`) trains both variants on 2018-2022, validates on 2023, tests on 2024-2025, and checks that the SHAP values add back up to every probability. The re-run reproduces the published `prerace-v0.2` predictions to 1e-11 ([log](docs/evidence/ms3-shap-pipeline/03_prerace_reproduction_and_shap.log)).
+#### Pre-race
+
+`make pipeline` runs `train.py` (the pre-race entry point): it trains both served variants (original and expanded linear-logistic) on 2018-2022, validates on 2023, tests on 2024-2025, and checks that the SHAP values add back up to every probability. The re-run reproduces the published `prerace-v0.2` predictions to 1e-11 ([log](docs/evidence/ms3-shap-pipeline/03_prerace_reproduction_and_shap.log)). With W&B (config, every metric per split and method, the calibration table, and the bundle as a model artifact):
+
+```bash
+cd src/model-trainer
+DATA_ROOT=/path/to/data DATA_VERSION=v0.2 MODEL_VERSION=prerace-v0.3 \
+PRERACE_WANDB_MODE=online WANDB_PROJECT=whylap-prerace WANDB_API_KEY=... \
+uv run python train.py        # refuses to overwrite an existing MODEL_VERSION; about 10 s
+```
+
+Tracked run: [`prerace-train-ms3`](https://forge.coreweave.com/wandb/kyleewang-harvard-univesity/whylap-prerace/runs/qvmmbnd9) (test win Brier 0.0321 against 0.0438 for grid order, as in the model report; [log](docs/evidence/ms3-prerace/01_prerace_train_wandb.log)). Random Forest and LightGBM were compared as alternatives (`run_prerace_rf_experiment.py`, `run_prerace_lgbm_experiment.py`, artifacts `data/artifacts/prerace-{rf,lgbm}-ms3-v01/`); neither beat the linear models on win Brier, so the served pre-race models are unchanged. Details: [docs/training.md](docs/training.md), [docs/model-report.md](docs/model-report.md), [docs/prerace-rf-experiment.md](docs/prerace-rf-experiment.md).
 
 ### Vertex AI job configuration
 
@@ -238,6 +249,9 @@ Screenshots and logs are in [docs/evidence/](docs/evidence/README.md).
 | Continuous deployment (Cloud Build → Cloud Run) | | [04_cloud_build_and_run_revisions.log](docs/evidence/ms3-cloud/04_cloud_build_and_run_revisions.log) |
 | Weekly job output: candidate bundle and quality gate in GCS | | [06_gcs_candidates.log](docs/evidence/ms3-cloud/06_gcs_candidates.log) |
 | Tests at the submitted commit | | [07_tests.log](docs/evidence/ms3-cloud/07_tests.log) |
+| A pre-race training run tracked in W&B | [wandb_prerace.png](docs/evidence/screenshots/wandb_prerace.png) | [01_prerace_train_wandb.log](docs/evidence/ms3-prerace/01_prerace_train_wandb.log) |
+| Deployed pre-race forecast with SHAP, and the data/model checks | [cloud_run_prerace_checks.png](docs/evidence/screenshots/cloud_run_prerace_checks.png) | [03_deployed_prerace_and_checks.log](docs/evidence/ms3-prerace/03_deployed_prerace_and_checks.log) |
+| Tests on the merged main | | [02_tests.log](docs/evidence/ms3-prerace/02_tests.log) |
 | Full pipeline, SHAP, tests, app and agent | [screenshots](docs/evidence/ms3-shap-pipeline/screenshots/) | [ms3-shap-pipeline](docs/evidence/ms3-shap-pipeline/README.md) |
 
 ![curl against the deployed service](docs/evidence/screenshots/cloud_run_curl.png)
