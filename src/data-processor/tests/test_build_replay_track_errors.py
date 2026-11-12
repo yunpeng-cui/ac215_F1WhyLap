@@ -5,10 +5,16 @@ unusable session is recorded as a failure and the rest of the season still gets 
 published. That only works if the refusals are ordinary exceptions.
 
 They were `SystemExit` for a while, which derives from BaseException and therefore walks straight
-through that handler. On 2026-11-12 the 2025 and 2026 track runs both died on 2026 round 1 -
-whose fastest lap carries no position samples at all - and took 44 races of finished work with
-them, because the process never reached the publish step. These tests exist so that cannot come
-back by someone reaching for the shortest way to abort.
+through that handler. On 2026-11-12 the 2025 and 2026 track runs both died on the first session
+they could not build and took 44 races of finished work with them, because the process never
+reached the publish step. These tests exist so that cannot come back by someone reaching for the
+shortest way to abort.
+
+The reruns with this fix in place name the two sessions concerned, and they are ordinary bad
+data rather than anything to repair in this code: 2025 round 6 (Miami) has no lap 1 to anchor
+the replay clock on, and 2026 round 6 (Monaco) has no position samples on its fastest lap. Miami
+is the same session the processor already excludes from the training table for having 35% of its
+lap rows without tyre data - one broken session, two independent symptoms.
 """
 
 import ast
@@ -76,5 +82,5 @@ def test_a_fastest_lap_with_too_few_samples_raises_rather_than_exits():
     laps = [{"driver_number": 1, "lap_number": 7, "lap_duration": 90.0, "date_start": "2026-01-01T00:00:00+00:00"}]
     with pytest.raises(build_replay_track.UnbuildableSession) as refusal:
         build_replay_track.build_centreline(location={1: []}, laps=laps, step_m=5.0)
-    # The message names the count, which is what told us 2026 round 1 had none at all.
+    # The message names the count, which is what told us 2026 round 6 had none at all.
     assert "0 position samples" in str(refusal.value)
