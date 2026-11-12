@@ -3,7 +3,7 @@
   "builtAt": "2026-10-30T17:32:49.847372+00:00",
   "source": "lightgbm-f0f1",
   "dataVersion": "v0.4",
-  "period": "validation",
+  "period": "validation+test",
   "config": {
     "model": "lightgbm",
     "retrain_every": 1,
@@ -62,8 +62,8 @@
     "cars_within_2s",
     "Compound"
   ],
-  "rows": 26578,
-  "races": 24,
+  "rows": 75695,
+  "races": 67,
   "periods": [
     {
       "period": "validation",
