@@ -14,7 +14,12 @@ steps:
   # were added they were silently absent from the image: an explanation that fails to load
   # does not error, it renders an empty panel, so the page would have looked finished and
   # said nothing. `dvc pull` with no arguments restores whatever the repo's `.dvc` files
-  # point at - today five files, about 36 MB - so the list lives in one place instead of two.
+  # point at, so the list lives in one place instead of two.
+  #
+  # That is roughly 260 MB across 19 pointers as of 2026-11-12, most of it the explanation
+  # packs and the replay tracks. The figure is here for scale, not as something to keep
+  # current - `git ls-files '*.dvc'` and the `size:` in each is the answer that cannot go
+  # stale. It was last written down as "five files, about 36 MB".
   - id: restore-versioned-artifacts
     name: ghcr.io/astral-sh/uv:python3.12-bookworm-slim
     entrypoint: sh
