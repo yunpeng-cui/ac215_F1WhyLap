@@ -92,6 +92,38 @@ def restore_dvc_inputs(data: Path) -> None:
         raise FileNotFoundError(f"processed training data was not restored at {data}")
 
 
+def publish(args) -> None:
+    """Stage whatever has been generated so far to `--publish-uri`.
+
+    Called from a `finally`, so it runs whether the job completed, failed a few races, or fell
+    over entirely. A Vertex worker's disk goes with the worker, which makes "upload at the end if
+    all went well" the same thing as "lose the run if anything went wrong" - twice now. On
+    2026-11-01 a `return 1` sat above this code and discarded 24 tracks and 57 explanation packs
+    because five races failed verification; on 2026-11-12 a `SystemExit` jumped over it and
+    discarded 44 races across two runs.
+    """
+    if not args.publish_uri or args.dry_run:
+        return
+    import fsspec
+
+    fs, prefix = fsspec.core.url_to_fs(args.publish_uri)
+    for name in ("replay-tracks", "explanations"):
+        source = args.artifacts / name
+        if not source.exists():
+            continue
+        # File by file, to a path this code computes, rather than `fs.put(dir, dir,
+        # recursive=True)`. That form decides where the source lands by looking at whether the
+        # destination already exists: on an empty prefix it copies the contents in, and on a
+        # prefix a previous run already wrote it nests the directory inside itself. The
+        # 2026-11-11 rerun for 2024 round 22 landed in
+        # `replay-backfill/2024/replay-tracks/replay-tracks/` for exactly that reason - published
+        # somewhere a restore would not look.
+        target = f"{prefix.rstrip('/')}/{name}"
+        for path in sorted(p for p in source.rglob("*") if p.is_file()):
+            fs.put_file(str(path), f"{target}/{path.relative_to(source).as_posix()}")
+    print(f"Staged generated assets at {args.publish_uri}", flush=True)
+
+
 def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("--season", type=int, default=2024)
@@ -115,50 +147,44 @@ def main() -> int:
     if not args.skip_explanations and not args.dry_run:
         restore_dvc_inputs(args.data)
 
-    with OpenF1Client(verbose=True) as client:
-        sessions = championship_sessions(client, args.season)
-        sessions = [(rnd, key) for rnd, key in sessions if wanted is None or rnd in wanted]
-        print(f"{args.season}: {len(sessions)} championship race sessions selected", flush=True)
-        for rnd, session_key in sessions:
-            race_id = f"{args.season}_{rnd:02d}"
-            print(f"\n[{race_id}] OpenF1 session {session_key}", flush=True)
-            try:
-                track_dir = track_root / "replay-tracks" / race_id
-                if not args.skip_tracks and not (track_dir / "manifest.json").exists():
-                    if args.dry_run:
-                        print("  would build track")
-                    else:
-                        build_track(session_key, args.season, rnd, str(track_root), str(args.cache))
-                for model in MODELS:
-                    target = explanation_dir / f"{args.season}-{rnd:02d}-{model}.json"
-                    if args.skip_explanations or target.exists():
-                        continue
-                    command = explanation_command(args.season, rnd, model, args.data, explanation_dir)
-                    if args.dry_run:
-                        print("  would explain", model)
-                    else:
-                        subprocess.run(command, cwd=ROOT, check=True)
-            except Exception as exc:  # continue so one damaged session does not erase the inventory
-                failures.append(f"{race_id}: {type(exc).__name__}: {exc}")
-                print(f"  FAILED: {failures[-1]}", file=sys.stderr, flush=True)
+    # `try`/`finally`, so that whatever happens in the loop the staging upload below still
+    # runs. The per-race `except Exception` is the first line of defence and handles the
+    # expected case; this is for the unexpected one. On 2026-11-12 a `SystemExit` from
+    # `build_replay_track` sailed straight through that handler - BaseException does - and
+    # killed the 2025 and 2026 runs where they stood, discarding 44 races of completed work
+    # because the process never reached the publish. That raise is now an ordinary exception,
+    # but the structural point stands: this job's output is worth keeping even when the job
+    # itself is going down, and `finally` is the only construct that promises it.
+    try:
+        with OpenF1Client(verbose=True) as client:
+            sessions = championship_sessions(client, args.season)
+            sessions = [(rnd, key) for rnd, key in sessions if wanted is None or rnd in wanted]
+            print(f"{args.season}: {len(sessions)} championship race sessions selected", flush=True)
+            for rnd, session_key in sessions:
+                race_id = f"{args.season}_{rnd:02d}"
+                print(f"\n[{race_id}] OpenF1 session {session_key}", flush=True)
+                try:
+                    track_dir = track_root / "replay-tracks" / race_id
+                    if not args.skip_tracks and not (track_dir / "manifest.json").exists():
+                        if args.dry_run:
+                            print("  would build track")
+                        else:
+                            build_track(session_key, args.season, rnd, str(track_root), str(args.cache))
+                    for model in MODELS:
+                        target = explanation_dir / f"{args.season}-{rnd:02d}-{model}.json"
+                        if args.skip_explanations or target.exists():
+                            continue
+                        command = explanation_command(args.season, rnd, model, args.data, explanation_dir)
+                        if args.dry_run:
+                            print("  would explain", model)
+                        else:
+                            subprocess.run(command, cwd=ROOT, check=True)
+                except Exception as exc:  # continue so one damaged session does not erase the inventory
+                    failures.append(f"{race_id}: {type(exc).__name__}: {exc}")
+                    print(f"  FAILED: {failures[-1]}", file=sys.stderr, flush=True)
 
-    # Publish first, report failures second. The other way round - which is how this ran on
-    # 2026-11-01 - throws away everything that worked because something else did not. That job
-    # spent 92 minutes building all 24 tracks and 57 of 72 explanation packs, returned 1 because
-    # five races failed their verification, and never reached the upload. A Vertex worker's disk
-    # goes with the worker, so the staging prefix stayed empty and the whole run was lost.
-    #
-    # The per-race `except` above already decided this: one damaged session must not erase the
-    # inventory. That has to hold at the end of the run too, or it only postpones the erasure.
-    if args.publish_uri and not args.dry_run:
-        import fsspec
-
-        fs, prefix = fsspec.core.url_to_fs(args.publish_uri)
-        for name in ("replay-tracks", "explanations"):
-            source = args.artifacts / name
-            if source.exists():
-                fs.put(str(source), f"{prefix.rstrip('/')}/{name}", recursive=True)
-        print(f"Staged generated assets at {args.publish_uri}")
+    finally:
+        publish(args)
 
     if failures:
         print("\nFailures:\n" + "\n".join(failures), file=sys.stderr)

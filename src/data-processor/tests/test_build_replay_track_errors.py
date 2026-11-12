@@ -1,0 +1,80 @@
+"""How `build_replay_track` refuses a session it cannot build, which is not a detail.
+
+`backfill_replay_assets` imports `build` and wraps every race in `except Exception`, so that one
+unusable session is recorded as a failure and the rest of the season still gets built and
+published. That only works if the refusals are ordinary exceptions.
+
+They were `SystemExit` for a while, which derives from BaseException and therefore walks straight
+through that handler. On 2026-11-12 the 2025 and 2026 track runs both died on 2026 round 1 -
+whose fastest lap carries no position samples at all - and took 44 races of finished work with
+them, because the process never reached the publish step. These tests exist so that cannot come
+back by someone reaching for the shortest way to abort.
+"""
+
+import ast
+import sys
+import types
+from pathlib import Path
+
+import pytest
+
+PROCESSOR = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(PROCESSOR))
+
+# `build_replay_track` imports the collector's HTTP client at module scope, which pulls in httpx -
+# a dependency of the collector and not of this package. None of what is tested here touches the
+# network, so a stand-in is enough and keeps the test beside the module it is about.
+_stub = types.ModuleType("openf1_client")
+_stub.OpenF1Client = object
+sys.modules.setdefault("openf1_client", _stub)
+
+import build_replay_track  # noqa: E402
+
+SOURCE = (PROCESSOR / "build_replay_track.py").read_text(encoding="utf-8")
+
+
+def test_the_refusal_is_catchable_by_except_exception():
+    assert issubclass(build_replay_track.UnbuildableSession, Exception)
+    # Explicit, because `SystemExit` is also a class and `except Exception` is what the caller
+    # actually writes. A refusal that is only a BaseException is invisible to it.
+    assert not issubclass(build_replay_track.UnbuildableSession, SystemExit)
+
+
+def test_nothing_inside_the_module_raises_system_exit_except_the_cli():
+    """`main` may exit non-zero; `build` and everything it calls may not.
+
+    Checked against the syntax tree rather than by running a bad session, because the point is
+    that no *future* refusal takes the shortcut either, and there are four of them already.
+    """
+    tree = ast.parse(SOURCE)
+    offenders = []
+    for node in ast.walk(tree):
+        if not isinstance(node, ast.FunctionDef) or node.name == "main":
+            continue
+        for inner in ast.walk(node):
+            if (
+                isinstance(inner, ast.Raise)
+                and isinstance(inner.exc, ast.Call)
+                and isinstance(inner.exc.func, ast.Name)
+                and inner.exc.func.id == "SystemExit"
+            ):
+                offenders.append(f"{node.name}:{inner.lineno}")
+    assert not offenders, (
+        f"these raise SystemExit outside the CLI: {offenders}. `backfill_replay_assets` catches "
+        "Exception per race so one bad session does not erase the inventory; SystemExit is a "
+        "BaseException and goes straight past it."
+    )
+
+
+def test_a_session_with_no_usable_lap_raises_rather_than_exits():
+    with pytest.raises(build_replay_track.UnbuildableSession):
+        build_replay_track.build_centreline(location={}, laps=[], step_m=5.0)
+
+
+def test_a_fastest_lap_with_too_few_samples_raises_rather_than_exits():
+    # One lap that looks usable, and a position feed with nothing in the window it names.
+    laps = [{"driver_number": 1, "lap_number": 7, "lap_duration": 90.0, "date_start": "2026-01-01T00:00:00+00:00"}]
+    with pytest.raises(build_replay_track.UnbuildableSession) as refusal:
+        build_replay_track.build_centreline(location={1: []}, laps=laps, step_m=5.0)
+    # The message names the count, which is what told us 2026 round 1 had none at all.
+    assert "0 position samples" in str(refusal.value)
