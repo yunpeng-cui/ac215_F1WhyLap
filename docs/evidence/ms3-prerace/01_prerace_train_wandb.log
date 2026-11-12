@@ -1,0 +1,84 @@
+# Pre-race training with W&B tracking (prerace_tracking.py), 2026-11-12T17:25:40Z, commit b8c5d7f (main)
+# Input: processed/v0.2/prerace.parquet from the pipeline run (sha256 ccc17e3119a8cb77...), output to a scratch DATA_ROOT: nothing published.
+$ cd src/model-trainer && DATA_ROOT=<scratch> DATA_VERSION=v0.2 MODEL_VERSION=prerace-ms3-wandb PRERACE_WANDB_MODE=online WANDB_PROJECT=whylap-prerace uv run python train.py
+{"severity": "INFO", "message": "[train-prerace] SHAP for 6870 rows, sums verified", "event": "shap_computed", "step": "train-prerace", "rows": 6870, "importance": {"expanded": {"QualiPosition": 0.0247, "GridPosition": 0.01425, "DriverForm3": 0.00756, "DriverPodiumRate3": 0.00603, "TeamForm3": 0.00136, "Q1Missing": 0.00047, "PriorRaceCount": 0.00022, "PitLaneStart": 0.00018, "QualiGapPct": 0.00018, "QualiPositionMissing": 0.00017}, "original": {"QualiPosition": 0.02567, "GridPosition": 0.01363, "DriverForm3": 0.01197}}}
+wandb: [wandb.login()] Loaded credentials for https://api.forge.coreweave.com from WANDB_API_KEY.
+wandb: Currently logged in as: kyleewang (kyleewang-harvard-univesity) to https://api.forge.coreweave.com. Use `wandb login --relogin` to force relogin
+wandb: setting up run yl7i8fmg
+wandb: Tracking run with wandb version 0.31.0
+wandb: Run data is saved locally in <scratch>/wandb/run-20261112_122550-yl7i8fmg
+wandb: Run `wandb offline` to turn off syncing.
+wandb: Syncing run drawn-river-1
+wandb: ⭐️ View project at https://forge.coreweave.com/wandb/kyleewang-harvard-univesity/whylap-prerace
+wandb: 🚀 View run at https://forge.coreweave.com/wandb/kyleewang-harvard-univesity/whylap-prerace/runs/yl7i8fmg
+wandb: updating run metadata; uploading summary
+wandb: uploading wandb-metadata.json; uploading requirements.txt; uploading wandb-summary.json; uploading config.yaml
+wandb: 🚀 View run drawn-river-1 at: https://forge.coreweave.com/wandb/kyleewang-harvard-univesity/whylap-prerace/runs/yl7i8fmg
+wandb: ⭐️ View project at: https://forge.coreweave.com/wandb/kyleewang-harvard-univesity/whylap-prerace
+wandb: Synced 4 W&B file(s), 0 media file(s), 0 artifact file(s) and 0 other file(s)
+wandb: Find logs at: <scratch>/wandb/run-20261112_122550-yl7i8fmg/logs
+done: model saved to <scratch>/models/prerace-ms3-wandb
+wandb: ERROR You must call wandb.init() before wandb.log()
+Traceback (most recent call last):
+  File "/Users/ruokaiwang/Desktop/Harvard/Advanced Practical DS/Project/ac215_F1WhyLap/src/model-trainer/train.py", line 101, in <module>
+    main()
+  File "/Users/ruokaiwang/Desktop/Harvard/Advanced Practical DS/Project/ac215_F1WhyLap/src/model-trainer/train.py", line 96, in main
+    log_run(report, output, config, provenance)
+  File "/Users/ruokaiwang/Desktop/Harvard/Advanced Practical DS/Project/ac215_F1WhyLap/src/model-trainer/prerace_tracking.py", line 50, in log_run
+    wandb.log(metrics)
+  File "/Users/ruokaiwang/Desktop/Harvard/Advanced Practical DS/Project/ac215_F1WhyLap/src/model-trainer/.venv/lib/python3.12/site-packages/wandb/sdk/lib/preinit.py", line 39, in preinit_wrapper
+    raise wandb.Error(f"You must call wandb.init() before {name}()")
+wandb.errors.errors.Error: You must call wandb.init() before wandb.log()
+# took 12 s
+
+# The run above stopped at wandb.log(): prerace_tracking.py opens the run with reinit='create_new', so it must log through the
+# run handle. Fixed (wandb.log -> run.log, two lines); the incomplete run yl7i8fmg was deleted. Re-run:
+# 2026-11-12T17:26:17Z
+$ cd src/model-trainer && DATA_ROOT=<scratch> DATA_VERSION=v0.2 MODEL_VERSION=prerace-ms3-wandb PRERACE_WANDB_MODE=online WANDB_PROJECT=whylap-prerace uv run python train.py
+{"severity": "INFO", "message": "[train-prerace] SHAP for 6870 rows, sums verified", "event": "shap_computed", "step": "train-prerace", "rows": 6870, "importance": {"expanded": {"QualiPosition": 0.0247, "GridPosition": 0.01425, "DriverForm3": 0.00756, "DriverPodiumRate3": 0.00603, "TeamForm3": 0.00136, "Q1Missing": 0.00047, "PriorRaceCount": 0.00022, "PitLaneStart": 0.00018, "QualiGapPct": 0.00018, "QualiPositionMissing": 0.00017}, "original": {"QualiPosition": 0.02567, "GridPosition": 0.01363, "DriverForm3": 0.01197}}}
+wandb: [wandb.login()] Loaded credentials for https://api.forge.coreweave.com from WANDB_API_KEY.
+wandb: Currently logged in as: kyleewang (kyleewang-harvard-univesity) to https://api.forge.coreweave.com. Use `wandb login --relogin` to force relogin
+wandb: Tracking run with wandb version 0.31.0
+wandb: Run data is saved locally in <scratch>/wandb/run-20261112_122624-qvmmbnd9
+wandb: Run `wandb offline` to turn off syncing.
+wandb: Syncing run autumn-frog-2 (renamed prerace-train-ms3)
+wandb: ⭐️ View project at https://forge.coreweave.com/wandb/kyleewang-harvard-univesity/whylap-prerace
+wandb: 🚀 View run at https://forge.coreweave.com/wandb/kyleewang-harvard-univesity/whylap-prerace/runs/qvmmbnd9
+wandb: updating run metadata; uploading artifact run-qvmmbnd9-calibration_metrics; uploading artifact prerace-prerace-ms3-wandb
+wandb: uploading artifact run-qvmmbnd9-calibration_metrics; uploading artifact prerace-prerace-ms3-wandb
+wandb: uploading artifact prerace-prerace-ms3-wandb
+wandb: uploading history steps 0-1, summary
+wandb: 
+wandb: Run history:
+wandb:                  test/expanded/mae ▁
+wandb:         test/expanded/podium_brier ▁
+wandb:         test/expanded/podium_exact ▁
+wandb:       test/expanded/podium_overlap ▁
+wandb:                 test/expanded/rmse ▁
+wandb:            test/expanded/win_brier ▁
+wandb: test/expanded/winner_pick_accuracy ▁
+wandb:                      test/grid/mae ▁
+wandb:             test/grid/podium_brier ▁
+wandb:             test/grid/podium_exact ▁
+wandb:                                +74 ...
+wandb: 
+wandb: Run summary:
+wandb:                  test/expanded/mae 3.1475
+wandb:         test/expanded/podium_brier 0.07165
+wandb:         test/expanded/podium_exact 0.3125
+wandb:       test/expanded/podium_overlap 0.71528
+wandb:                 test/expanded/rmse 4.06025
+wandb:            test/expanded/win_brier 0.0321
+wandb: test/expanded/winner_pick_accuracy 0.54167
+wandb:                      test/grid/mae 3.119
+wandb:             test/grid/podium_brier 0.08768
+wandb:             test/grid/podium_exact 0.27083
+wandb:                                +74 ...
+wandb: 
+wandb: 🚀 View run autumn-frog-2 (renamed prerace-train-ms3) at: https://forge.coreweave.com/wandb/kyleewang-harvard-univesity/whylap-prerace/runs/qvmmbnd9
+wandb: ⭐️ View project at: https://forge.coreweave.com/wandb/kyleewang-harvard-univesity/whylap-prerace
+wandb: Synced 4 W&B file(s), 1 media file(s), 7 artifact file(s) and 0 other file(s)
+wandb: Find logs at: <scratch>/wandb/run-20261112_122624-qvmmbnd9/logs
+done: model saved to <scratch>/models/prerace-ms3-wandb
+done: pre-race release saved to <scratch>/models/prerace-ms3-wandb
+# exit ok, took 11 s

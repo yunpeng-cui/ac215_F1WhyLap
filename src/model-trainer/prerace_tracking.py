@@ -47,9 +47,9 @@ def log_run(report: dict, output: str, config: dict, provenance: dict) -> None:
             for name, values in methods.items():
                 for key in ("mae", "rmse", "win_brier", "podium_brier", "winner_pick_accuracy", "podium_overlap", "podium_exact"):
                     metrics[f"{split}/{name}/{key}"] = values[key]
-        wandb.log(metrics)
+        run.log(metrics)
         calibration = report["metrics"]["validation"]["original"]["calibration"]["win"]
-        wandb.log({"calibration_metrics": wandb.Table(data=[[row["bin"], row["count"], row["predicted"], row["observed"]] for row in calibration], columns=["bin", "count", "predicted", "observed"])})
+        run.log({"calibration_metrics": wandb.Table(data=[[row["bin"], row["count"], row["predicted"], row["observed"]] for row in calibration], columns=["bin", "count", "predicted", "observed"])})
         artifact = wandb.Artifact(f"prerace-{report['model_version']}", type="model")
         for name in ("model.joblib", "features.json", "metrics.json", "provenance.json"):
             source = f"{output.rstrip('/')}/{name}"

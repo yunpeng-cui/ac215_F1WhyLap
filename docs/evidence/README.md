@@ -8,6 +8,8 @@ credentials never are (the demo password is passed as `$WHYLAP_DEMO_PASSWORD`).
 | | |
 |---|---|
 | [screenshots/wandb_run.png](screenshots/wandb_run.png) | training runs tracked in Weights & Biases: the three released configurations (conditional logit, EBM, LightGBM), each refit before every one of the 24 validation races of 2024, side by side with their config and Brier scores |
+| [screenshots/wandb_prerace.png](screenshots/wandb_prerace.png) | a pre-race training run tracked in W&B (`train.py`, project `whylap-prerace`): metrics for every split and method, calibration table, model artifact |
+| [screenshots/cloud_run_prerace_checks.png](screenshots/cloud_run_prerace_checks.png) | the deployed service after the pre-race and monitoring merges: a pre-race forecast with its SHAP factors, `/api/checks` (every served model re-scored against real results, all ok), an in-race explanation |
 | [screenshots/vertex_jobs.png](screenshots/vertex_jobs.png) | training on Vertex AI: the one-off `whylap-train-once` job, its configuration, state `JOB_STATE_SUCCEEDED` and its Cloud Logging output (start → three models fitted → done in 102 s) |
 | [screenshots/cloud_run_curl.png](screenshots/cloud_run_curl.png) | the deployed Cloud Run service answering curl calls (health, catalog, pre-race forecast, a lap's probabilities, Race Agent status; 401 without credentials) |
 | [ms3-shap-pipeline/screenshots/](ms3-shap-pipeline/screenshots/) | the app: ML-familiarity setting, the Why panel with SHAP bars, commentary, pre-race SHAP, Monaco explained by LightGBM |
@@ -25,5 +27,13 @@ credentials never are (the demo password is passed as `$WHYLAP_DEMO_PASSWORD`).
 | [05_vertex_schedule_and_jobs.log](ms3-cloud/05_vertex_schedule_and_jobs.log) | the Cloud Scheduler job and the Vertex AI job history |
 | [06_gcs_candidates.log](ms3-cloud/06_gcs_candidates.log) | what the weekly job writes: candidate bundles in GCS, `gate.json` (passed) and the bundle manifest for 2026 R20 |
 | [07_tests.log](ms3-cloud/07_tests.log) | API tests (54 pass), trainer tests (334 pass, 1 failure that also fails on `main`), frontend build, with the commit |
+
+**Pre-race, after the merges** ([ms3-prerace/](ms3-prerace/))
+
+| Log | Shows |
+|---|---|
+| [01_prerace_train_wandb.log](ms3-prerace/01_prerace_train_wandb.log) | `train.py` with W&B online: the first attempt stopping at `wandb.log`, the two-line fix, and the tracked run |
+| [02_tests.log](ms3-prerace/02_tests.log) | every test suite on the merged main (api 57, trainer 341/342, processor 67, collector 75, frontend build); the failures explained |
+| [03_deployed_prerace_and_checks.log](ms3-prerace/03_deployed_prerace_and_checks.log) | the curl calls in the screenshot, as text |
 
 **Pipeline, SHAP, app, agent** ([ms3-shap-pipeline/](ms3-shap-pipeline/README.md)): the full Docker Compose pipeline (collect → process → train), the explanation packs and their verification, the pre-race reproduction, all test suites, browser checks and real Race Agent answers.

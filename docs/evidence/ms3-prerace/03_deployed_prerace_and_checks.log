@@ -1,0 +1,27 @@
+# Deployed service (Cloud Run whylap-demo), latest main, 2026-11-12T17:28:00Z. The password comes from the environment and is never written here.
+
+$ curl -s -u whylap:$WHYLAP_DEMO_PASSWORD https://whylap-demo-nccze26n5q-ue.a.run.app/api/health
+{"status":"ok","artifacts":{"preRace":true,"inRace":true}}
+
+$ curl -s -u whylap:$WHYLAP_DEMO_PASSWORD "https://whylap-demo-nccze26n5q-ue.a.run.app/api/races/2024_20/prerace?model_id=original" | jq -c ".drivers[0:3][] | {code, grid, winProbability, podiumProbability, predictedFinish}"
+{"code":"VER","grid":2.0,"winProbability":0.30860584630749993,"podiumProbability":0.7114627722149482,"predictedFinish":4.700819480575337}
+{"code":"SAI","grid":1.0,"winProbability":0.23664635980462997,"podiumProbability":0.6315488194881913,"predictedFinish":5.431639685699063}
+{"code":"NOR","grid":3.0,"winProbability":0.22783247136055873,"podiumProbability":0.6107765347866672,"predictedFinish":5.1263004120720215}
+
+$ curl -s -u whylap:$WHYLAP_DEMO_PASSWORD "https://whylap-demo-nccze26n5q-ue.a.run.app/api/races/2024_20/prerace?model_id=original" | jq -c ".drivers[0].shap"
+{"referenceProbability":0.0007686990217715218,"factors":[{"feature":"QualiPosition","label":"qualifying position","points":0.1501615243438347},{"feature":"GridPosition","label":"grid slot","points":0.08111653453668201},{"feature":"DriverForm3","label":"recent results","points":0.07655908840521156}],"plain":"Verstappen: 30.9% chance to win. Helped by qualifying position (+15.0 pts) and grid slot (+8.1 pts)."}
+
+$ curl -s -u whylap:$WHYLAP_DEMO_PASSWORD "https://whylap-demo-nccze26n5q-ue.a.run.app/api/checks" | jq -c "{status, failed, ranAt}"
+{"status":"ok","failed":0,"ranAt":"2026-11-12T17:27:43.397058+00:00"}
+
+$ curl -s -u whylap:$WHYLAP_DEMO_PASSWORD "https://whylap-demo-nccze26n5q-ue.a.run.app/api/checks" | jq -c ".model[] | {model_id, races, win_brier, baseline_brier, status}"
+{"model_id":"original","races":48,"win_brier":0.03212,"baseline_brier":0.04384,"status":"ok"}
+{"model_id":"expanded","races":48,"win_brier":0.0321,"baseline_brier":0.04384,"status":"ok"}
+{"model_id":"inrace-logreg-v0.2","races":46,"win_brier":0.02251,"baseline_brier":0.02587,"status":"ok"}
+{"model_id":"inrace-logreg-f0f1-v0.4","races":24,"win_brier":0.02102,"baseline_brier":0.02799,"status":"ok"}
+{"model_id":"inrace-condlogit-f0f1-v0.4","races":67,"win_brier":0.01794,"baseline_brier":0.02864,"status":"ok"}
+{"model_id":"inrace-lightgbm-f0f1-v0.4","races":67,"win_brier":0.01754,"baseline_brier":0.02864,"status":"ok"}
+{"model_id":"inrace-ebm-f0f1-v0.4","races":67,"win_brier":0.01825,"baseline_brier":0.02864,"status":"ok"}
+
+$ curl -s -u whylap:$WHYLAP_DEMO_PASSWORD "https://whylap-demo-nccze26n5q-ue.a.run.app/api/races/2024_20/explanation?lap=9&driver_id=sainz&model_id=inrace-condlogit-f0f1-v0.4" | jq -c ".plain[0:3]"
+["Sainz: 26.5% → 30.9% chance to win (+4.4 pts).","Main reason: Verstappen's and Norris's chances fell.","Helped by moving up from P2 to P1 (+16.0 pts)."]
