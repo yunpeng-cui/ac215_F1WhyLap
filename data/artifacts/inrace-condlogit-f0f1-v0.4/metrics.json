@@ -1,1 +1,516 @@
-{"modelId": "inrace-condlogit-f0f1-v0.4", "task": "inRace", "metrics": {"validation": {"inrace-condlogit-f0f1-v0.4": {"all": {"rows": 26578, "races": 24, "win_brier": {"model": 0.01934429249266377, "baseline": 0.027993076980961696}, "win_brier_race_weighted": {"model": 0.018533671440562918, "baseline": 0.026977035372075863}, "win_logloss": {"model": 0.07266807884743279}, "win_ece": {"model": 0.010542566915723557, "baseline": 0.0279930769809617}, "podium_brier": {"model": 0.04637021267589735, "baseline": 0.06877868914139514}, "podium_brier_race_weighted": {"model": 0.04575335464145608, "baseline": 0.0684876470197409}, "podium_logloss": {"model": 0.21824984624358346}, "podium_ece": {"model": 0.015311535856723606, "baseline": 0.06877868914139514}, "winner_top_pick": {"model": 0.7943213296398892, "baseline": 0.7423822714681441}}, "by_stage": {"0-25%": {"rows": 6739, "races": 24, "win_brier": {"model": 0.029299493251754592, "baseline": 0.041549191274669835}, "win_brier_race_weighted": {"model": 0.028790241874787476, "baseline": 0.04028102464796221}, "win_logloss": {"model": 0.10880211278688452}, "win_ece": {"model": 0.021312783424086438, "baseline": 0.04154919127466983}, "podium_brier": {"model": 0.06146716129989612, "baseline": 0.09645347974476925}, "podium_brier_race_weighted": {"model": 0.06075327195449839, "baseline": 0.09612477154188402}, "podium_logloss": {"model": 0.28630857984312724}, "podium_ece": {"model": 0.023604392343077613, "baseline": 0.09645347974476925}, "winner_top_pick": {"model": 0.6732954545454546, "baseline": 0.6022727272727273}}, "25-50%": {"rows": 6841, "races": 24, "win_brier": {"model": 0.02186248626473551, "baseline": 0.03595965502119573}, "win_brier_race_weighted": {"model": 0.021477120118761423, "baseline": 0.03597602526830468}, "win_logloss": {"model": 0.08170219632780851}, "win_ece": {"model": 0.015123500973516104, "baseline": 0.03595965502119573}, "podium_brier": {"model": 0.054480136310480924, "baseline": 0.10144715684841397}, "podium_brier_race_weighted": {"model": 0.05481073044563713, "baseline": 0.10362738599645203}, "podium_logloss": {"model": 0.24230785204950958}, "podium_ece": {"model": 0.02487063294839935, "baseline": 0.10144715684841397}, "winner_top_pick": {"model": 0.7561643835616438, "baseline": 0.663013698630137}}, "50-75%": {"rows": 6509, "races": 24, "win_brier": {"model": 0.015025153951890928, "baseline": 0.022430480872637885}, "win_brier_race_weighted": {"model": 0.01450302232423166, "baseline": 0.022242580207460238}, "win_logloss": {"model": 0.05737677038310238}, "win_ece": {"model": 0.011934278057051243, "baseline": 0.022430480872637888}, "podium_brier": {"model": 0.037209266016285145, "baseline": 0.049162697803041944}, "podium_brier_race_weighted": {"model": 0.0364743020988486, "baseline": 0.049979423233905945}, "podium_logloss": {"model": 0.18978832704928417}, "podium_ece": {"model": 0.017445844215701334, "baseline": 0.049162697803041944}, "winner_top_pick": {"model": 0.8539325842696629, "baseline": 0.7949438202247191}}, "75-100%": {"rows": 6489, "races": 24, "win_brier": {"model": 0.010683206231550276, "baseline": 0.011095700416088766}, "win_brier_race_weighted": {"model": 0.009854307569404528, "baseline": 0.010355750487329434}, "win_logloss": {"model": 0.040956177844675985}, "win_ece": {"model": 0.008142659369837664, "baseline": 0.011095700416088768}, "podium_brier": {"model": 0.031330958159963014, "baseline": 0.02527353983664663}, "podium_brier_race_weighted": {"model": 0.031657318668086624, "baseline": 0.02577834050099272}, "podium_logloss": {"model": 0.15075522534514443}, "podium_ece": {"model": 0.01981044845122514, "baseline": 0.025273539836646625}, "winner_top_pick": {"model": 0.889487870619946, "baseline": 0.9029649595687331}}}, "by_season": {"2024": {"rows": 26578, "races": 24, "win_brier": {"model": 0.01934429249266377, "baseline": 0.027993076980961696}, "win_brier_race_weighted": {"model": 0.018533671440562918, "baseline": 0.026977035372075863}, "win_logloss": {"model": 0.07266807884743279}, "win_ece": {"model": 0.010542566915723557, "baseline": 0.0279930769809617}, "podium_brier": {"model": 0.04637021267589735, "baseline": 0.06877868914139514}, "podium_brier_race_weighted": {"model": 0.04575335464145608, "baseline": 0.0684876470197409}, "podium_logloss": {"model": 0.21824984624358346}, "podium_ece": {"model": 0.015311535856723606, "baseline": 0.06877868914139514}, "winner_top_pick": {"model": 0.7943213296398892, "baseline": 0.7423822714681441}}}}}}}
+{
+  "modelId": "inrace-condlogit-f0f1-v0.4",
+  "task": "inRace",
+  "metrics": {
+    "validation": {
+      "inrace-condlogit-f0f1-v0.4": {
+        "all": {
+          "rows": 26578,
+          "races": 24,
+          "win_brier": {
+            "model": 0.01934429249266377,
+            "baseline": 0.027993076980961696
+          },
+          "win_brier_race_weighted": {
+            "model": 0.018533671440562918,
+            "baseline": 0.026977035372075863
+          },
+          "win_logloss": {
+            "model": 0.07266807884743279
+          },
+          "win_ece": {
+            "model": 0.010542566915723557,
+            "baseline": 0.0279930769809617
+          },
+          "podium_brier": {
+            "model": 0.04637021267589735,
+            "baseline": 0.06877868914139514
+          },
+          "podium_brier_race_weighted": {
+            "model": 0.04575335464145608,
+            "baseline": 0.0684876470197409
+          },
+          "podium_logloss": {
+            "model": 0.21824984624358346
+          },
+          "podium_ece": {
+            "model": 0.015311535856723606,
+            "baseline": 0.06877868914139514
+          },
+          "winner_top_pick": {
+            "model": 0.7943213296398892,
+            "baseline": 0.7423822714681441
+          }
+        },
+        "by_stage": {
+          "0-25%": {
+            "rows": 6739,
+            "races": 24,
+            "win_brier": {
+              "model": 0.029299493251754592,
+              "baseline": 0.041549191274669835
+            },
+            "win_brier_race_weighted": {
+              "model": 0.028790241874787476,
+              "baseline": 0.04028102464796221
+            },
+            "win_logloss": {
+              "model": 0.10880211278688452
+            },
+            "win_ece": {
+              "model": 0.021312783424086438,
+              "baseline": 0.04154919127466983
+            },
+            "podium_brier": {
+              "model": 0.06146716129989612,
+              "baseline": 0.09645347974476925
+            },
+            "podium_brier_race_weighted": {
+              "model": 0.06075327195449839,
+              "baseline": 0.09612477154188402
+            },
+            "podium_logloss": {
+              "model": 0.28630857984312724
+            },
+            "podium_ece": {
+              "model": 0.023604392343077613,
+              "baseline": 0.09645347974476925
+            },
+            "winner_top_pick": {
+              "model": 0.6732954545454546,
+              "baseline": 0.6022727272727273
+            }
+          },
+          "25-50%": {
+            "rows": 6841,
+            "races": 24,
+            "win_brier": {
+              "model": 0.02186248626473551,
+              "baseline": 0.03595965502119573
+            },
+            "win_brier_race_weighted": {
+              "model": 0.021477120118761423,
+              "baseline": 0.03597602526830468
+            },
+            "win_logloss": {
+              "model": 0.08170219632780851
+            },
+            "win_ece": {
+              "model": 0.015123500973516104,
+              "baseline": 0.03595965502119573
+            },
+            "podium_brier": {
+              "model": 0.054480136310480924,
+              "baseline": 0.10144715684841397
+            },
+            "podium_brier_race_weighted": {
+              "model": 0.05481073044563713,
+              "baseline": 0.10362738599645203
+            },
+            "podium_logloss": {
+              "model": 0.24230785204950958
+            },
+            "podium_ece": {
+              "model": 0.02487063294839935,
+              "baseline": 0.10144715684841397
+            },
+            "winner_top_pick": {
+              "model": 0.7561643835616438,
+              "baseline": 0.663013698630137
+            }
+          },
+          "50-75%": {
+            "rows": 6509,
+            "races": 24,
+            "win_brier": {
+              "model": 0.015025153951890928,
+              "baseline": 0.022430480872637885
+            },
+            "win_brier_race_weighted": {
+              "model": 0.01450302232423166,
+              "baseline": 0.022242580207460238
+            },
+            "win_logloss": {
+              "model": 0.05737677038310238
+            },
+            "win_ece": {
+              "model": 0.011934278057051243,
+              "baseline": 0.022430480872637888
+            },
+            "podium_brier": {
+              "model": 0.037209266016285145,
+              "baseline": 0.049162697803041944
+            },
+            "podium_brier_race_weighted": {
+              "model": 0.0364743020988486,
+              "baseline": 0.049979423233905945
+            },
+            "podium_logloss": {
+              "model": 0.18978832704928417
+            },
+            "podium_ece": {
+              "model": 0.017445844215701334,
+              "baseline": 0.049162697803041944
+            },
+            "winner_top_pick": {
+              "model": 0.8539325842696629,
+              "baseline": 0.7949438202247191
+            }
+          },
+          "75-100%": {
+            "rows": 6489,
+            "races": 24,
+            "win_brier": {
+              "model": 0.010683206231550276,
+              "baseline": 0.011095700416088766
+            },
+            "win_brier_race_weighted": {
+              "model": 0.009854307569404528,
+              "baseline": 0.010355750487329434
+            },
+            "win_logloss": {
+              "model": 0.040956177844675985
+            },
+            "win_ece": {
+              "model": 0.008142659369837664,
+              "baseline": 0.011095700416088768
+            },
+            "podium_brier": {
+              "model": 0.031330958159963014,
+              "baseline": 0.02527353983664663
+            },
+            "podium_brier_race_weighted": {
+              "model": 0.031657318668086624,
+              "baseline": 0.02577834050099272
+            },
+            "podium_logloss": {
+              "model": 0.15075522534514443
+            },
+            "podium_ece": {
+              "model": 0.01981044845122514,
+              "baseline": 0.025273539836646625
+            },
+            "winner_top_pick": {
+              "model": 0.889487870619946,
+              "baseline": 0.9029649595687331
+            }
+          }
+        },
+        "by_season": {
+          "2024": {
+            "rows": 26578,
+            "races": 24,
+            "win_brier": {
+              "model": 0.01934429249266377,
+              "baseline": 0.027993076980961696
+            },
+            "win_brier_race_weighted": {
+              "model": 0.018533671440562918,
+              "baseline": 0.026977035372075863
+            },
+            "win_logloss": {
+              "model": 0.07266807884743279
+            },
+            "win_ece": {
+              "model": 0.010542566915723557,
+              "baseline": 0.0279930769809617
+            },
+            "podium_brier": {
+              "model": 0.04637021267589735,
+              "baseline": 0.06877868914139514
+            },
+            "podium_brier_race_weighted": {
+              "model": 0.04575335464145608,
+              "baseline": 0.0684876470197409
+            },
+            "podium_logloss": {
+              "model": 0.21824984624358346
+            },
+            "podium_ece": {
+              "model": 0.015311535856723606,
+              "baseline": 0.06877868914139514
+            },
+            "winner_top_pick": {
+              "model": 0.7943213296398892,
+              "baseline": 0.7423822714681441
+            }
+          }
+        }
+      }
+    },
+    "test": {
+      "inrace-condlogit-f0f1-v0.4": {
+        "all": {
+          "rows": 49117,
+          "races": 43,
+          "win_brier": {
+            "model": 0.01718034858292518,
+            "baseline": 0.028991998696988822
+          },
+          "win_brier_race_weighted": {
+            "model": 0.01694385867638355,
+            "baseline": 0.0283578535690109
+          },
+          "win_logloss": {
+            "model": 0.0601964238240231
+          },
+          "win_ece": {
+            "model": 0.010407986376910542,
+            "baseline": 0.028991998696988826
+          },
+          "podium_brier": {
+            "model": 0.04966498284707942,
+            "baseline": 0.06580206445833418
+          },
+          "podium_brier_race_weighted": {
+            "model": 0.048546311580165896,
+            "baseline": 0.0639202955890263
+          },
+          "podium_logloss": {
+            "model": 0.2303554825816655
+          },
+          "podium_ece": {
+            "model": 0.02127298084166378,
+            "baseline": 0.06580206445833417
+          },
+          "winner_top_pick": {
+            "model": 0.7986963190184049,
+            "baseline": 0.7266104294478528
+          }
+        },
+        "by_stage": {
+          "0-25%": {
+            "rows": 12648,
+            "races": 43,
+            "win_brier": {
+              "model": 0.028396179747486663,
+              "baseline": 0.03763440860215054
+            },
+            "win_brier_race_weighted": {
+              "model": 0.02841921933558465,
+              "baseline": 0.03724591606362801
+            },
+            "win_logloss": {
+              "model": 0.09819912392779201
+            },
+            "win_ece": {
+              "model": 0.013495418190196892,
+              "baseline": 0.03763440860215054
+            },
+            "podium_brier": {
+              "model": 0.058981946750474384,
+              "baseline": 0.07337128399746995
+            },
+            "podium_brier_race_weighted": {
+              "model": 0.05752552131751812,
+              "baseline": 0.07231381537296194
+            },
+            "podium_logloss": {
+              "model": 0.2714978241138605
+            },
+            "podium_ece": {
+              "model": 0.01920936116382037,
+              "baseline": 0.07337128399746995
+            },
+            "winner_top_pick": {
+              "model": 0.6320754716981132,
+              "baseline": 0.6242138364779874
+            }
+          },
+          "25-50%": {
+            "rows": 12744,
+            "races": 43,
+            "win_brier": {
+              "model": 0.019007565807742887,
+              "baseline": 0.0389202762084118
+            },
+            "win_brier_race_weighted": {
+              "model": 0.019154815373208955,
+              "baseline": 0.03887982426451548
+            },
+            "win_logloss": {
+              "model": 0.06431853726151521
+            },
+            "win_ece": {
+              "model": 0.011797849934086918,
+              "baseline": 0.038920276208411805
+            },
+            "podium_brier": {
+              "model": 0.05455748489485247,
+              "baseline": 0.08317639673571876
+            },
+            "podium_brier_race_weighted": {
+              "model": 0.05422437622677884,
+              "baseline": 0.08287178761304825
+            },
+            "podium_logloss": {
+              "model": 0.24450286245514363
+            },
+            "podium_ece": {
+              "model": 0.028097536095417448,
+              "baseline": 0.08317639673571878
+            },
+            "winner_top_pick": {
+              "model": 0.7526555386949925,
+              "baseline": 0.6236722306525038
+            }
+          },
+          "50-75%": {
+            "rows": 12043,
+            "races": 43,
+            "win_brier": {
+              "model": 0.011911034169181694,
+              "baseline": 0.029062525948683884
+            },
+            "win_brier_race_weighted": {
+              "model": 0.012355134443855552,
+              "baseline": 0.029457868623241013
+            },
+            "win_logloss": {
+              "model": 0.04209196713760035
+            },
+            "win_ece": {
+              "model": 0.0106935354292465,
+              "baseline": 0.029062525948683887
+            },
+            "podium_brier": {
+              "model": 0.05094921323590467,
+              "baseline": 0.07440006642863074
+            },
+            "podium_brier_race_weighted": {
+              "model": 0.05021495228038234,
+              "baseline": 0.07371820226803236
+            },
+            "podium_logloss": {
+              "model": 0.2546258385460399
+            },
+            "podium_ece": {
+              "model": 0.0325529353151208,
+              "baseline": 0.07440006642863073
+            },
+            "winner_top_pick": {
+              "model": 0.8775193798449612,
+              "baseline": 0.7286821705426356
+            }
+          },
+          "75-100%": {
+            "rows": 11682,
+            "races": 43,
+            "win_brier": {
+              "model": 0.008475885700050862,
+              "baseline": 0.008731381612737545
+            },
+            "win_brier_race_weighted": {
+              "model": 0.008244971079888,
+              "baseline": 0.008426263945199793
+            },
+            "win_logloss": {
+              "model": 0.03321830426527637
+            },
+            "win_ece": {
+              "model": 0.013346908330338185,
+              "baseline": 0.008731381612737545
+            },
+            "podium_brier": {
+              "model": 0.03291639595103578,
+              "baseline": 0.029789419619928096
+            },
+            "podium_brier_race_weighted": {
+              "model": 0.03298671089609603,
+              "baseline": 0.02785937737205421
+            },
+            "podium_logloss": {
+              "model": 0.14535715680818764
+            },
+            "podium_ece": {
+              "model": 0.013630371511727447,
+              "baseline": 0.029789419619928086
+            },
+            "winner_top_pick": {
+              "model": 0.9266467065868264,
+              "baseline": 0.9236526946107785
+            }
+          }
+        },
+        "by_season": {
+          "2025": {
+            "rows": 25657,
+            "races": 23,
+            "win_brier": {
+              "model": 0.016396515367890406,
+              "baseline": 0.02252796507775656
+            },
+            "win_brier_race_weighted": {
+              "model": 0.016602201611549912,
+              "baseline": 0.02296820693742697
+            },
+            "win_logloss": {
+              "model": 0.058174001998253594
+            },
+            "win_ece": {
+              "model": 0.015095437692957703,
+              "baseline": 0.022527965077756562
+            },
+            "podium_brier": {
+              "model": 0.04589897493861324,
+              "baseline": 0.06002260591651401
+            },
+            "podium_brier_race_weighted": {
+              "model": 0.04558962886966813,
+              "baseline": 0.058811051726447613
+            },
+            "podium_logloss": {
+              "model": 0.1902858134245108
+            },
+            "podium_ece": {
+              "model": 0.017389406399812922,
+              "baseline": 0.06002260591651401
+            },
+            "winner_top_pick": {
+              "model": 0.8341744772891132,
+              "baseline": 0.7916366258111031
+            }
+          },
+          "2026": {
+            "rows": 23460,
+            "races": 20,
+            "win_brier": {
+              "model": 0.018037586809615168,
+              "baseline": 0.0360613810741688
+            },
+            "win_brier_race_weighted": {
+              "model": 0.017336764300942227,
+              "baseline": 0.03455594719533243
+            },
+            "win_logloss": {
+              "model": 0.06240824295376599
+            },
+            "win_ece": {
+              "model": 0.009019014442056505,
+              "baseline": 0.0360613810741688
+            },
+            "podium_brier": {
+              "model": 0.053783672740835474,
+              "baseline": 0.0721227621483376
+            },
+            "podium_brier_race_weighted": {
+              "model": 0.05194649669723833,
+              "baseline": 0.06979592603099183
+            },
+            "podium_logloss": {
+              "model": 0.27417762672340107
+            },
+            "podium_ece": {
+              "model": 0.029473572037510644,
+              "baseline": 0.0721227621483376
+            },
+            "winner_top_pick": {
+              "model": 0.7583947583947583,
+              "baseline": 0.6527436527436528
+            }
+          }
+        }
+      }
+    }
+  }
+}

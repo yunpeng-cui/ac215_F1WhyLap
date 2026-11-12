@@ -60,5 +60,21 @@
     "Compound"
   ],
   "rows": 26578,
-  "races": 24
+  "races": 24,
+  "periods": [
+    {
+      "period": "validation",
+      "races": 24,
+      "rows": 26578
+    },
+    {
+      "period": "test",
+      "races": 43,
+      "rows": 49117,
+      "seconds": 354.8,
+      "fits": 43,
+      "codeCommit": "unknown",
+      "dataRows": 210599
+    }
+  ]
 }
