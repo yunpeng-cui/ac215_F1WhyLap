@@ -10,7 +10,7 @@ So this is a second entry point rather than a change to that one, and it covers 
 
     data/artifacts/inrace-{condlogit,lightgbm,ebm}-f0f1-v0.4/   replay predictions
     data/artifacts/inrace-live/models.joblib                    the fitted live bundle
-    data/artifacts/explanations/<season>-<round>-<model>.json    per-driver explanations
+    data/artifacts/explanations/<season>-<round>-<model>.json.gz per-driver explanations
     data/artifacts/release.json                                 what all of the above is
 
 The explanations are the reason this exists. The API reads them from
@@ -84,7 +84,15 @@ def main() -> int:
     parser.add_argument("--no-dvc", action="store_true", help="copy and report, track nothing")
     args = parser.parse_args()
 
-    wanted = {f"{args.season}-{args.round:02d}-{model}.json" for model in MODEL_IDS}
+    # Either spelling. `explain_race` writes `.json.gz` now - a pack is ~9.8 MB of JSON and
+    # ~1.5 MB compressed - and packs published before that are still valid, so looking for one
+    # name only would report every model as MISSING against a directory that has them all.
+    wanted = set()
+    for model in MODEL_IDS:
+        stem = f"{args.season}-{args.round:02d}-{model}"
+        found = next((f"{stem}{ext}" for ext in (".json.gz", ".json")
+                      if (args.explanations_from / f"{stem}{ext}").exists()), None)
+        wanted.add(found or f"{stem}.json.gz")
     EXPLANATIONS.mkdir(parents=True, exist_ok=True)
 
     print("explanations")

@@ -32,21 +32,32 @@ def test_optional_demo_password_hash(monkeypatch):
     assert client.get("/api/health", headers={"Authorization": f"Basic {correct}"}).status_code == 200
 
 
-# Race list: 172 races, newest first, with both capabilities
+# Race list: every race the artifacts cover, newest first, with the capabilities kept apart
 def test_catalog_uses_real_prerace_artifact():
     response = client.get("/api/races")
     assert response.status_code == 200
     body = response.json()
-    assert len(body) == 172
-    assert body[0]["raceId"] == "2025_24"
-    assert body[0]["name"] == "Abu Dhabi Grand Prix"
+    # Not a count. This read `== 172` and broke the day 2026 was added to the catalog, which says
+    # nothing about whether the endpoint works - the same inventory-pinning that
+    # `test_explanations_capability_is_separate_from_replay` had.
+    assert body, "the catalog is empty; the pre-race artifact is probably not restored"
+    order = [(row["season"], row["round"]) for row in body]
+    assert order == sorted(order, reverse=True), "the list must be newest first"
+    # Named from the catalog rather than falling back to the round number, which is what a race
+    # missing from `race_catalog.json` looks like.
+    assert not body[0]["name"].startswith("Round "), body[0]
     # `track` says whether an animated replay artifact is installed for that race, and
     # `explanations` whether a per-lap explanation pack is. Both are about files on disk rather
     # than about the scored artifact, and both are false for far more races than are scored - the
     # page needs them separate so it can offer a race it can replay but cannot explain.
-    assert body[0]["capabilities"] == {
-        "preRace": True, "replay": True, "track": False, "explanations": False, "explainedModels": [],
+    assert set(body[0]["capabilities"]) == {
+        "preRace", "replay", "track", "explanations", "explainedModels",
     }  # fmt: skip
+    # The pre-race artifact is genuinely merged in, which is what this test is named for. Asserted
+    # of the list and not of the newest race: the in-race models now reach further than the
+    # pre-race one does, so the top of the list is a race with `preRace` false - correctly.
+    assert any(row["capabilities"]["preRace"] for row in body)
+    assert any(row["capabilities"]["replay"] for row in body)
 
 
 # Forecast never contains the outcome; results only via the separate endpoint
@@ -243,7 +254,7 @@ def test_explanations_capability_is_separate_from_replay():
     # must hold is that the flag follows the directory: every listed race with a pack reports
     # true and every listed race without one reports false. That still fails if the flag is
     # hard-wired either way, which is the bug worth catching.
-    installed = {f"{path.name[:4]}_{path.name[5:7]}" for path in main.EXPLANATION_ROOT.glob("*.json")}
+    installed = {f"{path.name[:4]}_{path.name[5:7]}" for path in main.installed_explanations()}
     assert explained == installed & {row["raceId"] for row in rows}
     assert explained, "no explanation packs are installed, so this proves nothing"
 
@@ -264,7 +275,8 @@ def test_qualifying_is_served_from_disk_and_is_not_called_a_grid(tmp_path, monke
 
 # The Why panel's plain version: SHAP factors in points, sentences without jargon, from the same pack
 def test_explanation_has_plain_shap_lines_and_factors():
-    path = next(iter(sorted(main.EXPLANATION_ROOT.glob("*-lightgbm.json"))), None)
+    # Whichever way the pack is stored; `load_explanations` below is given the race, not the path.
+    path = next((q for q in sorted(main.installed_explanations()) if "-lightgbm." in q.name), None)
     assert path is not None, "no explanation packs are installed (dvc pull)"
     body = main.load_explanations(int(path.name[:4]), int(path.name[5:7]), "lightgbm")
     driver, packs = next(iter(body["drivers"].items()))
@@ -312,7 +324,9 @@ def test_prerace_shap_is_attached_when_installed(tmp_path, monkeypatch):
 
 
 def test_catalog_lists_which_models_explain_each_race(tmp_path, monkeypatch):
-    for name in ("2024-08-lightgbm.json", "2024-20-condlogit.json", "2024-20-lightgbm.json"):
+    # One of each spelling on purpose: packs published before gzip are still valid, and a race
+    # must not be reported as unexplained because of how its file happens to be stored.
+    for name in ("2024-08-lightgbm.json.gz", "2024-20-condlogit.json", "2024-20-lightgbm.json.gz"):
         (tmp_path / name).write_text("{}")
     monkeypatch.setattr(main, "EXPLANATION_ROOT", tmp_path)
     assert main.explained_models() == {"2024_08": ["lightgbm"], "2024_20": ["condlogit", "lightgbm"]}

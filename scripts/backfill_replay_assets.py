@@ -171,8 +171,13 @@ def main() -> int:
                         else:
                             build_track(session_key, args.season, rnd, str(track_root), str(args.cache))
                     for model in MODELS:
-                        target = explanation_dir / f"{args.season}-{rnd:02d}-{model}.json"
-                        if args.skip_explanations or target.exists():
+                        # Either form counts as present. Packs are written gzipped now and the
+                        # ones published before that are not; checking only one spelling would
+                        # make this job regenerate a whole season it already has.
+                        stem = f"{args.season}-{rnd:02d}-{model}"
+                        done = any((explanation_dir / f"{stem}{ext}").exists()
+                                   for ext in (".json.gz", ".json"))
+                        if args.skip_explanations or done:
                             continue
                         command = explanation_command(args.season, rnd, model, args.data, explanation_dir)
                         if args.dry_run:

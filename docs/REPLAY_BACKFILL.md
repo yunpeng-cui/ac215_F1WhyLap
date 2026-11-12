@@ -77,7 +77,16 @@ failures are a property of those races rather than of rerunning the job.
 
 ### Cost of carrying this in the image
 
-`Dockerfile` copies `data/artifacts/` whole, and the packs are roughly 8.5 MB each. Publishing
-these took that tree from 48 MB to 493 MB, which lands in the demo image and so in build time and
-cold start. If that becomes a problem, the packs are tracked one file per pack precisely so a
-build can restore a subset; the tracks are only 21 MB and are not the issue.
+`Dockerfile` copies `data/artifacts/` whole, so whatever is published here lands in the demo
+image and therefore in build time and cold start. A pack is about 9.8 MB of JSON, and covering
+2024-2026 means roughly 180 of them - 1.8 GB in the image.
+
+They are stored gzipped for that reason: 1.5 MB each, about 270 MB for the full set. The API
+reads either spelling (`EXPLANATION_SUFFIXES` in `main.py`), so packs published before this are
+still served and a half-converted directory does not look like a half-empty one.
+
+This also replaced one `.dvc` pointer per pack with one for the directory. The per-pack pointers
+existed so a build could restore a subset, which was worth something when the set was 457 MB and
+is not worth 190 files in git now that it is 94 MB - removing the 62 that already existed took
+ten minutes of process startup on its own. The tracks have always been a single directory output
+and are 62 MB for 66 races.
