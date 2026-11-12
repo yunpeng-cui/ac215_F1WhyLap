@@ -20,6 +20,7 @@ number a viewer is most likely to be looking at.
 from __future__ import annotations
 
 import argparse
+import gzip
 import json
 import sys
 from datetime import UTC, datetime
@@ -205,9 +206,16 @@ def explain(args) -> int:
             },
             "drivers": dict(packs.items()),
         }
-        (args.out / f"{stem}.json").write_text(json.dumps(body, ensure_ascii=False, indent=1), encoding="utf-8")
+        # Gzipped. A pack is around 9.8 MB of JSON and 1.5 MB compressed, the demo image copies
+        # the whole artifact tree into itself, and covering 2024-2026 means roughly 180 of them:
+        # 1.8 GB in the image uncompressed against 270 MB this way. `indent=1` is kept because it
+        # costs almost nothing once compressed and the file is still meant to be readable with
+        # `zcat`. The API reads either form; see EXPLANATION_SUFFIXES in main.py.
+        written = args.out / f"{stem}.json.gz"
+        with gzip.open(written, "wt", encoding="utf-8") as handle:
+            json.dump(body, handle, ensure_ascii=False, indent=1)
         total = sum(len(v) for v in packs.values())
-        print(f"{total} explanations over {len(packs)} drivers -> {args.out / stem}.json")
+        print(f"{total} explanations over {len(packs)} drivers -> {written}")
     return 0
 
 

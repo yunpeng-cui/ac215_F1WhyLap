@@ -73,12 +73,19 @@ function writeCache(key, text) {
  * not change after the fact, so a second call could only cost money and produce different words
  * for the same facts.
  */
-export default function RaceCommentary({ snapshot, activeModel, enabled = true, mode = 'live', raceId, why }) {
+export default function RaceCommentary({
+  snapshot, activeModel, enabled = true, mode = 'live', raceId, why, layout = 'feed',
+}) {
   const [feed, setFeed] = useState([])
   const [enrich, setEnrich] = useState(true)
   const previous = useRef(null)
   const lastLap = useRef(null)
   const endRef = useRef(null)
+  // Paged layout only: which line is on screen, counted back from the END of the feed. Counting
+  // backwards is what makes "follow the newest" the do-nothing case - the feed grows at the end,
+  // so a forward index would need bumping every lap to stay put, and a lap arriving while the
+  // reader was looking back would drag them forward off the line they were reading.
+  const [back, setBack] = useState(0)
   // An eventful lap waiting for its SHAP explanation before the agent is asked to write it up
   const pending = useRef(null)
 
@@ -132,6 +139,7 @@ export default function RaceCommentary({ snapshot, activeModel, enabled = true, 
   // Do not carry a previous race's words or comparison snapshot into a new session.
   useEffect(() => {
     setFeed([])
+    setBack(0)
     previous.current = null
     lastLap.current = null
   }, [snapshot?.sessionKey])
@@ -205,7 +213,49 @@ export default function RaceCommentary({ snapshot, activeModel, enabled = true, 
     }
   }, [why?.lap, why?.driver, why?.lines?.length])  // eslint-disable-line react-hooks/exhaustive-deps
 
-  useEffect(() => { endRef.current?.scrollIntoView({ behavior: 'smooth', block: 'end' }) }, [feed])
+  // Only the scrolling feed chases its own tail. The paged layout shows one line, and scrolling
+  // it into view would fight the pager every time a lap landed.
+  useEffect(() => {
+    if (layout === 'feed') endRef.current?.scrollIntoView({ behavior: 'smooth', block: 'end' })
+  }, [feed, layout])
+
+  if (layout === 'paged') {
+    // Clamped here rather than in an effect. The feed is trimmed to FEED_LIMIT, so a reader
+    // parked far back can have the line under them dropped; recomputing on read lands them on
+    // the oldest line that still exists instead of on an undefined row.
+    const depth = Math.min(back, Math.max(0, feed.length - 1))
+    const row = feed[feed.length - 1 - depth]
+    return (
+      <div className="commentary paged">
+        <div className="track-head">
+          <b>Commentary</b>
+          <span className="pager">
+            <button className="btn tiny" onClick={() => setBack((n) => n + 1)}
+              disabled={depth >= feed.length - 1} aria-label="Earlier lap">‹</button>
+            <span className="small muted mono">
+              {feed.length ? `${feed.length - depth} / ${feed.length}` : '—'}
+            </span>
+            <button className="btn tiny" onClick={() => setBack((n) => Math.max(0, n - 1))}
+              disabled={depth === 0} aria-label="Later lap">›</button>
+          </span>
+        </div>
+        {row ? (
+          <article className={`feed-row${row.source === 'measured' ? '' : ' from-agent'}`}>
+            <span className="feed-lap">L{row.lap}</span>
+            <Markdown text={row.text} />
+            {row.events.some((e) => e.caveat) && (
+              <p className="small muted">{row.events.filter((e) => e.caveat).map((e) => e.caveat).join('; ')}.</p>
+            )}
+          </article>
+        ) : (
+          <p className="small muted">One line per lap: the biggest change.</p>
+        )}
+        {depth > 0 && (
+          <button className="btn tiny latest" onClick={() => setBack(0)}>Back to the latest lap</button>
+        )}
+      </div>
+    )
+  }
 
   return (
     <div className="commentary">

@@ -49,6 +49,22 @@ SMOOTH_WINDOW = 9  # points, must be odd; ~45 m of track
 UNITS_PER_M = 10.0  # OpenF1 positions are in decimetres (verified against Monaco's bounding box)
 
 
+class UnbuildableSession(Exception):
+    """This session does not carry enough position data to build a replay track from.
+
+    An ordinary Exception, and emphatically not `SystemExit`, which is what these four refusals
+    used to raise. `build` is a library function as much as a CLI: `backfill_replay_assets`
+    imports it and wraps every race in `except Exception` precisely so that one unusable session
+    cannot take the rest of the season with it. `SystemExit` derives from BaseException, so that
+    handler never saw these, and on 2026-11-12 a single bad race - 2026 round 1, whose fastest
+    lap carries no position samples at all - killed the 2025 and 2026 runs outright. Both died
+    before the publish step, so 44 races of completed work went with them: exactly the loss that
+    publishing before reporting failures was introduced to prevent.
+
+    The CLI below turns this back into a non-zero exit, which is the only place that belongs.
+    """
+
+
 def parse_time(value) -> datetime | None:
     try:
         return datetime.fromisoformat(str(value))
@@ -146,13 +162,13 @@ def build_centreline(location: dict, laps: list[dict], step_m: float) -> np.ndar
     """Fit the track shape from one clean fast lap, in metres."""
     lap = fastest_clean_lap(laps)
     if lap is None:
-        raise SystemExit("no usable lap to fit a centre line from")
+        raise UnbuildableSession("no usable lap to fit a centre line from")
     number = str(int(lap["driver_number"]))
     start = parse_time(lap["date_start"])
     end = start + timedelta(seconds=float(lap["lap_duration"]))
     rows = [r for r in location.get(number, []) if start <= parse_time(r[0]) <= end]
     if len(rows) < 50:
-        raise SystemExit(f"only {len(rows)} position samples on the fastest lap; cannot fit a centre line")
+        raise UnbuildableSession(f"only {len(rows)} position samples on the fastest lap; cannot fit a centre line")
     print(f"  centre line from car {number} lap {lap['lap_number']} ({lap['lap_duration']:.3f}s), {len(rows)} samples")
 
     points = np.array([[r[1], r[2]] for r in rows], dtype=float) / UNITS_PER_M
@@ -260,7 +276,7 @@ def build(session_key: int, season: int, rnd: int, out_root: str, cache_dir: str
     starts = [parse_time(lap.get("date_start")) for lap in laps if lap.get("lap_number") == 1]
     starts = [s for s in starts if s]
     if not starts:
-        raise SystemExit("no lap 1 in this session; cannot anchor the replay clock")
+        raise UnbuildableSession("no lap 1 in this session; cannot anchor the replay clock")
     t0 = min(starts)
     ends = [
         parse_time(lap["date_start"]) + timedelta(seconds=float(lap["lap_duration"]))
@@ -311,7 +327,7 @@ def build(session_key: int, season: int, rnd: int, out_root: str, cache_dir: str
             }
         )
     if not columns:
-        raise SystemExit("no car had enough position data to build a replay")
+        raise UnbuildableSession("no car had enough position data to build a replay")
     block, starts = encode(columns)
     for entry, start in zip(meta, starts, strict=True):
         entry["startDm"] = start
@@ -404,7 +420,12 @@ def main() -> None:
     parser.add_argument("--out", default=ARTIFACT_ROOT)
     parser.add_argument("--cache", default=os.path.join(REPO_ROOT, ".cache", "openf1"))
     args = parser.parse_args()
-    build(args.session_key, args.season, args.round, args.out, args.cache)
+    # Run directly, an unusable session is a non-zero exit with the reason on stderr. Imported,
+    # it is an exception the caller decides what to do with.
+    try:
+        build(args.session_key, args.season, args.round, args.out, args.cache)
+    except UnbuildableSession as exc:
+        raise SystemExit(str(exc)) from exc
 
 
 if __name__ == "__main__":

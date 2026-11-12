@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import base64
 import hashlib
+import gzip
 import hmac
 import json
 import os
@@ -442,6 +443,28 @@ def race_rows(df: pd.DataFrame, selected_race_id: str) -> pd.DataFrame:
     return rows
 
 
+# How a pack is stored, in one place. Gzip first because that is what is published now: a pack is
+# roughly 9.8 MB of JSON and 1.5 MB compressed, and the demo image copies the whole artifact tree
+# into itself - so uncompressed, covering 2024-2026 would have put about 1.8 GB of explanations
+# in the image. Plain `.json` is still read, because packs generated before this change are valid
+# and a half-converted directory must not look like a half-empty one.
+EXPLANATION_SUFFIXES = (".json.gz", ".json")
+
+
+def installed_explanations() -> list[Path]:
+    """Every pack in the directory, whichever way it is stored."""
+    if not EXPLANATION_ROOT.exists():
+        return []
+    return [path for suffix in EXPLANATION_SUFFIXES for path in EXPLANATION_ROOT.glob(f"*{suffix}")]
+
+
+def read_explanation(path: Path) -> dict:
+    if path.name.endswith(".gz"):
+        with gzip.open(path, "rt", encoding="utf-8") as handle:
+            return json.load(handle)
+    return json.loads(path.read_text(encoding="utf-8"))
+
+
 def explained_races() -> set[str]:
     """Race ids that have an explanation pack installed, from the files that are actually there.
 
@@ -456,9 +479,9 @@ def explained_races() -> set[str]:
     if not EXPLANATION_ROOT.exists():
         return set()
     found = set()
-    for path in EXPLANATION_ROOT.glob("*.json"):
-        # `2024-20-condlogit.json`; the per-driver packs beside them carry a fourth segment and
-        # are matched by this too, which is right - they explain the same race.
+    for path in installed_explanations():
+        # `2024-20-condlogit.json.gz`; the per-driver packs beside them carry a fourth segment
+        # and are matched by this too, which is right - they explain the same race.
         match = re.match(r"(\d{4})-(\d{2})-", path.name)
         if match:
             found.add(race_id(int(match.group(1)), int(match.group(2))))
@@ -475,8 +498,8 @@ def explained_models() -> dict[str, list[str]]:
     if not EXPLANATION_ROOT.exists():
         return {}
     found: dict[str, set[str]] = {}
-    for path in EXPLANATION_ROOT.glob("*.json"):
-        match = re.match(r"(\d{4})-(\d{2})-([a-z]+)\.json$", path.name)
+    for path in installed_explanations():
+        match = re.match(r"(\d{4})-(\d{2})-([a-z]+)\.json(\.gz)?$", path.name)
         if match:
             found.setdefault(race_id(int(match.group(1)), int(match.group(2))), set()).add(match.group(3))
     return {key: sorted(models) for key, models in found.items()}
@@ -980,10 +1003,11 @@ def _renderer():
 # file being re-read and re-parsed for every lap the viewer steps through.
 @lru_cache(maxsize=6)
 def load_explanations(season: int, rnd: int, model: str) -> dict:
-    path = EXPLANATION_ROOT / f"{season}-{rnd:02d}-{model}.json"
-    if not path.exists():
-        raise HTTPException(503, f"no explanations are installed for {season} round {rnd} under {model}")
-    return json.loads(path.read_text(encoding="utf-8"))
+    for suffix in EXPLANATION_SUFFIXES:
+        path = EXPLANATION_ROOT / f"{season}-{rnd:02d}-{model}{suffix}"
+        if path.exists():
+            return read_explanation(path)
+    raise HTTPException(503, f"no explanations are installed for {season} round {rnd} under {model}")
 
 
 @lru_cache(maxsize=1)

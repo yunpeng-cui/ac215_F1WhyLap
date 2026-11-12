@@ -87,7 +87,17 @@ function HistoryChartInner({ histories, models, activeModel, metric, lapToTime, 
 
 const HistoryChart = memo(HistoryChartInner)
 
-// Race Replay: step through laps, show the timing tower and how probabilities move. Never shows future laps
+// NO LONGER ROUTED. /replay now serves SimulatedLive.jsx, which is the merged replay: the same
+// live-paced page plus a progress bar that seeks.
+//
+// Kept for the moment because it carries four things that page does not, and deleting it would
+// take them with it silently:
+//   * HistoryChart below - one driver, every model, stepped over race *time* rather than laps
+//   * the win/podium metric toggle
+//   * pit-stop flashes on the track map (the merged page passes pitFlashes={null})
+//   * arrow-key seeking and the "Skip the stoppage" button
+// Port what is wanted, then delete this file. Do not leave it routed alongside the merged page:
+// two replays that disagree about what a race looked like is the thing the merge was for.
 export default function Replay() {
   const {
     races, race, raceId, changeRace, inRaceModelId, setInRaceModelId,

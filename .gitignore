@@ -59,3 +59,6 @@ pytest-cache-files-*/
 .cache/
 # milestone evidence logs are committed on purpose
 !docs/evidence/**/*.log
+
+# Scratch copies pulled out of a backtest staging prefix by scripts/publish_backtest.py
+.staging-backtest/

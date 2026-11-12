@@ -25,6 +25,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import subprocess
 import time
 from collections.abc import Callable
@@ -531,7 +532,17 @@ def git_commit() -> str:
 
     Without the marker a manifest can name a commit whose code is not what actually produced
     the numbers, which is the one thing a run manifest exists to prevent.
+
+    In a container there is no `.git` to ask - the retrain image excludes it on purpose, as 100
+    MB of history no job reads - so this fell through to "unknown" and the manifests of the first
+    held-out backtests carry nothing in the field that is supposed to make them traceable. The
+    image is built with the commit baked into `WHYLAP_CODE_COMMIT` instead, which is checked
+    first because where there is no working tree there is also nothing that could have diverged
+    from it.
     """
+    baked = os.getenv("WHYLAP_CODE_COMMIT", "").strip()
+    if baked:
+        return baked
     try:
         commit = subprocess.run(["git", "rev-parse", "HEAD"], capture_output=True, text=True, check=True).stdout.strip()
         changed = subprocess.run(

@@ -7,6 +7,7 @@ substitutions:
   _REGION: us-east1
   _AR_REPOSITORY: whylap
   _TAG: latest
+  _COMMIT: unknown
 steps:
   - id: build
     name: gcr.io/cloud-builders/docker
@@ -14,6 +15,10 @@ steps:
       - build
       - --file=Dockerfile.retrain
       - --tag=${_REGION}-docker.pkg.dev/${PROJECT_ID}/${_AR_REPOSITORY}/retrain:${_TAG}
+      # So a run manifest can name the code that produced it. `gcloud builds submit` uploads a
+      # tarball rather than a checkout, so COMMIT_SHA is empty unless a trigger set it; pass
+      # _COMMIT explicitly in that case.
+      - --build-arg=WHYLAP_CODE_COMMIT=${_COMMIT}
       - .
   - id: push
     name: gcr.io/cloud-builders/docker
