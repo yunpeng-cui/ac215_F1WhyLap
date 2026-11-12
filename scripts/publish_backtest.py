@@ -25,8 +25,12 @@ produce a plausible file:
     every display field for 43 races.
 
 `metrics.json` already keys on period, so the test numbers go in beside the validation ones
-rather than over them. The manifest's `period`, `races` and `rows` keep describing the release;
-a `periods` list records what the file now actually holds.
+rather than over them. The manifest's `rows` and `races` are updated to describe the file,
+because that is what they are for: `checks.py` compares them with the parquet it has just read
+and reports the artifact failed when they disagree. Leaving them at the released validation
+values - which is what this did first - deployed a service whose own integrity check called all
+three models broken while they served correctly. The `periods` list carries the per-period
+breakdown those fields used to imply.
 
     python scripts/publish_backtest.py --model condlogit \\
         --from gs://ac215-f1whylap-data/backtests/test/condlogit
@@ -147,6 +151,12 @@ def main() -> int:
             "dataRows": run.get("data_rows"),
         })
         manifest["periods"] = periods
+        # Describe the file, not the release. See the module docstring.
+        manifest["rows"] = int(len(merged))
+        manifest["races"] = len(before | after)
+        manifest["period"] = "+".join(
+            str(entry["period"]) for entry in periods if entry.get("period")
+        )
         manifest_path.write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")
 
     print(f"\n  wrote {served_path}")

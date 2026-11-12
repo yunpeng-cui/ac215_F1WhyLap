@@ -3,7 +3,7 @@
   "builtAt": "2026-10-30T20:26:31.489904+00:00",
   "source": "ebm-f0f1",
   "dataVersion": "v0.4",
-  "period": "validation",
+  "period": "validation+test",
   "config": {
     "model": "ebm",
     "retrain_every": 1,
@@ -64,8 +64,8 @@
     "cars_within_2s",
     "Compound"
   ],
-  "rows": 26578,
-  "races": 24,
+  "rows": 75695,
+  "races": 67,
   "periods": [
     {
       "period": "validation",
