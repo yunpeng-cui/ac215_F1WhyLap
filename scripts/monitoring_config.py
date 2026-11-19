@@ -12,11 +12,16 @@ from pathlib import Path
 def main(out: Path, service: str, channel: str) -> None:
     out.mkdir(parents=True, exist_ok=True)
     # Our log lines come from the API on Cloud Run and the weekly retrain job on Vertex AI
+    # api:  log lines of our Cloud Run service (Logging filter syntax)
+    # ours: the API or any Vertex AI custom job (resource.type "ml_job" is how Vertex AI jobs are labelled)
+    # run:  the same service in Monitoring filter syntax (used for Cloud Run's built-in metrics)
     api = f'resource.type="cloud_run_revision" AND resource.labels.service_name="{service}"'
     ours = f'(({api}) OR resource.type="ml_job")'
     run = f'resource.type="cloud_run_revision" resource.label.service_name="{service}"'
 
     # 1. log based metrics: three counters and one distribution (the recomputed win Brier per model)
+    # A log based metric counts the log lines that match a filter, so it can be charted and alerted on.
+    # name -> (description, Logging filter)
     metrics = {
         "whylap_errors": ("WhyLap: ERROR lines from the API and the training jobs", f"{ours} AND severity>=ERROR"),
         "whylap_data_check_failed": (
@@ -38,6 +43,8 @@ def main(out: Path, service: str, channel: str) -> None:
                 "name": "whylap_model_win_brier",
                 "description": "WhyLap: recomputed win Brier per model (lower is better), from model_check lines",
                 "filter": f'{ours} AND jsonPayload.event="model_check" AND jsonPayload.win_brier>0',
+                # instead of counting lines, take the number in jsonPayload.win_brier as the value,
+                # and keep jsonPayload.model_id as a label so the chart has one line per model
                 "valueExtractor": "EXTRACT(jsonPayload.win_brier)",
                 "labelExtractors": {"model_id": "EXTRACT(jsonPayload.model_id)"},
                 "metricDescriptor": {
@@ -46,6 +53,7 @@ def main(out: Path, service: str, channel: str) -> None:
                     "unit": "1",
                     "labels": [{"key": "model_id", "valueType": "STRING"}],
                 },
+                # values are stored in 100 buckets of width 0.001 (0 to 0.1), so the chart is exact to about 0.001
                 "bucketOptions": {"linearBuckets": {"numFiniteBuckets": 100, "width": 0.001, "offset": 0}},
             },
             indent=2,
@@ -54,6 +62,7 @@ def main(out: Path, service: str, channel: str) -> None:
 
     # 2. alert policies: "more than 0 in 5 minutes" on each counter, plus Cloud Run latency
     def count_policy(display: str, metric: str, title: str, doc: str) -> dict:
+        """An alert policy that fires when a counter metric is above 0 in a 5 minute window."""
         return {
             "displayName": display,
             "combiner": "OR",
@@ -63,11 +72,13 @@ def main(out: Path, service: str, channel: str) -> None:
                     "conditionThreshold": {
                         "filter": f'metric.type="logging.googleapis.com/user/{metric}" '
                         'AND resource.type=one_of("cloud_run_revision", "ml_job")',
+                        # fire when the value is greater than 0, immediately (duration 0s = no waiting period)
                         "comparison": "COMPARISON_GT",
                         "thresholdValue": 0,
                         "duration": "0s",
                         "aggregations": [
                             {
+                                # add up the lines per 5 minutes, then add API and training jobs together
                                 "alignmentPeriod": "300s",
                                 "perSeriesAligner": "ALIGN_SUM",
                                 "crossSeriesReducer": "REDUCE_SUM",
@@ -76,6 +87,7 @@ def main(out: Path, service: str, channel: str) -> None:
                     },
                 }
             ],
+            # who is told: the email channel created by setup_monitoring.sh
             "notificationChannels": [channel],
             "documentation": {"mimeType": "text/markdown", "content": doc + " See docs/monitoring.md."},
         }
@@ -112,11 +124,14 @@ def main(out: Path, service: str, channel: str) -> None:
                     "displayName": "Cloud Run request latency p95 over 10 s for 10 minutes",
                     "conditionThreshold": {
                         "filter": f'metric.type="run.googleapis.com/request_latencies" AND {api}',
+                        # request_latencies is in milliseconds: above 10 000 ms, and it must stay there
+                        # for 600 s before the alert fires (a single slow cold start does not count)
                         "comparison": "COMPARISON_GT",
                         "thresholdValue": 10000,
                         "duration": "600s",
                         "aggregations": [
                             {
+                                # per minute, the latency that 95% of requests were faster than
                                 "alignmentPeriod": "60s",
                                 "perSeriesAligner": "ALIGN_PERCENTILE_95",
                                 "crossSeriesReducer": "REDUCE_MEAN",
@@ -135,12 +150,15 @@ def main(out: Path, service: str, channel: str) -> None:
             },
         },
     ]
+    # one JSON file per policy, plus the display names in order (setup_monitoring.sh reads policies.txt)
     for i, policy in enumerate(policies, 1):
         (out / f"policy-{i}.json").write_text(json.dumps(policy, indent=2))
     (out / "policies.txt").write_text("\n".join(p["displayName"] for p in policies) + "\n")
 
     # 3. dashboard
     def chart(title: str, query: str, aligner: str, reducer: str = "REDUCE_SUM", group_by: list | None = None) -> dict:
+        """One line chart: `query` picks the metric, `aligner` how to bucket it per 5 minutes,
+        `reducer` how to combine series, `group_by` which label keeps separate lines."""
         return {
             "title": title,
             "xyChart": {
@@ -162,7 +180,8 @@ def main(out: Path, service: str, channel: str) -> None:
             },
         }
 
-    user = "logging.googleapis.com/user/"
+    user = "logging.googleapis.com/user/"  # prefix of every log based metric we defined above
+    # Six charts in two columns: two from Cloud Run's built-in metrics, four from our log based metrics
     dashboard = {
         "displayName": "WhyLap monitoring",
         "gridLayout": {

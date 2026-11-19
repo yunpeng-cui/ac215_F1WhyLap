@@ -21,6 +21,7 @@ import pandas as pd
 
 def log_event(event: str, message: str, severity: str = "INFO", **fields) -> None:
     """Print one JSON line. `message` is the readable summary, the rest are searchable fields."""
+    # same line format as src/api-service/monitoring.py, so one Logs Explorer filter covers API and pipeline
     record = {"severity": severity, "message": message, "event": event, **fields}
     print(json.dumps(record, default=str, ensure_ascii=False), flush=True)
 
@@ -30,17 +31,19 @@ def monitored_step(step: str, **fields) -> Iterator[dict]:
     """Log start / done / failed around a pipeline step; the yielded dict is added to the done line."""
     started = time.perf_counter()
     log_event("step_start", f"[{step}] start", step=step, **fields)
-    summary: dict = {}
+    summary: dict = {}  # the caller fills this inside the `with` block (rows, races, metrics, ...)
     try:
-        yield summary
+        yield summary  # the body of the `with` block runs here
     except Exception as exc:
+        # the step raised: log one ERROR line with the traceback (this is what the errors alert counts)
         duration = round(time.perf_counter() - started, 1)
         log_event(
             "step_failed", f"[{step}] FAILED after {duration}s: {exc!r}"[:500], severity="ERROR", step=step,
             duration_s=duration, error=repr(exc)[:300], traceback=traceback.format_exc()[-3000:], **fields,
         )  # fmt: skip
-        raise
+        raise  # re-raise so the container exits non-zero and the next step does not start
     duration = round(time.perf_counter() - started, 1)
+    # success: one INFO line carrying the duration and whatever the step put in `summary`
     log_event("step_done", f"[{step}] done in {duration}s", step=step, duration_s=duration, **fields, **summary)
 
 
