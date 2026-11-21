@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { api } from '../data/api.js'
 import { Card, Notice } from './ui.jsx'
+import { useAdvanced } from '../data/mlFamiliarity.js'
 
 /**
  * How the field qualified for a race, read from the pack the runner published.
@@ -29,6 +30,7 @@ function lapTime(seconds) {
 export default function QualifyingResult({ sessionKey }) {
   const [result, setResult] = useState(null)
   const [error, setError] = useState('')
+  const [advanced] = useAdvanced()
 
   useEffect(() => {
     const controller = new AbortController()
@@ -58,13 +60,18 @@ export default function QualifyingResult({ sessionKey }) {
   return (
     <Card
       title="Qualifying result"
-      right={<span className="small muted">{result.circuit} · session {result.qualifyingSessionKey}</span>}
+      info={advanced ? null : 'The qualifying order, not the starting grid: penalties applied afterwards are not included.'}
+      right={<span className="small muted">
+        {result.circuit}{advanced ? ` · session ${result.qualifyingSessionKey}` : ''}
+      </span>}
     >
-      <Notice kind="warning">
-        <b>This is the qualifying classification, not the starting grid.</b> Grid penalties and
-        pit-lane starts are decided afterwards and are not in this data, so the order below can
-        differ from the one the cars actually line up in.
-      </Notice>
+      {advanced && (
+        <Notice kind="warning">
+          <b>This is the qualifying classification, not the starting grid.</b> Grid penalties and
+          pit-lane starts are decided afterwards and are not in this data, so the order below can
+          differ from the one the cars actually line up in.
+        </Notice>
+      )}
       <ol className="quali-list">
         {classified.map((row) => (
           <li key={row.driverNumber}>
@@ -79,17 +86,19 @@ export default function QualifyingResult({ sessionKey }) {
       </ol>
       {unclassified.length > 0 && (
         <p className="small muted track-caption">
-          Not classified in this result:{' '}
-          {unclassified.map((row) => `${row.code} (${lapTime(row.best)})`).join(', ')}. The timing
-          gives these cars no position; it does not say why, and this page does not guess.
+          Not classified:{' '}
+          {unclassified.map((row) => (advanced ? `${row.code} (${lapTime(row.best)})` : row.code)).join(', ')}
+          {advanced && '. The timing gives these cars no position; it does not say why, and this page does not guess.'}
         </p>
       )}
-      <p className="small muted track-caption">
-        Times are each car&rsquo;s best, with the segment it was set in. A car knocked out in Q1 is
-        measured against the Q1 leader, not against pole. Fetched once after qualifying ended
-        ({new Date(result.fetchedAt).toLocaleString()}) and served from disk since — OpenF1 closes
-        to unauthenticated callers during a session, which is exactly when this page is open.
-      </p>
+      {advanced && (
+        <p className="small muted track-caption">
+          Times are each car&rsquo;s best, with the segment it was set in. A car knocked out in Q1 is
+          measured against the Q1 leader, not against pole. Fetched once after qualifying ended
+          ({new Date(result.fetchedAt).toLocaleString()}) and served from disk since — OpenF1 closes
+          to unauthenticated callers during a session, which is exactly when this page is open.
+        </p>
+      )}
     </Card>
   )
 }

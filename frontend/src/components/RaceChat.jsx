@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { api } from '../data/api.js'
 import { agentContext } from '../data/agentContext.js'
+import { scrollToEnd } from '../data/scroll.js'
 import Markdown from './Markdown.jsx'
 
 /**
@@ -20,7 +21,9 @@ export default function RaceChat({ snapshot, activeModel, mode = 'live', raceId 
   const [asking, setAsking] = useState(false)
   const endRef = useRef(null)
 
-  useEffect(() => { endRef.current?.scrollIntoView({ behavior: 'smooth', block: 'end' }) }, [chat, asking])
+  // The log scrolls, not the page: an answer can land a minute after the question, by which time
+  // the viewer may be reading something else, and `scrollIntoView` would drag them back here.
+  useEffect(() => { scrollToEnd(endRef.current) }, [chat, asking])
 
   const ask = async (event) => {
     event.preventDefault()
@@ -47,11 +50,7 @@ export default function RaceChat({ snapshot, activeModel, mode = 'live', raceId 
     <div className="race-chat">
       <div className="chat-log">
         {!chat.length && (
-          <p className="small muted">
-            Ask about the session on screen — who the models disagree about, what changed at a
-            lap, how a driver has gone recently. The agent reads the same data the page draws and
-            cannot see past the current lap.
-          </p>
+          <p className="small muted">Ask anything about this race so far.</p>
         )}
         {chat.map((message, i) => (
           <article key={i} className={`chat-row ${message.role}${message.error ? ' error' : ''}`}>
@@ -68,7 +67,7 @@ export default function RaceChat({ snapshot, activeModel, mode = 'live', raceId 
         <input
           value={question}
           onChange={(e) => setQuestion(e.target.value)}
-          placeholder={asking ? 'Thinking…' : 'Ask about this session'}
+          placeholder={asking ? 'Thinking…' : 'Ask a question'}
           disabled={asking}
           aria-label="Ask the race agent"
         />

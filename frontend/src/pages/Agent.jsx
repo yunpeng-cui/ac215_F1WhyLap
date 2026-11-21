@@ -2,17 +2,17 @@ import { useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { useApp } from '../App.jsx'
 import Markdown from '../components/Markdown.jsx'
-import { Card, Notice } from '../components/ui.jsx'
-import { mlFamiliarity } from '../data/mlFamiliarity.js'
+import { AdvancedToggle, Card, Notice } from '../components/ui.jsx'
+import { mlFamiliarity, useAdvanced } from '../data/mlFamiliarity.js'
 import { useAgentPrefs } from '../data/agentPrefs.js'
 import { api } from '../data/api.js'
 
 // Example questions shown on an empty chat
 const STARTERS = [
-  'Why did the win probability change in the last few laps?',
-  'Who did the pre-race model favour, and was it right?',
-  'How was the in-race model trained and how accurate is it?',
-  'Which features matter most for the in-race prediction?',
+  'Who was the favourite before the race, and did they win?',
+  'Why did the win chance change in the last few laps?',
+  'What matters most for winning a race?',
+  'How accurate are the predictions?',
 ]
 
 // Shown while waiting: the real steps arrive with the answer (the endpoint is not streamed).
@@ -76,6 +76,7 @@ function PendingFlow() {
 export default function Agent() {
   const { race, raceId, lap, driverId, preRaceModelId, inRaceModelId } = useApp()
   const [prefs] = useAgentPrefs()
+  const [advanced] = useAdvanced()
   const [status, setStatus] = useState(null)
   const [statusError, setStatusError] = useState('')
   const [question, setQuestion] = useState('')
@@ -154,62 +155,79 @@ export default function Agent() {
   const toggleFlow = (index) => setMessages((current) => current.map((m, i) => (i === index ? { ...m, flowOpen: !m.flowOpen } : m)))
   const notConfigured = status && !status.configured
 
+  const chat = (
+    <Card className="agent-chat">
+      <div className="agent-thread" aria-live="polite">
+        {!messages.length && <div className="agent-empty"><span className="agent-mark">AI</span><h2>Ask WhyLap</h2>
+          <div className="agent-starter-row" aria-label="Example questions">{STARTERS.map((prompt) => <button key={prompt} type="button" className="chip btn-chip" onClick={() => send(prompt)} disabled={pending || notConfigured}>{prompt}</button>)}</div>
+        </div>}
+        {messages.map((message, index) => message.role === 'user'
+          ? <div key={index} className="agent-msg agent-msg-user">{message.content}</div>
+          : <div key={index} className={`agent-msg agent-msg-agent ${message.error ? 'agent-msg-error' : ''}`}>
+            {message.error ? <><b>Could not answer.</b> {message.content}</> : <Markdown text={message.content} />}
+            {/* How the answer was put together is detail for the advanced view. */}
+            {advanced && message.steps && <WorkingFlow steps={message.steps} open={message.flowOpen} onToggle={() => toggleFlow(index)} durationMs={message.durationMs} />}
+          </div>)}
+        {pending && <div className="agent-msg agent-msg-agent">{advanced
+          ? <PendingFlow />
+          : <span className="agent-thinking"><span className="spinner" aria-hidden="true" /> Thinking…</span>}</div>}
+        <div ref={endRef} />
+      </div>
+      <form className="agent-composer" onSubmit={(event) => { event.preventDefault(); send(question) }}>
+        <label className="sr-only" htmlFor="agent-question">Ask a race question</label>
+        <textarea id="agent-question" value={question} maxLength={1000} onChange={(event) => setQuestion(event.target.value)}
+          onKeyDown={(event) => { if (event.key === 'Enter' && !event.shiftKey) { event.preventDefault(); send(question) } }}
+          placeholder="Ask about a race, a driver or a lap…" rows="2" disabled={notConfigured}
+          title="Enter to send · Shift+Enter for a new line" />
+        <button className="btn primary" type="submit" disabled={pending || !question.trim() || notConfigured}>{pending ? 'Working…' : 'Send'}</button>
+      </form>
+    </Card>
+  )
+
   return <div className="stack">
-    <div className="page-head"><div><div className="eyebrow">Race Agent</div><h1>Ask with race context</h1><p className="lead">The agent reads the same race data API as the app, then answers with the evidence it used. Open “Working flow” to see every step.</p></div></div>
-    {statusError && <Notice kind="error"><b>Agent unavailable.</b> {statusError}</Notice>}
+    <div className="page-head">
+      <h1>Race Agent</h1>
+      <div className="head-tools">
+        {useContext && race && <span className="pill" title="The race sent with your questions. Change it in Pre-Race or Race Replay.">{race.season} R{race.round} · {race.name}</span>}
+        <AdvancedToggle />
+      </div>
+    </div>
+    {statusError && <Notice kind="error" ><b>Agent unavailable.</b>{advanced ? ` ${statusError}` : ''}</Notice>}
     {/* The server's own reason when it has one: a key that is present but unusable is a different
         thing to fix than a missing one, and telling the operator to go set a variable that is
         already set is the slowest possible way to find that out. */}
-    {notConfigured && <Notice kind="warning"><b>Agent not configured.</b> {status.problem
-      ? <>{status.problem}. Questions cannot be answered until that is fixed.</>
-      : <>This server has no DeepSeek API key, so questions cannot be answered yet.</>}</Notice>}
-    <div className="grid-2-1">
-      {/* Left: conversation + composer */}
-      <Card className="agent-chat">
-        <div className="agent-thread" aria-live="polite">
-          {!messages.length && <div className="agent-empty"><span className="agent-mark">AI</span><h2>Ask WhyLap</h2><p>Ask about a race, a driver’s probability, or how the models were built.</p>
-            <div className="agent-starter-row" aria-label="Example questions">{STARTERS.map((prompt) => <button key={prompt} type="button" className="chip btn-chip" onClick={() => send(prompt)} disabled={pending || notConfigured}>{prompt}</button>)}</div>
-          </div>}
-          {messages.map((message, index) => message.role === 'user'
-            ? <div key={index} className="agent-msg agent-msg-user">{message.content}</div>
-            : <div key={index} className={`agent-msg agent-msg-agent ${message.error ? 'agent-msg-error' : ''}`}>
-              {message.error ? <><b>Could not answer.</b> {message.content}</> : <Markdown text={message.content} />}
-              {message.steps && <WorkingFlow steps={message.steps} open={message.flowOpen} onToggle={() => toggleFlow(index)} durationMs={message.durationMs} />}
-            </div>)}
-          {pending && <div className="agent-msg agent-msg-agent"><PendingFlow /></div>}
-          <div ref={endRef} />
+    {notConfigured && (advanced
+      ? <Notice kind="warning"><b>Agent not configured.</b> {status.problem
+        ? <>{status.problem}. Questions cannot be answered until that is fixed.</>
+        : <>This server has no DeepSeek API key, so questions cannot be answered yet.</>}</Notice>
+      : <Notice kind="warning">The agent isn’t available right now.</Notice>)}
+    {!advanced ? chat : (
+      <div className="grid-2-1">
+        {/* Left: conversation + composer */}
+        {chat}
+        {/* Right: context being sent + how the agent works */}
+        <div className="stack">
+          <Card title="Context sent with questions" right={<label className="check small"><input type="checkbox" checked={useContext} onChange={(event) => setUseContext(event.target.checked)} /> Attach</label>}>
+            {useContext ? <dl className="context-list">
+              <dt>Race</dt><dd>{race ? `${race.season} R${race.round} · ${race.name}` : 'None selected'}</dd>
+              <dt>Replay lap</dt><dd>{context.lap ?? 'Not replaying'}</dd>
+              <dt>Driver</dt><dd>{driverId || 'None selected'}</dd>
+              <dt>Pre-race model</dt><dd>{preRaceModelId}</dd>
+            </dl> : <p className="small muted">Questions are sent without the race you are viewing. Name the race in your question.</p>}
+            <p className="small muted">Pick the race and lap in <Link to="/replay">Race Replay</Link> or <Link to="/pre-race">Pre-Race</Link>. During a replay the agent will not reveal later laps unless you ask for the result.</p>
+          </Card>
+          <Card title="How the agent works">
+            <ol className="pipeline-list">
+              <li><b>Frontend</b> sends your question and context to <code>POST /api/agent/query</code></li>
+              <li><b>FastAPI gateway</b> validates it and starts the agent</li>
+              <li><b>Agent</b> ({status?.model || 'DeepSeek'}) decides which tools it needs</li>
+              <li><b>Tools</b> call the existing race data endpoints and project docs</li>
+              <li><b>Answer</b> is written from that evidence; every step is returned</li>
+            </ol>
+            {status?.tools && <p className="small muted">{status.tools.length} tools: {status.tools.join(', ')}</p>}
+          </Card>
         </div>
-        <form className="agent-composer" onSubmit={(event) => { event.preventDefault(); send(question) }}>
-          <label className="sr-only" htmlFor="agent-question">Ask a race question</label>
-          <textarea id="agent-question" value={question} maxLength={1000} onChange={(event) => setQuestion(event.target.value)}
-            onKeyDown={(event) => { if (event.key === 'Enter' && !event.shiftKey) { event.preventDefault(); send(question) } }}
-            placeholder="Ask about a driver, lap, strategy, or how a model works…" rows="2" disabled={notConfigured} />
-          <button className="btn primary" type="submit" disabled={pending || !question.trim() || notConfigured}>{pending ? 'Working…' : 'Send'}</button>
-        </form>
-        <span className="small muted">Enter to send · Shift+Enter for a new line · answers come from historical model exports, not live data.</span>
-      </Card>
-      {/* Right: context being sent + how the agent works */}
-      <div className="stack">
-        <Card title="Context sent with questions" right={<label className="check small"><input type="checkbox" checked={useContext} onChange={(event) => setUseContext(event.target.checked)} /> Attach</label>}>
-          {useContext ? <dl className="context-list">
-            <dt>Race</dt><dd>{race ? `${race.season} R${race.round} · ${race.name}` : 'None selected'}</dd>
-            <dt>Replay lap</dt><dd>{context.lap ?? 'Not replaying'}</dd>
-            <dt>Driver</dt><dd>{driverId || 'None selected'}</dd>
-            <dt>Pre-race model</dt><dd>{preRaceModelId}</dd>
-          </dl> : <p className="small muted">Questions are sent without the race you are viewing. Name the race in your question.</p>}
-          <p className="small muted">Pick the race and lap in <Link to="/replay">Race Replay</Link> or <Link to="/pre-race">Pre-Race</Link>. During a replay the agent will not reveal later laps unless you ask for the result.</p>
-        </Card>
-        <Card title="How the agent works">
-          <ol className="pipeline-list">
-            <li><b>Frontend</b> sends your question and context to <code>POST /api/agent/query</code></li>
-            <li><b>FastAPI gateway</b> validates it and starts the agent</li>
-            <li><b>Agent</b> ({status?.model || 'DeepSeek'}) decides which tools it needs</li>
-            <li><b>Tools</b> call the existing race data endpoints and project docs</li>
-            <li><b>Answer</b> is written from that evidence; every step is returned</li>
-          </ol>
-          {status?.tools && <p className="small muted">{status.tools.length} tools: {status.tools.join(', ')}</p>}
-        </Card>
       </div>
-    </div>
+    )}
   </div>
 }

@@ -45,6 +45,13 @@ export function useMlFamiliarity() {
   return [useSyncExternalStore(subscribe, mlFamiliarity), setMlFamiliarity]
 }
 
+// "Show advanced view" is this same setting under the name the pages use: on shows model family
+// names, method notes and pipeline detail; off (the default) keeps a page to what a viewer needs.
+export function useAdvanced() {
+  const [level, setLevel] = useMlFamiliarity()
+  return [level === 'familiar', (on) => setLevel(on ? 'familiar' : 'new')]
+}
+
 // Plain labels by how much machinery each model has, simplest first. The in-race candidates are
 // ordered by what they can represent: one weight per input (conditional logit), one curve per
 // input (EBM), then interacting trees (LightGBM). The logistic baselines sit below all three.
