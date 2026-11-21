@@ -26,6 +26,11 @@ steps:
     args:
       - -ceu
       - |
+        # DVC ends every command by starting a background process that sends anonymous usage
+        # statistics to its developers. On 2026-11-21 that process crashed here and DVC exited
+        # with an error, which failed the build before the tests ran. This switch skips the
+        # report (documented by DVC); it has no effect on what is downloaded.
+        export DVC_NO_ANALYTICS=1
         uvx --from dvc-gs dvc pull
 
   # 2. Run the API tests; a failure stops the deploy
