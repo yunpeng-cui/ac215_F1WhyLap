@@ -22,8 +22,6 @@ which is what Cloud Build built from the last merge to main.
 
 import hashlib
 import os
-import urllib.error
-import urllib.request
 from pathlib import Path
 
 import pulumi
@@ -58,27 +56,14 @@ zone = gcp_config.require("zone")
 
 
 # ---------- the release: read from the running Cloud Run service ----------
-def health_route_answers(base_url: str) -> bool:
-    """True when the deployed release has the /healthz route the Kubernetes probes call."""
-    try:
-        with urllib.request.urlopen(f"{base_url}/healthz", timeout=10) as response:
-            return response.status == 200
-    except (urllib.error.URLError, TimeoutError):
-        return False  # 401 from an older release (route missing, so the demo password applies), or unreachable
-
-
 service = gcp.cloudrunv2.get_service(name=run_service, location=run_region, project=project)
 container = service.templates[0].containers[0]
 
-# K8S_IMAGE (make k8s-up K8S_IMAGE=...) deploys a chosen image; otherwise the release image
+# K8S_IMAGE (make k8s-up K8S_IMAGE=...) deploys a chosen image; otherwise the release image.
+# The image must have the /healthz route the Kubernetes probes call (every release since
+# 2026-11-21 does). It cannot be checked on the Cloud Run site: Cloud Run reserves that path
+# and answers it with its own 404 page, so the request never reaches the app there.
 image = os.environ.get("K8S_IMAGE") or container.image
-if not os.environ.get("K8S_IMAGE") and not health_route_answers(service.uri):
-    # Fail in seconds with the reason, instead of creating a cluster whose pods never become ready
-    raise SystemExit(
-        f"The release on Cloud Run ({container.image}) has no /healthz route, so its pods would fail "
-        "the Kubernetes health probes. Merge the branch that adds it, or pass an image that has it: "
-        "make k8s-up K8S_IMAGE=us-east1-docker.pkg.dev/ac215-f1whylap/whylap/demo:<tag>"
-    )
 
 # The secret settings of that service. `Output.secret` keeps the values out of logs and previews
 # and stores them encrypted in the Pulumi state.
