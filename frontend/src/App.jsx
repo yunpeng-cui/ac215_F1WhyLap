@@ -90,11 +90,10 @@ export default function App() {
 
   return (
     <AppCtx.Provider value={ctx}>
-      <div className="source-banner">Historical analysis · exported model artifacts · no live session connected</div>
       <header className={`topbar ${navExpanded ? '' : 'nav-collapsed'}`}>
         <div className="brand">
           <span className="logo">F1</span>
-          <div><div className="brand-name">WhyLap</div><div className="brand-sub">Every prediction has a point in time.</div></div>
+          <div className="brand-name">WhyLap</div>
         </div>
         <nav className="nav" aria-label="Primary navigation">
           {NAV.map((item) => (
@@ -108,7 +107,7 @@ export default function App() {
         </button>
       </header>
       <main className="main">
-        {catalogError && <div className="notice error"><b>API unavailable.</b> {catalogError} Start the read-only API and retry.</div>}
+        {catalogError && <div className="notice error" title={catalogError}><b>Can’t reach the server.</b> Please try again in a moment.</div>}
         <Routes>
           <Route path="/" element={<Overview />} />
           <Route path="/pre-race" element={<PreRace />} />
@@ -126,7 +125,7 @@ export default function App() {
           <Route path="/about" element={<DataPage />} />
         </Routes>
       </main>
-      <footer className="footer">AC215 · WhyLap MS2 · historical predictions are not betting advice · <NavLink to="/about">Developer Center</NavLink></footer>
+      <footer className="footer">Disclaimer: Historical predictions are not betting advice · <NavLink to="/about">Developer Center</NavLink></footer>
     </AppCtx.Provider>
   )
 }

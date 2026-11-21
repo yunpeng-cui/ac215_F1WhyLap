@@ -1,6 +1,7 @@
 import { modelColour } from './ProbabilityChart.jsx'
 import { modelName } from './ModelSwitch.jsx'
 import { useMlFamiliarity } from '../data/mlFamiliarity.js'
+import { Info } from './ui.jsx'
 
 /**
  * What the selected model says about one car at one lap.
@@ -28,7 +29,8 @@ export default function Explanations({ explanations, models, active, driverCode,
     // from. That is a real reason, and it was almost never this one: most races here have no
     // explanation pack published at all, so it was wrong on every lap of all of them. A plausible
     // wrong reason costs more than no reason, because it stops the reader looking.
-    return <div className="empty">{note || 'No explanation was returned for this lap.'}</div>
+    // The reason is detail for the advanced view; the plain view only needs to know there is none.
+    return <div className="empty">{(familiar && note) || 'No explanation for this lap.'}</div>
   }
   return (
     <>
@@ -39,12 +41,13 @@ export default function Explanations({ explanations, models, active, driverCode,
           const plain = body.plain || []
           return (
             <section key={id} className={`explain-card${active === id ? ' on' : ''}`}>
-              {id !== active && active && (
+              {familiar && id !== active && active && (
                 <p className="small muted">No explanation from {modelName(active)} for this race; showing {modelName(id)}.</p>
               )}
               <h4 style={{ '--model': modelColour(id) }}>
                 <span className="model-dot" style={{ background: modelColour(id) }} aria-hidden="true" />
                 {modelName(id)}{driverCode ? <span className="explain-driver"> · {driverCode}</span> : null}
+                {!familiar && <Info>How much each factor moved the win chance since the last lap.</Info>}
               </h4>
               {plain.length ? (
                 <ul className="explain-plain">{plain.map((line, i) => <li key={i}>{line}</li>)}</ul>
@@ -62,15 +65,16 @@ export default function Explanations({ explanations, models, active, driverCode,
           )
         })}
       </div>
-      <p className="small muted track-caption">
-        {driverCode ? <><b>{driverCode}</b>, at lap <b>{lap}</b>. </> : null}
-        {familiar
-          ? <>Built from SHAP values of the selected model's own score — coefficients for the conditional logit,
-            shape functions for the EBM, TreeSHAP for LightGBM — grouped into factors. The split between this
-            driver and the rest of the field is an exact Shapley value; inside the driver's part, points are
-            shared in proportion to each input's SHAP value, and the parts add back up to the change shown.</>
-          : <>Bars: how much each thing moved {driverCode ? <b>{driverCode}</b> : 'this driver'}'s win chance since the last lap; together they make the total.</>}
-      </p>
+      {/* The method note is for the advanced view; the plain view carries one line on hover. */}
+      {familiar && (
+        <p className="small muted track-caption">
+          {driverCode ? <><b>{driverCode}</b>, at lap <b>{lap}</b>. </> : null}
+          Built from SHAP values of the selected model's own score — coefficients for the conditional logit,
+          shape functions for the EBM, TreeSHAP for LightGBM — grouped into factors. The split between this
+          driver and the rest of the field is an exact Shapley value; inside the driver's part, points are
+          shared in proportion to each input's SHAP value, and the parts add back up to the change shown.
+        </p>
+      )}
     </>
   )
 }

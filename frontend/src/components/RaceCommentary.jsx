@@ -2,6 +2,8 @@ import { useEffect, useRef, useState } from 'react'
 import { api } from '../data/api.js'
 import { agentContext } from '../data/agentContext.js'
 import { detectEvents } from '../data/events.js'
+import { scrollToEnd } from '../data/scroll.js'
+import { useAdvanced } from '../data/mlFamiliarity.js'
 import Markdown from './Markdown.jsx'
 
 // How long the language model gets before the lap's deterministic line stands as final.
@@ -78,6 +80,7 @@ export default function RaceCommentary({
 }) {
   const [feed, setFeed] = useState([])
   const [enrich, setEnrich] = useState(true)
+  const [advanced] = useAdvanced()
   const previous = useRef(null)
   const lastLap = useRef(null)
   const endRef = useRef(null)
@@ -214,9 +217,11 @@ export default function RaceCommentary({
   }, [why?.lap, why?.driver, why?.lines?.length])  // eslint-disable-line react-hooks/exhaustive-deps
 
   // Only the scrolling feed chases its own tail. The paged layout shows one line, and scrolling
-  // it into view would fight the pager every time a lap landed.
+  // it into view would fight the pager every time a lap landed. It is the feed's own box that
+  // scrolls, never the page: `scrollIntoView` here pulled the whole live page back up to the
+  // commentary on every new line, away from whatever the viewer had scrolled down to.
   useEffect(() => {
-    if (layout === 'feed') endRef.current?.scrollIntoView({ behavior: 'smooth', block: 'end' })
+    if (layout === 'feed') scrollToEnd(endRef.current)
   }, [feed, layout])
 
   if (layout === 'paged') {
@@ -248,10 +253,10 @@ export default function RaceCommentary({
             )}
           </article>
         ) : (
-          <p className="small muted">One line per lap: the biggest change.</p>
+          <p className="small muted">Starts after the first lap.</p>
         )}
         {depth > 0 && (
-          <button className="btn tiny latest" onClick={() => setBack(0)}>Back to the latest lap</button>
+          <button className="btn tiny latest" onClick={() => setBack(0)}>Latest</button>
         )}
       </div>
     )
@@ -261,14 +266,16 @@ export default function RaceCommentary({
     <div className="commentary">
       <div className="track-head">
         <b>Commentary</b>
-        <label className="small muted enrich-toggle">
-          <input type="checkbox" checked={enrich} onChange={(e) => setEnrich(e.target.checked)} />
-          {' '}agent writes it
-        </label>
+        {advanced && (
+          <label className="small muted enrich-toggle">
+            <input type="checkbox" checked={enrich} onChange={(e) => setEnrich(e.target.checked)} />
+            {' '}agent writes it
+          </label>
+        )}
       </div>
       <div className="feed">
         {!feed.length && (
-          <p className="small muted">One line per lap: the biggest change.</p>
+          <p className="small muted">One line per lap.</p>
         )}
         {feed.map((row) => (
           <article key={row.id} className={`feed-row${row.source === 'measured' ? '' : ' from-agent'}`}>
@@ -281,9 +288,11 @@ export default function RaceCommentary({
         ))}
         <div ref={endRef} />
       </div>
-      <p className="small muted">
-        Agent-written lines are outlined. Any line naming a driver or lap not in the session is dropped.
-      </p>
+      {advanced && (
+        <p className="small muted">
+          Agent-written lines are outlined. Any line naming a driver or lap not in the session is dropped.
+        </p>
+      )}
     </div>
   )
 }

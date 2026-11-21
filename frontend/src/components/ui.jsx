@@ -1,4 +1,5 @@
 // Small shared UI pieces used by every page
+import { useAdvanced } from '../data/mlFamiliarity.js'
 
 // Team colors; unknown teams get a stable color from a hash of the name
 const TEAM_COLORS = {
@@ -41,11 +42,35 @@ export function teamColor(team = '') {
   return `hsl(${hash % 360} 58% 44%)`
 }
 
-// Titled box with an optional element on the right (pill, toggle)
-export function Card({ title, right, children, className = '' }) {
+// A small "i" that shows a note on hover or keyboard focus. For second-level detail that is worth
+// keeping within reach but not worth a line on the page.
+export function Info({ children, align = 'left' }) {
+  return (
+    <span className={`info${align === 'right' ? ' right' : ''}`} tabIndex={0}>
+      <span className="info-mark" aria-hidden="true">i</span>
+      <span className="info-tip" role="tooltip">{children}</span>
+    </span>
+  )
+}
+
+// The page-level switch between the plain view and the one with the technical detail. One setting
+// for the whole app, remembered in this browser.
+export function AdvancedToggle() {
+  const [advanced, setAdvanced] = useAdvanced()
+  return (
+    <label className="advanced-toggle">
+      <input type="checkbox" role="switch" checked={advanced} onChange={(event) => setAdvanced(event.target.checked)} />
+      <span className="switch" aria-hidden="true" />
+      Show advanced view
+    </label>
+  )
+}
+
+// Titled box with an optional hover note beside the title and an optional element on the right
+export function Card({ title, info, right, children, className = '' }) {
   return (
     <section className={`card ${className}`}>
-      {(title || right) && <div className="card-head">{title && <h3>{title}</h3>}{right}</div>}
+      {(title || right) && <div className="card-head">{title && <h3>{title}{info && <Info>{info}</Info>}</h3>}{right}</div>}
       {children}
     </section>
   )

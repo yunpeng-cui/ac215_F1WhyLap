@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { useApp } from '../App.jsx'
 import { api } from '../data/api.js'
-import { Card, Loading, Notice } from '../components/ui.jsx'
+import { AdvancedToggle, Card, Loading, Notice } from '../components/ui.jsx'
 import TimingTower from '../components/TimingTower.jsx'
 import ProbabilityChart from '../components/ProbabilityChart.jsx'
 import ModelSwitch, { modelName } from '../components/ModelSwitch.jsx'
@@ -14,7 +14,7 @@ import DriverCard from '../components/DriverCard.jsx'
 import RaceChat from '../components/RaceChat.jsx'
 import { ProgressBuffer, lapCrossings, clock } from '../data/replay.js'
 import StartLights from '../components/StartLights.jsx'
-import { explainable } from '../data/mlFamiliarity.js'
+import { explainable, useAdvanced } from '../data/mlFamiliarity.js'
 
 // How fast race time runs against wall-clock time. A Mexico lap is about 80 seconds, so 4x puts
 // a lap on screen every 20 seconds - fast enough to watch, slow enough to read the commentary.
@@ -46,7 +46,10 @@ const LOOKAHEAD_S = 180
  * The components are the live page's. The clock is the only thing this file adds.
  */
 export default function SimulatedLive() {
-  const { races, raceId, changeRace, inRaceModelId, setInRaceModelId } = useApp()
+  const {
+    races, raceId, changeRace, inRaceModelId, setInRaceModelId, playbackSpeed, setPlaybackSpeed,
+  } = useApp()
+  const [advanced] = useAdvanced()
   const [models, setModels] = useState([])
   // Zero means the field is still on the grid. A lap snapshot becomes visible only after that
   // lap has actually been completed by the race clock.
@@ -54,7 +57,10 @@ export default function SimulatedLive() {
   const [firstAvailableLap, setFirstAvailableLap] = useState(1)
   const [maxLap, setMaxLap] = useState(0)
   const [playing, setPlaying] = useState(false)
-  const [speed, setSpeed] = useState(SPEEDS[0])
+  // The speed is the app-wide preference, so the default chosen in Settings is the one used here
+  // and a change made here is remembered.
+  const speed = SPEEDS.includes(playbackSpeed) ? playbackSpeed : SPEEDS[0]
+  const setSpeed = setPlaybackSpeed
   const [snapshot, setSnapshot] = useState(null)
   const [preRace, setPreRace] = useState(null)
   const [laps, setLaps] = useState([])
@@ -426,30 +432,27 @@ export default function SimulatedLive() {
       lap,
     }))
 
+  // The plain view draws one line per car; the advanced view adds the other models as faint lines.
+  const chartModels = advanced || !snapshot?.models?.includes(activeShort) ? snapshot?.models : [activeShort]
+
   return <div className="stack live-page replay-page">
     <div className="page-head">
-      <div>
-        <div className="eyebrow">Race Replay</div>
-        <h1>A finished race, as it unfolded</h1>
-        <p className="lead">
-          The live page's commentary and models, driven by a race that has already happened. It
-          plays forward only — no scrubbing — so the page and the agent know exactly what they
-          would have known at this lap, and nothing after it.
-        </p>
-      </div>
-      <span className="pill rehearsal">Replay</span>
+      <h1>Race Replay</h1>
+      <AdvancedToggle />
     </div>
 
-    <Notice kind="warning">
-      <b>This is a recording of {race?.name || raceId}, not a live session.</b> The race finished
-      long ago and the result is known; what is on screen is {lap
-        ? <>the state at lap {lap} and the models' beliefs at that lap</>
-        : <>the starting field before any completed-lap prediction is revealed</>}. If you want
-      the session that is actually running now, the
-      {' '}<Link to="/live">Live page</Link> is the one that follows it.
-    </Notice>
+    {advanced && (
+      <Notice kind="warning">
+        <b>This is a recording of {race?.name || raceId}, not a live session.</b> It plays forward
+        only — no scrubbing — so the page and the agent know exactly what they would have known
+        at this lap, and nothing after it. What is on screen is {lap
+          ? <>the state at lap {lap} and the models' beliefs at that lap</>
+          : <>the starting field before any completed-lap prediction is revealed</>}. The
+        {' '}<Link to="/live">Live page</Link> follows the session that is running now.
+      </Notice>
+    )}
 
-    <Card title="Session" right={<span className="small muted">{maxLap ? `${maxLap} laps` : '—'}</span>}>
+    <Card>
       <div className="sim-controls">
         <label>
           <span className="small muted">Race</span>
@@ -460,7 +463,7 @@ export default function SimulatedLive() {
             {playable.map((item) => (
               <option key={item.raceId} value={item.raceId}>
                 {item.season} R{item.round} · {item.name}
-                {item.capabilities?.track ? '' : ' · lap steps only'}
+                {item.capabilities?.track ? '' : ' · no track map'}
               </option>
             ))}
           </select>
@@ -477,14 +480,15 @@ export default function SimulatedLive() {
           ))}
         </div>
         <span className="small muted">
-          {lap ? <>Lap <b>{lap}</b>{maxLap ? ` / ${maxLap}` : ''}</> : <b>Pre-start</b>}
-          {track ? <> · {clock(Math.round(elapsed))} into the race at {speed}× real time</> : ' · stepped by lap (no track artifact)'}
+          {lap ? <>Lap <b>{lap}</b>{maxLap ? ` / ${maxLap}` : ''}</> : <b>Before the start</b>}
+          {track ? <> · {clock(Math.round(elapsed))}</> : null}
+          {advanced && (track ? ` into the race at ${speed}× real time` : ' · stepped by lap (no track artifact)')}
         </span>
       </div>
       {comparable.length > 1 && (
         <div className="chart-controls">
           <ModelSwitch models={comparable} active={inRaceModelId} onSelect={setInRaceModelId} />
-          <span className="small muted">highlighted: {modelName(inRaceModelId)}</span>
+          {advanced && <span className="small muted">highlighted: {modelName(inRaceModelId)}</span>}
         </div>
       )}
       {error && <Notice kind="error">{error}</Notice>}
@@ -536,16 +540,18 @@ export default function SimulatedLive() {
                 pitFlashes={null}
                 onHover={setHovered}
               />
-              <p className="small muted track-caption">
-                Position along the track is measured. Which side a car is drawn on is not: the
-                feed does not report it. The page holds positions only up to the moment the
-                playhead has reached, so nothing later in the race is on this machine to leak.
-              </p>
+              {advanced && (
+                <p className="small muted track-caption">
+                  Position along the track is measured. Which side a car is drawn on is not: the
+                  feed does not report it. The page holds positions only up to the moment the
+                  playhead has reached, so nothing later in the race is on this machine to leak.
+                </p>
+              )}
             </div>
         )}
 
         {!snapshot ? (
-      <Card title="Pre-race outlook" right={<span className="small muted">Expanded pre-race model</span>}>
+      <Card title="Pre-race outlook" right={advanced ? <span className="small muted">Expanded pre-race model</span> : null}>
         {preRace?.drivers?.length ? (
           <div className="prestart-grid">
             {preRace.drivers.slice(0, 5).map((driver) => (
@@ -555,20 +561,22 @@ export default function SimulatedLive() {
               </div>
             ))}
           </div>
-        ) : <div className="empty">Loading the starting grid and pre-race forecast…</div>}
-        <p className="small muted track-caption">
-          These values were produced before lights out. The in-race models take over after the
-          first completed lap, so the two stages are not presented as one continuous model.
-        </p>
+        ) : <div className="empty">Loading…</div>}
+        {advanced && (
+          <p className="small muted track-caption">
+            These values were produced before lights out. The in-race models take over after the
+            first completed lap, so the two stages are not presented as one continuous model.
+          </p>
+        )}
       </Card>
     ) : (
       <>
 
-        <Card title="Win probability through the race">
+        <Card title="Win probability" info={advanced ? null : 'One step per completed lap. Click a line to follow that car.'}>
           <ProbabilityChart
             series={series}
             metric="win"
-            models={snapshot.models}
+            models={chartModels}
             activeModel={activeShort}
             byModel={false}
             totalLaps={maxLap}
@@ -576,10 +584,12 @@ export default function SimulatedLive() {
             selectedId={selected}
             onSelect={setSelected}
           />
-          <p className="small muted track-caption">
-            Only the laps this session has played are drawn. The axis is the full race distance,
-            so the shape does not rescale as it goes.
-          </p>
+          {advanced && (
+            <p className="small muted track-caption">
+              Only the laps this session has played are drawn. The axis is the full race distance,
+              so the shape does not rescale as it goes.
+            </p>
+          )}
         </Card>
 
         <Card title={`Why, at lap ${lap}`}>
@@ -602,7 +612,7 @@ export default function SimulatedLive() {
         <div className="rail-section">
           <div className="track-head">
             <b>Running order</b>
-            <span className="small muted">{track ? 'on track' : `lap ${lap || '—'}`}</span>
+            {!track && <span className="small muted">lap {lap || '—'}</span>}
           </div>
           <RunningOrder order={railOrder} count={5} selectedNumber={selectedNumber}
             onSelect={selectByCar} lap={lap} />
@@ -617,12 +627,12 @@ export default function SimulatedLive() {
                 : null} />
           ) : (
             <div className="commentary paged">
-              <div className="track-head"><b>Commentary</b><span className="small muted">pre-race</span></div>
+              <div className="track-head"><b>Commentary</b></div>
               <article className="feed-row">
                 <span className="feed-lap">GRID</span>
                 <p>{preRace?.drivers?.length
-                  ? `${preRace.drivers.slice().sort((a, b) => a.grid - b.grid).slice(0, 3).map((d) => d.code).join(', ')} start at the front. The expanded pre-race model gives ${preRace.drivers[0].code} the highest win probability at ${(preRace.drivers[0].winProbability * 100).toFixed(1)}%.`
-                  : 'The field is forming on the grid. Pre-race probabilities are loading.'}</p>
+                  ? `${preRace.drivers.slice().sort((a, b) => a.grid - b.grid).slice(0, 3).map((d) => d.code).join(', ')} start at the front. ${preRace.drivers[0].code} is the favourite at ${(preRace.drivers[0].winProbability * 100).toFixed(0)}%.`
+                  : 'The field is forming on the grid.'}</p>
               </article>
             </div>
           )}
@@ -631,15 +641,13 @@ export default function SimulatedLive() {
         <div className="rail-section rail-chat">
           <div className="track-head">
             <b>Race Agent</b>
-            <span className="small muted">through lap {lap || '—'}</span>
+            {advanced && <span className="small muted">through lap {lap || '—'}</span>}
           </div>
           {snapshot ? (
             <RaceChat snapshot={snapshot} activeModel={inRaceModelId}
               mode="simulatedLive" raceId={raceId} />
           ) : (
-            <p className="small muted">
-              The agent answers from the lap on screen, so it waits for the first scored lap.
-            </p>
+            <p className="small muted">Available after the first lap.</p>
           )}
         </div>
       </aside>

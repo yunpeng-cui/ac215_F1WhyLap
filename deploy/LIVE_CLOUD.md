@@ -33,6 +33,16 @@ Historical centre-line manifests used by the animation live at:
 gs://ac215-f1whylap-data/replay-tracks/<season>_<round>/manifest.json
 ```
 
+The runner picks the newest manifest whose `circuit` matches the session, and a circuit with none
+there gets no track map on the Live page. Every manifest built so far is published; after building
+a track for a new circuit or season, publish its manifest too (only `manifest.json` is read):
+
+```
+for d in data/artifacts/replay-tracks/*/; do
+  gcloud storage cp -n "$d/manifest.json" "gs://ac215-f1whylap-data/replay-tracks/$(basename "$d")/manifest.json"
+done
+```
+
 The Job is single-task, has no retries, and runs one execution for the duration of the race. Its
 command materialises `data/artifacts/inrace-live.dvc`, then runs `scripts/live_runner.py` with a
 container-local SQLite database. OpenF1 credentials are job environment variables; do not put
