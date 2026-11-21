@@ -121,8 +121,10 @@ readiness probe then takes that pod out of the Service until it answers again.
 * **Secret before app.** A pod reads its environment only when it starts, so Pulumi creates the
   Secret first. A fingerprint of the secret values is put on the pods, so they are replaced when
   a secret changes and left alone when it does not.
-* **Release check.** Before creating anything, the program asks the Cloud Run site whether
-  `/healthz` exists. An older release without it stops the run in seconds with the reason.
+* **`/healthz` works in the cluster, not on Cloud Run.** Cloud Run reserves that path and answers
+  it with its own 404 page, so the route cannot be tested on the Cloud Run site. The Kubernetes
+  probes call the pod directly, where it answers. An image built before 2026-11-21 has no such
+  route; its pods never become ready and `make k8s-up` fails after Pulumi's wait times out.
 
 ## Limits
 
