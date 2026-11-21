@@ -335,6 +335,7 @@ Three layers, all as JSON log lines (locally in `logs/<target>_<time>.log`, in t
 * [docs/data-versioning.md](docs/data-versioning.md): DVC and version rules, container lineage
 * [docs/deployment.md](docs/deployment.md): Cloud Run, Cloud Build trigger, Race Agent key
 * [docs/monitoring.md](docs/monitoring.md): what is logged, how to read logs and metrics, alerts
+* [docs/kubernetes.md](docs/kubernetes.md): the app on a GKE cluster, manual scaling and what happens when a copy fails, with the commands and recorded logs
 * [docs/demo.md](docs/demo.md): demo flow through the app
 * [docs/frontend-data-contract.md](docs/frontend-data-contract.md): API endpoints and DTOs the frontend relies on
 * [frontend/README.md](frontend/README.md): frontend only

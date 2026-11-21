@@ -1,0 +1,75 @@
+# One command, from nothing to a public address. Started 2026-11-21T19:53:19Z
+
+$ make k8s-up K8S_IMAGE=us-east1-docker.pkg.dev/ac215-f1whylap/whylap/demo:k8s-ms4
+K8S_IMAGE=us-east1-docker.pkg.dev/ac215-f1whylap/whylap/demo:k8s-ms4 PULUMI_BACKEND_URL=gs://ac215-f1whylap-pulumi-state PULUMI_CONFIG_PASSPHRASE= PULUMI_SKIP_UPDATE_CHECK=1 PATH="$PATH:$HOME/google-cloud-sdk/bin" pulumi --cwd deploy/pulumi --color never --stack dev up --yes
+Previewing update (dev):
+ +  pulumi:pulumi:Stack whylap-k8s-dev create
+ +  gcp:container:Cluster cluster create
+ +  gcp:container:NodePool nodes create
+ +  pulumi:providers:kubernetes gke create
+ +  kubernetes:yaml/v2:ConfigGroup namespace create
+ +  kubernetes:core/v1:Secret secrets create
+ +  kubernetes:yaml/v2:ConfigGroup app create
+ +  pulumi:pulumi:Stack whylap-k8s-dev create
+Outputs:
+    cluster_name   : "whylap-k8s"
+    get_credentials: "gcloud container clusters get-credentials whylap-k8s --zone us-east1-b --project ac215-f1whylap"
+    image          : "us-east1-docker.pkg.dev/ac215-f1whylap/whylap/demo:k8s-ms4"
+    node_count     : 3
+    url            : [unknown]
+Resources:
+    + 7 to create
+Updating (dev):
+ +  pulumi:pulumi:Stack whylap-k8s-dev creating (0s)
+ +  gcp:container:Cluster cluster creating (0s)
+ +  gcp:container:Cluster cluster created (369s)
+ +  gcp:container:NodePool nodes creating (0s)
+ +  gcp:container:NodePool nodes created (103s)
+ +  pulumi:providers:kubernetes gke creating (0s)
+ +  pulumi:providers:kubernetes gke created (2s)
+ +  kubernetes:yaml/v2:ConfigGroup namespace creating (0s)
+ +  kubernetes:core/v1:Namespace namespace:whylap creating (0s)
+ +  kubernetes:core/v1:Namespace namespace:whylap creating (0s)
+ +  kubernetes:core/v1:Namespace namespace:whylap creating (0s)
+ +  kubernetes:core/v1:Namespace namespace:whylap created (0.47s)
+ +  kubernetes:core/v1:Secret secrets creating (0s)
+ +  kubernetes:core/v1:Secret secrets creating (0s)
+ +  kubernetes:core/v1:Secret secrets creating (0s)
+ +  kubernetes:core/v1:Secret secrets created (0.38s)
+ +  kubernetes:yaml/v2:ConfigGroup app creating (0s)
+ +  kubernetes:policy/v1:PodDisruptionBudget app:whylap/whylap-app creating (0s)
+ +  kubernetes:core/v1:Service app:whylap/whylap-app creating (0s)
+ +  kubernetes:apps/v1:Deployment app:whylap/whylap-app creating (0s)
+ +  kubernetes:policy/v1:PodDisruptionBudget app:whylap/whylap-app creating (0s)
+ +  kubernetes:policy/v1:PodDisruptionBudget app:whylap/whylap-app creating (0s)
+ +  kubernetes:policy/v1:PodDisruptionBudget app:whylap/whylap-app created (0.38s)
+ +  kubernetes:core/v1:Service app:whylap/whylap-app creating (0s)
+ +  kubernetes:core/v1:Service app:whylap/whylap-app creating (0s) [1/3] Finding Pods to direct traffic to
+ +  kubernetes:apps/v1:Deployment app:whylap/whylap-app creating (1s)
+ +  kubernetes:apps/v1:Deployment app:whylap/whylap-app creating (1s) warning: [MinimumReplicasUnavailable] Deployment does not have minimum availability.
+ +  kubernetes:apps/v1:Deployment app:whylap/whylap-app creating (1s) Waiting for app ReplicaSet to be available (0/2 Pods available)
+ +  kubernetes:apps/v1:Deployment app:whylap/whylap-app creating (11s) warning: [Pod whylap/whylap-app-6f7d6bdd86-8zkwh]: containers with unready status: [app]
+ +  kubernetes:apps/v1:Deployment app:whylap/whylap-app creating (11s) warning: [Pod whylap/whylap-app-6f7d6bdd86-rccbx]: containers with unready status: [app]
+ +  kubernetes:core/v1:Service app:whylap/whylap-app creating (38s) Service initialization complete
+ +  kubernetes:core/v1:Service app:whylap/whylap-app creating (38s)
+ +  kubernetes:core/v1:Service app:whylap/whylap-app created (38s)
+ +  kubernetes:apps/v1:Deployment app:whylap/whylap-app creating (54s) Waiting for app ReplicaSet to be available (1/2 Pods available)
+ +  kubernetes:apps/v1:Deployment app:whylap/whylap-app creating (63s) Deployment initialization complete
+ +  kubernetes:apps/v1:Deployment app:whylap/whylap-app creating (63s)
+ +  kubernetes:apps/v1:Deployment app:whylap/whylap-app created (63s)
+ +  pulumi:pulumi:Stack whylap-k8s-dev created (547s)
+ +  kubernetes:yaml/v2:ConfigGroup namespace created
+ +  kubernetes:yaml/v2:ConfigGroup app created
+Outputs:
+    cluster_name   : "whylap-k8s"
+    get_credentials: "gcloud container clusters get-credentials whylap-k8s --zone us-east1-b --project ac215-f1whylap"
+    image          : "us-east1-docker.pkg.dev/ac215-f1whylap/whylap/demo:k8s-ms4"
+    node_count     : 3
+    url            : "http://34.23.230.189"
+Resources:
+    + 11 created
+Duration: 9m9s
+Fetching cluster endpoint and auth data.
+kubeconfig entry generated for whylap-k8s.
+
+exit code: 0   finished 2026-11-21T20:02:33Z

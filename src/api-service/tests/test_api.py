@@ -20,6 +20,14 @@ def test_optional_demo_password(monkeypatch):
 
 
 # Same, with only the SHA-256 hash of the password configured
+# The Kubernetes probe route answers without credentials even when the demo password is on
+def test_probe_route_skips_demo_password(monkeypatch):
+    monkeypatch.setenv("WHYLAP_DEMO_PASSWORD", "test-secret")
+    assert client.get("/healthz").status_code == 200
+    assert client.get("/healthz").json() == {"status": "ok"}
+    assert client.get("/api/health").status_code == 401  # everything else still needs the password
+
+
 def test_optional_demo_password_hash(monkeypatch):
     monkeypatch.delenv("WHYLAP_DEMO_PASSWORD", raising=False)
     monkeypatch.setenv(

@@ -1,0 +1,32 @@
+# Container failure: stop the server process inside one pod. Recorded 2026-11-21T16:46:25Z
+
+## Before
+
+$ kubectl get pods -n whylap
+NAME                          READY   STATUS    RESTARTS   AGE
+whylap-app-856d9b6d4f-qff6z   1/1     Running   0          3m28s
+whylap-app-856d9b6d4f-zqq27   1/1     Running   0          90s
+
+## Stop the server process (PID 1) in one pod at 16:46:26 UTC; its container exits
+
+$ kubectl exec whylap-app-856d9b6d4f-qff6z -n whylap -- sh -c 'kill -TERM 1'
+
+## Meanwhile the site is called 60 times, every 0.5 s
+requests: 60   answers by status code:  1 000; 59 200;
+
+## After: the same pod, its container restarted by Kubernetes (RESTARTS = 1)
+
+$ kubectl get pods -n whylap
+NAME                          READY   STATUS    RESTARTS      AGE
+whylap-app-856d9b6d4f-qff6z   1/1     Running   1 (37s ago)   4m6s
+whylap-app-856d9b6d4f-zqq27   1/1     Running   0             2m8s
+
+$ kubectl describe pod whylap-app-856d9b6d4f-qff6z -n whylap | grep -A7 'Last State'
+    Last State:     Terminated
+      Reason:       Completed
+      Exit Code:    0
+      Started:      Sat, 21 Nov 2026 11:42:59 -0500
+      Finished:     Sat, 21 Nov 2026 11:46:27 -0500
+    Ready:          True
+    Restart Count:  1
+    Limits:

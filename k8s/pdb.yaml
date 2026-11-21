@@ -1,0 +1,11 @@
+# During planned work on a node (drain, upgrade) at least one pod must stay up
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: whylap-app
+  namespace: whylap
+spec:
+  minAvailable: 1
+  selector:
+    matchLabels:
+      app: whylap-app
