@@ -1,0 +1,85 @@
+# The WhyLap app: one image that serves the API and the built React frontend on port 8080
+# (the same image Cloud Run runs, built from the root Dockerfile).
+#
+# A Deployment keeps `replicas` copies (pods) running. If a pod crashes or is deleted, Kubernetes
+# starts a replacement; with 2 or more copies the others keep answering in the meantime.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: whylap-app
+  namespace: whylap
+  labels:
+    app: whylap-app
+spec:
+  replicas: 2                 # two copies, so one failing pod does not take the site down
+  selector:
+    matchLabels:
+      app: whylap-app         # this Deployment owns the pods carrying this label
+  strategy:
+    type: RollingUpdate       # on a new image, replace pods one at a time
+    rollingUpdate:
+      maxUnavailable: 0       # never drop below the wanted number during an update
+      maxSurge: 1             # start one extra pod, wait until it is ready, then remove an old one
+  template:
+    metadata:
+      labels:
+        app: whylap-app
+    spec:
+      # Prefer putting the copies on different nodes, so losing one node does not lose every copy
+      topologySpreadConstraints:
+        - maxSkew: 1
+          topologyKey: kubernetes.io/hostname
+          whenUnsatisfiable: ScheduleAnyway
+          labelSelector:
+            matchLabels:
+              app: whylap-app
+      terminationGracePeriodSeconds: 20   # time a pod gets to finish open requests before it is stopped
+      containers:
+        - name: app
+          image: whylap-demo            # placeholder; deploy/pulumi puts in the release image
+          ports:
+            - name: http
+              containerPort: 8080
+          env:
+            - name: PORT                # the Dockerfile starts uvicorn on $PORT
+              value: "8080"
+            - name: WHYLAP_EXPLANATION_ROOT   # where the explanation packs are inside the image
+              value: /app/data/artifacts/explanations
+          # Optional settings kept out of git: demo password and the Race Agent's API key.
+          # `optional: true` lets the app start without the Secret (no password, agent disabled).
+          envFrom:
+            - secretRef:
+                name: whylap-secrets
+                optional: true
+          # Requests are what the scheduler reserves per pod; the memory limit is the hard cap
+          # (Cloud Run gives the same image 1 GiB). Measured with `kubectl top pods`: an idle pod
+          # uses about 5m CPU and 260Mi. A first try with 250m CPU left the fifth pod Pending
+          # ("Insufficient cpu"): an e2-medium node offers 940m and GKE's own pods take 300-750m.
+          resources:
+            requests:
+              cpu: 100m
+              memory: 384Mi
+            limits:
+              memory: 1Gi
+          # /healthz needs no password and answers 200 only once the prediction files are in place.
+          # startupProbe: give a new pod up to 60 s to load its files before the other probes begin.
+          startupProbe:
+            httpGet:
+              path: /healthz
+              port: http
+            periodSeconds: 2
+            failureThreshold: 30
+          # readinessProbe: a pod receives traffic from the Service only while this passes.
+          readinessProbe:
+            httpGet:
+              path: /healthz
+              port: http
+            periodSeconds: 5
+            failureThreshold: 2
+          # livenessProbe: if this fails 3 times in a row, the container is restarted.
+          livenessProbe:
+            httpGet:
+              path: /healthz
+              port: http
+            periodSeconds: 10
+            failureThreshold: 3

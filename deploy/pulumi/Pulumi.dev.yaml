@@ -1,0 +1,10 @@
+# Settings of the `dev` stack. Change a value here, run `make k8s-preview` to see the effect,
+# then `make k8s-up` to apply it. No secrets belong in this file.
+config:
+  gcp:project: ac215-f1whylap
+  gcp:zone: us-east1-b # one zone: cheaper than a regional cluster, enough for a demo
+  whylap-k8s:clusterName: whylap-k8s
+  whylap-k8s:nodeCount: "3" # machines in the cluster
+  whylap-k8s:machineType: e2-medium # 2 shared vCPU, 4 GB each
+  whylap-k8s:diskSizeGb: "30"
+encryptionsalt: v1:RGgt6eyrpUs=:v1:qocHUxGm4t/YFxDQ:PTBAKe1fUjFt+9rcf8IOBN/GAz0nGw==

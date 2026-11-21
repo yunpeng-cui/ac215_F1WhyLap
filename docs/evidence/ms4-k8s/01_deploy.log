@@ -1,0 +1,30 @@
+# Deployment on GKE. Recorded 2026-11-21T16:36:56Z
+
+$ kubectl get nodes
+NAME                                        STATUS   ROLES    AGE    VERSION
+gke-whylap-k8s-default-pool-96436913-48vt   Ready    <none>   99s    v1.36.4-gke.2377000
+gke-whylap-k8s-default-pool-96436913-4nnf   Ready    <none>   104s   v1.36.4-gke.2377000
+gke-whylap-k8s-default-pool-96436913-8tq4   Ready    <none>   103s   v1.36.4-gke.2377000
+
+$ kubectl get deployment,pods,service -n whylap -o wide
+NAME                         READY   UP-TO-DATE   AVAILABLE   AGE   CONTAINERS   IMAGES                                                       SELECTOR
+deployment.apps/whylap-app   2/2     2            2           54s   app          us-east1-docker.pkg.dev/ac215-f1whylap/whylap/demo:k8s-ms4   app=whylap-app
+
+NAME                             READY   STATUS    RESTARTS   AGE   IP         NODE                                        NOMINATED NODE   READINESS GATES
+pod/whylap-app-67d6c6597-2464v   1/1     Running   0          54s   10.4.1.4   gke-whylap-k8s-default-pool-96436913-4nnf   <none>           <none>
+pod/whylap-app-67d6c6597-z2pd5   1/1     Running   0          53s   10.4.2.4   gke-whylap-k8s-default-pool-96436913-48vt   <none>           <none>
+
+NAME                 TYPE           CLUSTER-IP       EXTERNAL-IP     PORT(S)        AGE   SELECTOR
+service/whylap-app   LoadBalancer   34.118.238.207   34.23.230.189   80:31212/TCP   55s   app=whylap-app
+
+$ curl -s -o /dev/null -w '%{http_code}' http://34.23.230.189/healthz
+200
+
+$ curl -s http://34.23.230.189/healthz
+{"status":"ok"}
+
+$ curl -s -o /dev/null -w '%{http_code}' http://34.23.230.189/api/health      # no password: refused
+401
+
+$ curl -s -o /dev/null -w '%{http_code}' http://34.23.230.189/                # the site itself asks for the demo login
+401

@@ -7,8 +7,8 @@ separate historical-analysis endpoint and never enter replay responses.
 from __future__ import annotations
 
 import base64
-import hashlib
 import gzip
+import hashlib
 import hmac
 import json
 import os
@@ -24,7 +24,7 @@ import pandas as pd
 from agent import AgentNotConfigured, AgentUpstreamError, RaceAgent
 from fastapi import FastAPI, HTTPException, Query, Request
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import FileResponse, Response
+from fastapi.responses import FileResponse, JSONResponse, Response
 from pydantic import BaseModel, Field
 
 # === Paths: where the served artifacts and the built frontend live ===
@@ -201,6 +201,10 @@ app = FastAPI(title="F1 WhyLap historical predictions API", version="0.2")
 monitoring.install(app)
 
 
+# Route the Kubernetes liveness and readiness probes call (deploy/k8s/deployment.yaml)
+PROBE_PATH = "/healthz"
+
+
 # Optional password for the public demo (HTTP Basic auth); off unless the env var is set
 @app.middleware("http")
 async def optional_demo_password(request: Request, call_next):
@@ -213,6 +217,10 @@ async def optional_demo_password(request: Request, call_next):
     expected_password = os.getenv("WHYLAP_DEMO_PASSWORD")
     expected_password_hash = os.getenv("WHYLAP_DEMO_PASSWORD_SHA256")
     if not expected_password and not expected_password_hash:
+        return await call_next(request)
+    # The Kubernetes probes cannot send credentials, so the probe route alone skips the password.
+    # It returns nothing about the data, only that the process is serving.
+    if request.url.path == PROBE_PATH:
         return await call_next(request)
     expected_user = os.getenv("WHYLAP_DEMO_USER", "whylap")
     header = request.headers.get("authorization", "")
@@ -561,6 +569,17 @@ def api_checks(refresh: bool = False):
 
 
 # === Endpoints ===
+# Probe route for Kubernetes: no password, no logging (it is outside /api/), no data in the answer.
+# 503 until the prediction files are in place, so a pod with a broken image never receives traffic.
+@app.get(PROBE_PATH, include_in_schema=False)
+def healthz():
+    pre_race = (PRERACE_DIR / "features_and_predictions.parquet").exists()
+    in_race = (INRACE_DIR / "predictions.parquet").exists()
+    if pre_race and in_race:
+        return JSONResponse({"status": "ok"})
+    return JSONResponse({"status": "artifacts missing"}, status_code=503)
+
+
 # Liveness + whether the artifacts are installed (used by the compose healthcheck)
 @app.get("/api/health")
 def health():

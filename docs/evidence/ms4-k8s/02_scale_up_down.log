@@ -1,0 +1,56 @@
+# Manual scaling: 2 -> 5 -> 2 replicas. Recorded 2026-11-21T16:43:59Z
+
+## Before
+
+$ kubectl get deployment whylap-app -n whylap
+NAME         READY   UP-TO-DATE   AVAILABLE   AGE
+whylap-app   2/2     2            2           7m57s
+
+$ kubectl get pods -n whylap -o wide
+NAME                          READY   STATUS    RESTARTS   AGE   IP          NODE                                        NOMINATED NODE   READINESS GATES
+whylap-app-856d9b6d4f-nxdtf   1/1     Running   0          57s   10.4.0.16   gke-whylap-k8s-default-pool-96436913-8tq4   <none>           <none>
+whylap-app-856d9b6d4f-qff6z   1/1     Running   0          62s   10.4.2.6    gke-whylap-k8s-default-pool-96436913-48vt   <none>           <none>
+
+## Scale up to 5
+
+$ kubectl scale deployment whylap-app -n whylap --replicas=5
+deployment.apps/whylap-app scaled
+
+$ kubectl rollout status deployment/whylap-app -n whylap --timeout=180s
+Waiting for deployment "whylap-app" rollout to finish: 2 out of 5 new replicas have been updated...
+Waiting for deployment "whylap-app" rollout to finish: 2 of 5 updated replicas are available...
+Waiting for deployment "whylap-app" rollout to finish: 3 of 5 updated replicas are available...
+Waiting for deployment "whylap-app" rollout to finish: 4 of 5 updated replicas are available...
+deployment "whylap-app" successfully rolled out
+
+$ kubectl get deployment whylap-app -n whylap
+NAME         READY   UP-TO-DATE   AVAILABLE   AGE
+whylap-app   5/5     5            5           8m5s
+
+$ kubectl get pods -n whylap -o wide
+NAME                          READY   STATUS    RESTARTS   AGE   IP          NODE                                        NOMINATED NODE   READINESS GATES
+whylap-app-856d9b6d4f-2tz95   1/1     Running   0          7s    10.4.1.7    gke-whylap-k8s-default-pool-96436913-4nnf   <none>           <none>
+whylap-app-856d9b6d4f-75c7r   1/1     Running   0          7s    10.4.2.7    gke-whylap-k8s-default-pool-96436913-48vt   <none>           <none>
+whylap-app-856d9b6d4f-gcnt5   1/1     Running   0          7s    10.4.1.6    gke-whylap-k8s-default-pool-96436913-4nnf   <none>           <none>
+whylap-app-856d9b6d4f-nxdtf   1/1     Running   0          64s   10.4.0.16   gke-whylap-k8s-default-pool-96436913-8tq4   <none>           <none>
+whylap-app-856d9b6d4f-qff6z   1/1     Running   0          69s   10.4.2.6    gke-whylap-k8s-default-pool-96436913-48vt   <none>           <none>
+
+## Scale down to 2
+
+$ kubectl scale deployment whylap-app -n whylap --replicas=2
+deployment.apps/whylap-app scaled
+
+$ kubectl get deployment whylap-app -n whylap
+NAME         READY   UP-TO-DATE   AVAILABLE   AGE
+whylap-app   2/2     2            2           8m36s
+
+$ kubectl get pods -n whylap -o wide
+NAME                          READY   STATUS    RESTARTS   AGE    IP          NODE                                        NOMINATED NODE   READINESS GATES
+whylap-app-856d9b6d4f-nxdtf   1/1     Running   0          95s    10.4.0.16   gke-whylap-k8s-default-pool-96436913-8tq4   <none>           <none>
+whylap-app-856d9b6d4f-qff6z   1/1     Running   0          100s   10.4.2.6    gke-whylap-k8s-default-pool-96436913-48vt   <none>           <none>
+
+## What Kubernetes recorded for these two commands
+
+$ kubectl get events -n whylap --sort-by=.lastTimestamp | grep -E 'from 2 to 5|from 5 to 2'
+38s         Normal    ScalingReplicaSet      deployment/whylap-app              Scaled up replica set whylap-app-856d9b6d4f from 2 to 5
+30s         Normal    ScalingReplicaSet      deployment/whylap-app              Scaled down replica set whylap-app-856d9b6d4f from 5 to 2

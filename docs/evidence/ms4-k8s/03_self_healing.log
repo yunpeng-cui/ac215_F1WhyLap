@@ -1,0 +1,39 @@
+# Self-healing: delete one of the 2 pods while the site is being called twice a second. Recorded 2026-11-21T16:44:50Z
+
+## Before
+
+$ kubectl get pods -n whylap -o wide
+NAME                          READY   STATUS    RESTARTS   AGE    IP          NODE                                        NOMINATED NODE   READINESS GATES
+whylap-app-856d9b6d4f-nxdtf   1/1     Running   0          107s   10.4.0.16   gke-whylap-k8s-default-pool-96436913-8tq4   <none>           <none>
+whylap-app-856d9b6d4f-qff6z   1/1     Running   0          112s   10.4.2.6    gke-whylap-k8s-default-pool-96436913-48vt   <none>           <none>
+
+## Delete one pod (16:44:55 UTC)
+
+$ kubectl delete pod whylap-app-856d9b6d4f-nxdtf -n whylap --wait=false
+pod "whylap-app-856d9b6d4f-nxdtf" deleted from whylap namespace
+
+$ kubectl get pods -n whylap -o wide
+NAME                          READY   STATUS    RESTARTS   AGE    IP         NODE                                        NOMINATED NODE   READINESS GATES
+whylap-app-856d9b6d4f-qff6z   1/1     Running   0          2m1s   10.4.2.6   gke-whylap-k8s-default-pool-96436913-48vt   <none>           <none>
+whylap-app-856d9b6d4f-zqq27   0/1     Running   0          3s     10.4.1.8   gke-whylap-k8s-default-pool-96436913-4nnf   <none>           <none>
+
+## 25 seconds later
+
+$ kubectl get pods -n whylap -o wide
+NAME                          READY   STATUS    RESTARTS   AGE     IP         NODE                                        NOMINATED NODE   READINESS GATES
+whylap-app-856d9b6d4f-qff6z   1/1     Running   0          2m23s   10.4.2.6   gke-whylap-k8s-default-pool-96436913-48vt   <none>           <none>
+whylap-app-856d9b6d4f-zqq27   1/1     Running   0          25s     10.4.1.8   gke-whylap-k8s-default-pool-96436913-4nnf   <none>           <none>
+
+$ kubectl get deployment whylap-app -n whylap
+NAME         READY   UP-TO-DATE   AVAILABLE   AGE
+whylap-app   2/2     2            2           9m19s
+
+## Calls to http://34.23.230.189/healthz during the test, every 0.5 s
+requests: 50   answers by status code:  50 200;
+first call 16:44:50 UTC, last call 16:45:21 UTC
+
+## What Kubernetes recorded
+
+$ kubectl get events -n whylap --sort-by=.lastTimestamp | grep -E 'Killing|SuccessfulCreate' | tail -2
+25s         Normal    Killing                pod/whylap-app-856d9b6d4f-nxdtf    Stopping container app
+25s         Normal    SuccessfulCreate       replicaset/whylap-app-856d9b6d4f   Created pod: whylap-app-856d9b6d4f-zqq27

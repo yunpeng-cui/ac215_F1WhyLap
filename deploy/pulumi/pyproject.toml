@@ -1,0 +1,11 @@
+[project]
+name = "whylap-k8s-infra"
+version = "0.1.0"
+description = "Pulumi program for the WhyLap Kubernetes deployment"
+requires-python = ">=3.11"
+dependencies = [
+    "pulumi>=3.0.0,<4.0.0",
+    "pulumi-gcp>=8.0.0,<10.0.0",
+    "pulumi-kubernetes>=4.18.0,<5.0.0",
+    "pyyaml>=6.0",
+]

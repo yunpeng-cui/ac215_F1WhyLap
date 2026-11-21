@@ -1,0 +1,63 @@
+# One command, delete everything. Started 2026-11-21T20:04:07Z
+
+$ make k8s-down
+PULUMI_BACKEND_URL=gs://ac215-f1whylap-pulumi-state PULUMI_CONFIG_PASSPHRASE= PULUMI_SKIP_UPDATE_CHECK=1 PATH="$PATH:$HOME/google-cloud-sdk/bin" pulumi --cwd deploy/pulumi --color never --stack dev destroy --yes
+Previewing destroy (dev):
+ -  kubernetes:policy/v1:PodDisruptionBudget app:whylap/whylap-app delete
+ -  kubernetes:core/v1:Service app:whylap/whylap-app delete
+ -  kubernetes:apps/v1:Deployment app:whylap/whylap-app delete
+ -  kubernetes:yaml/v2:ConfigGroup app delete
+ -  kubernetes:core/v1:Secret secrets delete
+ -  kubernetes:core/v1:Namespace namespace:whylap delete
+ -  pulumi:providers:kubernetes gke delete
+ -  gcp:container:NodePool nodes delete
+ -  kubernetes:yaml/v2:ConfigGroup namespace delete
+ -  gcp:container:Cluster cluster delete
+ -  pulumi:pulumi:Stack whylap-k8s-dev delete
+    pulumi:pulumi:Stack whylap-k8s-dev
+ -  pulumi:pulumi:Stack whylap-k8s-dev delete
+Resources:
+    - 11 to delete
+Destroying (dev):
+ -  kubernetes:policy/v1:PodDisruptionBudget app:whylap/whylap-app deleting (0s)
+ -  kubernetes:core/v1:Service app:whylap/whylap-app deleting (0s)
+ -  kubernetes:apps/v1:Deployment app:whylap/whylap-app deleting (0s)
+ -  kubernetes:policy/v1:PodDisruptionBudget app:whylap/whylap-app deleting (0s)
+ -  kubernetes:policy/v1:PodDisruptionBudget app:whylap/whylap-app deleted (0.62s)
+ -  kubernetes:core/v1:Service app:whylap/whylap-app deleting (0s) Resource scheduled for deletion
+ -  kubernetes:apps/v1:Deployment app:whylap/whylap-app deleting (1s) Resource scheduled for deletion
+ -  kubernetes:apps/v1:Deployment app:whylap/whylap-app deleting (2s)
+ -  kubernetes:apps/v1:Deployment app:whylap/whylap-app deleted (2s)
+ -  kubernetes:core/v1:Service app:whylap/whylap-app deleting (6s) warning: SyncLoadBalancerFailed: Error syncing load balancer: failed to delete load balancer: [googleapi: Error 400: The resource 'projects/ac215-f1whylap/regions/us-east1/forwardingRules/a4375fdae9b7446eab80a8f8f88cc3f7' is not ready, resourceNotReady, googleapi: Error 400: The resource 'projects/ac215-f1whylap/global/firewalls/k8s-fw-a4375fdae9b7446eab80a8f8f88cc3f7-deny' is not ready, resourceNotReady]
+ -  kubernetes:core/v1:Service app:whylap/whylap-app deleting (6s) warning: SyncLoadBalancerFailed: Error syncing load balancer: failed to delete load balancer: googleapi: Error 400: The resource 'projects/ac215-f1whylap/regions/us-east1/forwardingRules/a4375fdae9b7446eab80a8f8f88cc3f7' is not ready, resourceNotReady
+ -  kubernetes:core/v1:Service app:whylap/whylap-app deleting (27s) warning: SyncLoadBalancerFailed: Error syncing load balancer: failed to delete load balancer: googleapi: Error 400: The resource 'projects/ac215-f1whylap/global/firewalls/k8s-fw-a4375fdae9b7446eab80a8f8f88cc3f7' is not ready, resourceNotReady
+ -  kubernetes:core/v1:Service app:whylap/whylap-app deleting (28s)
+ -  kubernetes:core/v1:Service app:whylap/whylap-app deleted (28s)
+ -  kubernetes:yaml/v2:ConfigGroup app deleting (0s)
+ -  kubernetes:core/v1:Secret secrets deleting (0s)
+ -  kubernetes:core/v1:Secret secrets deleting (0s)
+ -  kubernetes:core/v1:Secret secrets deleted (0.47s)
+ -  kubernetes:core/v1:Namespace namespace:whylap deleting (0s)
+ -  kubernetes:core/v1:Namespace namespace:whylap deleting (0s) Resource scheduled for deletion
+ -  kubernetes:core/v1:Namespace namespace:whylap deleting (11s)
+ -  kubernetes:core/v1:Namespace namespace:whylap deleted (11s)
+ -  pulumi:providers:kubernetes gke deleting (0s)
+ -  pulumi:providers:kubernetes gke deleted (0.33s)
+ -  gcp:container:NodePool nodes deleting (0s)
+ -  gcp:container:NodePool nodes deleted (172s)
+ -  kubernetes:yaml/v2:ConfigGroup namespace deleting (0s)
+ -  gcp:container:Cluster cluster deleting (0s)
+ -  gcp:container:Cluster cluster deleted (294s)
+ -  pulumi:pulumi:Stack whylap-k8s-dev deleting (0s)
+    pulumi:pulumi:Stack whylap-k8s-dev
+ -  pulumi:pulumi:Stack whylap-k8s-dev deleted (0.63s)
+Resources:
+    - 11 deleted
+Duration: 8m34s
+The resources in the stack have been deleted, but the history and configuration associated with the stack are still maintained.
+If you want to remove the stack completely, run `pulumi stack rm dev`.
+
+exit code: 0   finished 2026-11-21T20:12:44Z
+
+$ gcloud container clusters list --project ac215-f1whylap
+(empty: no cluster)

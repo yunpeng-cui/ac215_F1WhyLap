@@ -1,6 +1,7 @@
 # Shortcuts for the commands we use most. Each one is just the command underneath.
 
-.PHONY: run app pipeline explain publish checks monitoring-setup logs-errors logs-checks verify test data-pull data-push data-status down clean
+.PHONY: run app pipeline explain publish checks monitoring-setup logs-errors logs-checks verify test data-pull data-push data-status down clean \
+        k8s-up k8s-down k8s-preview k8s-init k8s-status k8s-scale
 
 SHELL := /bin/bash
 
@@ -48,6 +49,51 @@ logs-errors:
 # Last data and model check results from Cloud Logging
 logs-checks:
 	gcloud logging read 'jsonPayload.event=("data_check" OR "model_check" OR "checks_done")' --project ac215-f1whylap --limit 30 --format='value(timestamp,severity,jsonPayload.message)'
+
+# --- Kubernetes on GKE (docs/kubernetes.md). The cluster costs money while it exists: `make k8s-down` ---
+# Everything is one Pulumi program, deploy/pulumi/__main__.py: the cluster, the secret and the app (k8s/*.yaml).
+K8S_PROJECT ?= ac215-f1whylap
+K8S_STATE_BUCKET ?= ac215-f1whylap-pulumi-state
+REPLICAS ?= 2
+
+# How every Pulumi command below is called:
+#   PULUMI_BACKEND_URL        the bucket where Pulumi records what it created (shared by the team, no `pulumi login`)
+#   PULUMI_CONFIG_PASSPHRASE  empty: the state bucket is private and no secret is typed into Pulumi config
+#   PATH                      adds the folder gcloud installs gke-gcloud-auth-plugin into (the cluster login)
+PULUMI_CLI = PULUMI_BACKEND_URL=gs://$(K8S_STATE_BUCKET) PULUMI_CONFIG_PASSPHRASE= PULUMI_SKIP_UPDATE_CHECK=1 \
+             PATH="$$PATH:$$HOME/google-cloud-sdk/bin" pulumi --cwd deploy/pulumi --color never
+PULUMI = $(PULUMI_CLI) --stack dev
+
+# ONE COMMAND: latest release (the image Cloud Run serves) -> cluster, secret, app, public address.
+# Creates what is missing and changes only what differs, so it is safe to run again.  Another image: K8S_IMAGE=...
+# The last line points kubectl at the cluster, for the scale commands below.
+k8s-up:
+	K8S_IMAGE=$(K8S_IMAGE) $(PULUMI) up --yes
+	@eval "$$($(PULUMI) stack output get_credentials)"
+
+# ONE COMMAND: delete the app, its load balancer and the cluster, so nothing keeps costing money
+k8s-down:
+	$(PULUMI) destroy --yes
+
+# Show what `make k8s-up` would create, change or delete, without doing it
+k8s-preview:
+	K8S_IMAGE=$(K8S_IMAGE) $(PULUMI) preview
+
+# Once per Google Cloud project: create the state bucket and the `dev` stack
+k8s-init:
+	gcloud storage buckets describe gs://$(K8S_STATE_BUCKET) --project $(K8S_PROJECT) >/dev/null 2>&1 || \
+	  gcloud storage buckets create gs://$(K8S_STATE_BUCKET) --project $(K8S_PROJECT) --location us-east1 --uniform-bucket-level-access
+	$(PULUMI_CLI) stack select dev --create
+
+# What runs, how many copies, and on which node
+k8s-status:
+	kubectl get deployment,pods,service -n whylap -o wide
+
+# Ask for more or fewer copies by hand:  make k8s-scale REPLICAS=5
+k8s-scale:
+	kubectl scale deployment whylap-app -n whylap --replicas=$(REPLICAS)
+	kubectl rollout status deployment/whylap-app -n whylap --timeout=300s
+	kubectl get pods -n whylap -o wide
 
 # Validate the resolved compose configuration
 verify:

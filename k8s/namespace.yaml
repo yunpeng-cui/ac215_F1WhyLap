@@ -1,0 +1,5 @@
+# Everything WhyLap runs in its own namespace, so it can be listed and deleted as one unit
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: whylap
