@@ -1,6 +1,6 @@
 # Shortcuts for the commands we use most. Each one is just the command underneath.
 
-.PHONY: run app pipeline explain publish checks monitoring-setup logs-errors logs-checks verify test test-cov test-integration test-system data-pull data-push data-status down clean \
+.PHONY: run app pipeline explain publish checks monitoring-setup logs-errors logs-checks verify test test-cov test-integration test-system test-e2e data-pull data-push data-status down clean \
         k8s-up k8s-down k8s-preview k8s-init k8s-status k8s-scale
 
 SHELL := /bin/bash
@@ -127,6 +127,12 @@ test-integration:
 	cd src/data-collector && uv run pytest -q -m integration
 test-system:
 	cd src/api-service && WHYLAP_EXPLANATION_ROOT=$(PWD)/data/artifacts/explanations uv run pytest -q -m system
+
+# Browser-level end-to-end. Builds the bundle, starts the API on 8111 and drives a real
+# Chromium through it - `frontend/playwright.config.js` does all three. Needs the artifacts
+# (make data-pull) and, once per machine, `npm run e2e:install` for the browser itself.
+test-e2e:
+	cd frontend && npx playwright test
 
 # Frozen artifacts: restore from GCS, publish to GCS, compare with GCS
 data-pull:

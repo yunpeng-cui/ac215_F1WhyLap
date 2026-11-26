@@ -69,3 +69,8 @@ pytest-cache-files-*/
 coverage.xml
 junit.xml
 htmlcov/
+
+# Playwright: the browser suite writes its report, traces, screenshots and videos here
+frontend/e2e-results/
+frontend/playwright-report/
+frontend/test-results/

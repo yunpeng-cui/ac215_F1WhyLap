@@ -166,11 +166,91 @@ jobs:
         working-directory: frontend
         run: npm run build
 
+  # Browser-level end-to-end: a real Chromium driving the production bundle, served by the real
+  # API from the real restored artifacts. The three suites above can all pass while the page a
+  # viewer is served is blank - a component that throws during render, a bundle built against
+  # the wrong API base URL, a static mount that 404s a deep link. Nothing but a browser sees it.
+  #
+  # Same credential requirement as `api-service`, for the same reason: there is no page worth
+  # testing without the predictions behind it.
+  e2e:
+    name: e2e (browser)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Is there a credential to restore data with?
+        id: creds
+        run: |
+          if [ -n "${{ secrets.GCP_SA_KEY }}" ]; then
+            echo "available=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "available=false" >> "$GITHUB_OUTPUT"
+            echo "::warning title=E2E skipped::GCP_SA_KEY is not set, so the DVC artifacts             cannot be restored and the browser suite has no race to replay. See docs/TESTING.md."
+          fi
+
+      - uses: actions/setup-node@v4
+        if: steps.creds.outputs.available == 'true'
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - uses: astral-sh/setup-uv@v5
+        if: steps.creds.outputs.available == 'true'
+        with:
+          enable-cache: true
+          cache-dependency-glob: src/api-service/uv.lock
+
+      - uses: actions/setup-python@v5
+        if: steps.creds.outputs.available == 'true'
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+
+      - uses: google-github-actions/auth@v2
+        if: steps.creds.outputs.available == 'true'
+        with:
+          credentials_json: ${{ secrets.GCP_SA_KEY }}
+
+      - name: Restore the versioned artifacts
+        if: steps.creds.outputs.available == 'true'
+        run: uvx --from 'dvc[gs]' dvc pull
+
+      - name: Install the API exactly as locked
+        if: steps.creds.outputs.available == 'true'
+        working-directory: src/api-service
+        run: uv sync --frozen
+
+      - name: Install the frontend and its browser
+        if: steps.creds.outputs.available == 'true'
+        working-directory: frontend
+        run: |
+          npm ci
+          npx playwright install --with-deps chromium
+
+      # `playwright.config.js` builds the bundle and starts uvicorn itself, so this one command
+      # covers the whole shape: production build, real API, real data, real browser.
+      - name: Run the browser suite
+        if: steps.creds.outputs.available == 'true'
+        working-directory: frontend
+        run: npx playwright test
+
+      # The HTML report carries the trace, screenshot and video of anything that failed, which
+      # is the difference between a readable failure and reproducing a race replay by hand.
+      - name: Keep the report
+        if: always() && steps.creds.outputs.available == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: e2e-report
+          path: frontend/e2e-results
+          if-no-files-found: warn
+
   # One place to look for the verdict, and the thing branch protection can require.
   summary:
     name: all tests
     runs-on: ubuntu-latest
-    needs: [packages, api, frontend]
+    needs: [packages, api, frontend, e2e]
     if: always()
     steps:
       - name: Report
@@ -180,6 +260,7 @@ jobs:
           echo "| backend packages | ${{ needs.packages.result }} |" >> "$GITHUB_STEP_SUMMARY"
           echo "| api-service | ${{ needs.api.result }} |" >> "$GITHUB_STEP_SUMMARY"
           echo "| frontend | ${{ needs.frontend.result }} |" >> "$GITHUB_STEP_SUMMARY"
+          echo "| e2e (browser) | ${{ needs.e2e.result }} |" >> "$GITHUB_STEP_SUMMARY"
           echo "" >> "$GITHUB_STEP_SUMMARY"
           echo "Coverage floor: ${{ env.COVERAGE_FLOOR }}% per package, enforced by \
           \`--cov-fail-under\`. Reports are attached to this run as artifacts." >> "$GITHUB_STEP_SUMMARY"
@@ -187,5 +268,6 @@ jobs:
         if: >-
           needs.packages.result != 'success' ||
           needs.frontend.result != 'success' ||
-          (needs.api.result != 'success' && needs.api.result != 'skipped')
+          (needs.api.result != 'success' && needs.api.result != 'skipped') ||
+          (needs.e2e.result != 'success' && needs.e2e.result != 'skipped')
         run: exit 1

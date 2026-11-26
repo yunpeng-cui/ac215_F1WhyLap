@@ -1,6 +1,6 @@
 # Testing
 
-612 tests across five suites, run on every push and every pull request by
+626 tests across six suites, run on every push and every pull request by
 [`.github/workflows/tests.yml`](../.github/workflows/tests.yml).
 
 | suite | tests | coverage | floor |
@@ -10,6 +10,7 @@
 | `src/data-collector` | 116 | **53.6%** | 50% |
 | `src/api-service` | 65 | **76.0%** (measured locally — see below) | 50% |
 | `frontend` | 22 | not counted | — |
+| `frontend/e2e` (browser) | 14 | not counted | — |
 
 The first three figures are read off a CI run, not a laptop, because they are the ones that are
 reproducible. `api-service` is measured locally: without the `GCP_SA_KEY` secret CI skips that
@@ -31,7 +32,8 @@ aggregate read 66% while `data-collector` sat at 41.6%.
 |---|---|
 | Python test runner | **pytest** |
 | Python coverage | **pytest-cov** / coverage.py, configured by [`.coveragerc`](../.coveragerc) |
-| Frontend | **Vitest** with jsdom |
+| Frontend unit | **Vitest** with jsdom |
+| Browser end-to-end | **Playwright** driving Chromium |
 | CI | **GitHub Actions** |
 
 Each of the four Python packages is its own `uv` project with its own lock file, so each is
@@ -51,7 +53,7 @@ that put `data-collector` under the floor and prompted the tests that now carry 
 Branch coverage is on (`branch = True`): a line that only ever runs down one side of an `if` is
 half-tested, and statement coverage cannot say so.
 
-## The three levels
+## The levels
 
 They are separated by **pytest markers**, so each can be run on its own, and live in the package
 whose dependencies they need.
@@ -60,7 +62,7 @@ whose dependencies they need.
 
 One function or class, with inputs the test builds. No network, no artifacts, no clock.
 
-Most of the 612 are these. Examples worth reading:
+Most of the 626 are these. Examples worth reading:
 
 - `src/data-processor/tests/test_process_inrace.py` — the feature contract, column by column.
 - `src/model-trainer/tests/test_weekly_job.py` — which races the scheduled loop offers the
@@ -105,7 +107,52 @@ being tested.
 make test-system
 ```
 
-### Frontend
+### End-to-end — Playwright, in a real browser
+
+`frontend/e2e/`, fourteen specs driving Chromium through the pages a viewer actually uses.
+
+Served the way the deploy serves it: `npm run build` produces `dist/`, and the **API serves that
+bundle itself** on one origin, which is what `FRONTEND_DIST` in `main.py` is for. Driving the
+Vite dev server and its `/api` proxy instead would be testing a shape that is never shipped, and
+would hide anything the production build does differently from the dev transform.
+`playwright.config.js` does the build, starts uvicorn on port 8111 and waits for `/api/health`,
+so one command covers production build, real API, real restored artifacts, real browser.
+
+Port 8111 rather than 8000, and `reuseExistingServer: false`: a server already listening is a
+server whose `dist/` was built from other code, and silently testing that is the one failure
+this level exists to prevent.
+
+What only a browser can see:
+
+- **The bundle boots at all.** A component that throws during render, or a build whose API base
+  URL is wrong, produces a page that looks structurally perfect and is empty. Every spec also
+  fails on any uncaught exception in the page and on any 5xx behind it — `e2e/fixtures.js`
+  attaches that check automatically rather than leaving it to be opted into.
+- **A deep link.** `/replay` typed into the address bar never touches the client router; it works
+  only because the API's catch-all returns `index.html`. Break the static mount and every spec
+  that navigates by clicking still passes.
+- **The replay journey.** Pick a race, step a lap, and the lap counter, the rail's top five and
+  the full timing tower must all agree — three separate requests, each built from the one before.
+- **Layout that is load-bearing.** The rail is `position: sticky` above 1180px and static below.
+  Whether sticky *takes effect* depends on `align-items: start` three rules away: an element
+  stretched to its container's height has nothing to stick within, so the CSS reads correct and
+  the rail scrolls away anyway. Only a browser computes that.
+- **What the page tells the agent.** The API's tool layer refuses anything past `context.lap` —
+  but for *the lap the page sent*. A page sending a stale lap is gated perfectly against the
+  wrong number, and every server test still passes. The spec steps two laps and asserts the
+  outgoing request carries lap 2 and the gated mode, with the agent stubbed so the assertion is
+  about the request rather than about a sentence that varies per run.
+
+```bash
+make data-pull          # the artifacts, as for the system tests
+npm --prefix frontend run e2e:install   # once per machine: the Chromium build, ~130 MB
+make test-e2e
+```
+
+A failure leaves a trace, a screenshot and a video under `frontend/e2e-results/`, uploaded by
+CI as a run artifact. `npx playwright show-trace <path>` replays it step by step.
+
+### Frontend unit
 
 `frontend/src/data/*.test.js`, run by Vitest. Logic rather than pixels: the replay clock and lap
 arithmetic, the deterministic commentary layer that the page falls back to when the language
@@ -116,9 +163,10 @@ wrong lap gates correctly against the wrong number, which is indistinguishable f
 ## Running them
 
 ```bash
-make data-pull      # once: 24 api-service tests read real artifacts
-make test           # every suite, including the frontend
+make data-pull      # once: the api-service, system and browser tests read real artifacts
+make test           # every Python suite, plus the frontend unit tests
 make test-cov       # the same, with the 50% floor CI enforces
+make test-e2e       # the browser suite (see the one-off install above)
 ```
 
 One package at a time:
@@ -151,7 +199,7 @@ uv run pytest tests --cov=. --cov-config=../../.coveragerc --cov-report=term-mis
 
 ## What CI does
 
-Four jobs, on every push and pull request:
+Five jobs, on every push and pull request:
 
 1. **`packages`** — a matrix over `data-collector`, `data-processor`, `model-trainer`. These need
    no credentials and no data: their tests build their own inputs. `fail-fast` is off so one
@@ -159,31 +207,47 @@ Four jobs, on every push and pull request:
 2. **`api-service`** — restores the DVC artifacts, then runs the suite. See below.
 3. **`frontend`** — Vitest, then a production `vite build`, because a suite that passes against
    code that does not compile is not a gate.
-4. **`summary`** — one status to require in branch protection.
+4. **`e2e (browser)`** — restores the artifacts, installs Chromium, and runs Playwright, which
+   builds the bundle and starts the API itself. Same credential requirement as `api-service`:
+   there is no page worth testing without the predictions behind it. The HTML report, carrying
+   the trace, screenshot and video of anything that failed, is uploaded as a run artifact.
+5. **`summary`** — one status to require in branch protection.
 
 Each job fails on `--cov-fail-under=50` and uploads `coverage.xml` and `junit.xml` as run
 artifacts, so a failing run is readable without reproducing it.
 
-### The one thing CI needs that is not in the repository
+### The credential CI needs, and what it can do
 
-24 of the 65 api-service tests read the DVC-tracked artifacts — real predictions, explanation
-packs, the processed table. Restoring them needs read access to
+24 of the 65 api-service tests, and all 14 browser tests, read the DVC-tracked artifacts - real
+predictions, explanation packs, the processed table. Restoring them needs read access to
 `gs://ac215-f1whylap-data`, which means a service-account key in a repository secret named
 `GCP_SA_KEY`.
 
-**Without it the `api-service` job skips itself** and annotates the run saying so, rather than
-running a crippled version and reporting a coverage figure for a third of the service. The other
-three packages and the frontend still run and still enforce their floors. To turn it on:
+**This is configured.** The identity is `whylap-ci-reader@ac215-f1whylap.iam.gserviceaccount.com`,
+and it holds exactly one role: `roles/storage.objectViewer`, bound **on that bucket** rather than
+at project level. It can read the artifacts and nothing else - it cannot write to the bucket,
+cannot see any other bucket, and has no permission anywhere else in the project. The pipeline's
+own account (`whylap-pipeline`, `objectAdmin`) is the one that writes, and it is deliberately not
+the one CI holds: a key in a repository secret is a key on every runner that builds a branch.
+
+**If the secret is absent, the `api-service` and `e2e` jobs skip themselves** and annotate the run
+saying so, rather than running a crippled version and reporting a coverage figure for a third of
+the service. The other three packages and the frontend unit tests still run and still enforce
+their floors. To rotate it:
 
 ```bash
 gcloud iam service-accounts keys create key.json \
-  --iam-account=<reader>@ac215-f1whylap.iam.gserviceaccount.com
-# GitHub → Settings → Secrets and variables → Actions → New repository secret
-#   name: GCP_SA_KEY     value: the contents of key.json
+  --iam-account=whylap-ci-reader@ac215-f1whylap.iam.gserviceaccount.com
+gh secret set GCP_SA_KEY --repo yunpeng-cui/ac215_F1WhyLap < key.json
 rm key.json
+
+# then retire the previous one, which is still valid until it is deleted
+gcloud iam service-accounts keys list \
+  --iam-account=whylap-ci-reader@ac215-f1whylap.iam.gserviceaccount.com
 ```
 
-A read-only account is enough; nothing in CI writes to the bucket.
+Setting the secret needs **admin** on the repository, which is a different permission from being
+able to push to it.
 
 ## Things these tests have caught
 
@@ -209,9 +273,17 @@ Stated rather than left to be discovered:
 - **`collect.py` and `collect_sessions.py` are download loops** and are covered only where their
   logic is — parsing, retry, flag derivation. The FastF1 calls themselves are not exercised;
   testing them would mean asserting that a mock was called.
-- **The frontend's components are not rendered in tests.** The logic they read is covered; the
-  rendering is checked by the production build and by hand. The brief puts the coverage floor on
-  the API and backend, and that is where the effort went.
+- **The frontend's components have no isolated render tests.** They are exercised end to end by
+  the browser suite, which is the better check for this app, but there is nothing in between: a
+  component cannot be driven through its props without standing up the whole page. The brief
+  puts the coverage floor on the API and backend, and that is where the measured effort went.
+- **One browser, two viewports.** Chromium at 1440 and 1024 wide. Firefox, WebKit and a phone
+  viewport are a `projects` entry away in `playwright.config.js` and are not currently run;
+  nothing in the suite would catch a bug specific to Safari.
+- **The browser suite does not exercise a real language model.** The agent is stubbed, so the
+  assertion is about the request the page sends - the half the server cannot check. That the
+  server then refuses a future lap is covered by `test_agent.py` and the system tests; no single
+  test spans both halves.
 - **`src/api-service/agent.py` is at 76.9%**, with the uncovered part being the branches that need
   a live language-model response. The tool layer's gate — the part that matters — is covered by
   `test_agent.py` and by the system tests.
