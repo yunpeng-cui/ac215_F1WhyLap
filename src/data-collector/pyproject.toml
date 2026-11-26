@@ -15,7 +15,16 @@ dependencies = [
 [dependency-groups]
 dev = [
     "pytest>=9.2.0",
+    "pytest-cov>=7.0.0",
 ]
 
 [tool.pytest.ini_options]
 pythonpath = ["."]
+# Three levels, so CI can report them apart and a developer can run one:
+#   (unmarked)    unit - one function or class, inputs built in the test
+#   integration   two or more components meeting, real code on both sides
+#   system        a journey through the running service, in the order a page makes it
+markers = [
+    "integration: exercises the seam between two or more components",
+    "system: a whole user journey through the running service",
+]
