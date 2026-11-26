@@ -5,16 +5,25 @@
 
 | suite | tests | coverage | floor |
 |---|---|---|---|
-| `src/api-service` | 65 | **76.0%** | 50% |
 | `src/model-trainer` | 342 | **65.7%** | 50% |
-| `src/data-collector` | 116 | **55.7%** | 50% |
 | `src/data-processor` | 67 | **55.3%** | 50% |
+| `src/data-collector` | 116 | **53.6%** | 50% |
+| `src/api-service` | 65 | **76.0%** (measured locally — see below) | 50% |
 | `frontend` | 22 | not counted | — |
+
+The first three figures are read off a CI run, not a laptop, because they are the ones that are
+reproducible. `api-service` is measured locally: without the `GCP_SA_KEY` secret CI skips that
+job, so there is no CI figure to quote for it yet.
+
+**Local coverage can read higher than CI.** `data-collector` measures 55.7% here and 53.6% on a
+runner, and the 19 statements are credential-loading branches in `openf1_client.py` that execute
+only because an untracked `.env` exists on the machine. Where the two disagree the CI number is
+the one to believe.
 
 The floor is enforced **per package** rather than on an aggregate. An aggregate lets a large,
 well-tested package carry a small untested one; this repository has exactly that shape, with
-`model-trainer` nearly three times the size of `data-collector`, so the aggregate would have read
-66% while one package sat at 41%.
+`model-trainer` nearly three times the size of `data-collector`, so before this work the
+aggregate read 66% while `data-collector` sat at 41.6%.
 
 ## Tools
 
@@ -34,9 +43,10 @@ no container actually ships.
 
 `.coveragerc` omits the test files themselves. A test file is nearly fully covered by definition
 — it is the code being executed — so including the suite in its own measurement inflates the
-number by exactly the amount of test code written. The same four packages read **81 / 71 / 81 /
-57 %** with the suites counted and **76 / 66 / 56 / 56 %** without. The second set is the one
-reported here and the one CI enforces.
+number by exactly the amount of test code written. Measured both ways on the same commit,
+`api-service` reads 81% with its suite counted and 76% without; `data-collector` reads 57% and
+41.6%. The second number is the one reported here and the one CI enforces, and it is the one
+that put `data-collector` under the floor and prompted the tests that now carry it over.
 
 Branch coverage is on (`branch = True`): a line that only ever runs down one side of an `if` is
 half-tested, and statement coverage cannot say so.
