@@ -1,0 +1,22 @@
+# Coverage per package, with the floor CI enforces
+# commit fa9fedd on sia/ms4-testing, 2026-11-26T23:10:31Z
+
+$ cd src/data-collector && uv run pytest tests -q --cov=. --cov-config=../../.coveragerc --cov-fail-under=50
+TOTAL                  1084    457    314     25  55.7%
+Required test coverage of 50% reached. Total coverage: 55.65%
+116 passed, 27 warnings in 18.77s
+
+$ cd src/data-processor && uv run pytest tests -q --cov=. --cov-config=../../.coveragerc --cov-fail-under=50
+TOTAL                         959    418    212     16  55.3%
+Required test coverage of 50% reached. Total coverage: 55.25%
+67 passed in 22.16s
+
+$ cd src/model-trainer && uv run pytest tests -q --cov=. --cov-config=../../.coveragerc --cov-fail-under=50
+TOTAL                             2862    927    700     88  65.7%
+Required test coverage of 50% reached. Total coverage: 65.67%
+342 passed, 1 warning in 175.98s (0:02:55)
+
+$ cd src/api-service && WHYLAP_EXPLANATION_ROOT=... uv run pytest tests -q --cov=. --cov-config=../../.coveragerc --cov-fail-under=50
+TOTAL            1307    267    392     78  76.0%
+Required test coverage of 50% reached. Total coverage: 76.04%
+65 passed, 3 warnings in 18.19s

@@ -1,0 +1,102 @@
+# A green CI run that tested nothing, and what actually caused it
+# Captured 2026-11-26T23:09:28Z. Run 45908404968, commit 1e5d78e, branch sia/ms4-testing.
+
+GCP_SA_KEY was set on the repository at 22:44Z, seventeen minutes before this run started,
+so both data-backed jobs should have executed. The run reported success.
+
+$ gh run view 45908404968 --json jobs --jq '.jobs[] | "\(.name): \(.conclusion)  (\(.startedAt) -> \(.completedAt))"'
+e2e (browser): success  (2026-11-26T23:01:36Z -> 2026-11-26T23:01:41Z)
+data-processor: success  (2026-11-26T23:01:36Z -> 2026-11-26T23:01:52Z)
+api-service: success  (2026-11-26T23:01:36Z -> 2026-11-26T23:01:42Z)
+model-trainer: success  (2026-11-26T23:01:36Z -> 2026-11-26T23:02:26Z)
+frontend: success  (2026-11-26T23:01:36Z -> 2026-11-26T23:01:49Z)
+data-collector: success  (2026-11-26T23:01:43Z -> 2026-11-26T23:02:04Z)
+all tests: success  (2026-11-26T23:02:28Z -> 2026-11-26T23:02:31Z)
+
+api-service: 6 seconds. e2e (browser): 5 seconds. Neither can have restored the DVC
+artifacts, and 5 seconds cannot install Chromium, build a bundle and drive 14 browser
+tests. The duration was the only thing on the run page that said anything was wrong.
+
+$ gh run view 45908404968 --json jobs   # step conclusions for e2e (browser)
+  1. Set up job: success
+  2. Run actions/checkout@v4: success
+  3. Is there a credential to restore data with?: success
+  4. Run actions/setup-node@v4: skipped
+  5. Run astral-sh/setup-uv@v5: skipped
+  6. Run actions/setup-python@v5: skipped
+  7. Run google-github-actions/auth@v2: skipped
+  8. Restore the versioned artifacts: skipped
+  9. Install the API exactly as locked: skipped
+  10. Install the frontend and its browser: skipped
+  11. Run the browser suite: skipped
+  12. Keep the report: skipped
+  24. Post Run actions/checkout@v4: success
+  25. Complete job: success
+
+Every real step skipped - and a job whose steps are all skipped still reports success.
+The summary job treats a skip as acceptable (it has to: a fork has no secret), so the
+whole run was green.
+
+--------------------------------------------------------------------------------------
+The cause, from the step's own log
+--------------------------------------------------------------------------------------
+
+  /home/runner/work/_temp/7a636b94-....sh: line 1: [: too many arguments
+  ##[warning]GCP_SA_KEY is not set, so the DVC artifacts   cannot be restored and the
+  api-service suite cannot run. See docs/TESTING.md.
+
+The workflow asked:
+
+    if [ -n "${{ secrets.GCP_SA_KEY }}" ]; then
+
+and `${{ secrets.X }}` interpolates literally into the run block, so the key's own JSON
+ended up inside that test.
+
+Being multi-line is NOT what breaks it. Checked, rather than assumed:
+
+  $ cat reprod.sh
+    if [ -n "{
+      "type": "service_account",
+      "project_id": "ac215-f1whylap"
+    }" ]; then echo "RESULT: available=true"; else echo "RESULT: available=false"; fi
+  $ bash reprod.sh
+    RESULT: available=true          <-- a short key evaluates TRUE
+
+What breaks it is that the shell re-pairs the quote characters in the JSON, and a real
+service-account key has a value with spaces inside it:
+
+    "private_key": "-----BEGIN PRIVATE KEY-----\n...\n-----END PRIVATE KEY-----\n"
+
+After re-pairing, those spaces sit OUTSIDE quotes, so `[` is handed a dozen words:
+
+  $ cat reprod2.sh
+    if [ -n "{
+      "type": "service_account",
+      "private_key": "-----BEGIN PRIVATE KEY-----\nMIIEvQ===\n-----END PRIVATE KEY-----\n",
+      "project_id": "ac215-f1whylap"
+    }" ]; then echo "RESULT: available=true"; else echo "RESULT: available=false"; fi
+  $ bash reprod2.sh
+    reprod2.sh: line 4: [: too many arguments
+    RESULT: available=false
+    exit=0                          <-- and the step exits 0
+
+A failed test is a false condition, so the else branch runs, the step succeeds, and the
+job reports "no credential" while holding a perfectly good one.
+
+--------------------------------------------------------------------------------------
+The fix
+--------------------------------------------------------------------------------------
+
+Commit fa9fedd. The secret reaches the step through `env:` instead, where a value with
+spaces and newlines survives intact:
+
+    env:
+      GCP_SA_KEY: ${{ secrets.GCP_SA_KEY }}
+    run: |
+      if [ -n "$GCP_SA_KEY" ]; then
+
+The two `credentials_json: ${{ secrets.GCP_SA_KEY }}` uses were never affected - those are
+YAML values passed to google-github-actions/auth, not shell.
+
+Each of the two jobs now also writes one line into the run summary saying which branch it
+took, because a skipped job and a tested one show the same green tick.

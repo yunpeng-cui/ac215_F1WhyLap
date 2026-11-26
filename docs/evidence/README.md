@@ -1,6 +1,8 @@
-# Evidence of a running system (MS3)
+# Evidence of a running system
 
-Everything here was produced by running the system, on 2026-11-10/11. Commands are in each log;
+## MS3
+
+Everything in this section was produced by running the system, on 2026-11-10/11. Commands are in each log;
 credentials never are (the demo password is passed as `$WHYLAP_DEMO_PASSWORD`).
 
 ## Screenshots
@@ -38,3 +40,10 @@ credentials never are (the demo password is passed as `$WHYLAP_DEMO_PASSWORD`).
 | [03_deployed_prerace_and_checks.log](ms3-prerace/03_deployed_prerace_and_checks.log) | the curl calls in the screenshot, as text |
 
 **Pipeline, SHAP, app, agent** ([ms3-shap-pipeline/](ms3-shap-pipeline/README.md)): the full Docker Compose pipeline (collect → process → train), the explanation packs and their verification, the pre-race reproduction, all test suites, browser checks and real Race Agent answers.
+
+## MS4
+
+| Folder | Shows |
+|---|---|
+| [ms4-testing/](ms4-testing/README.md) | the automated testing deliverable: every suite with its counts, the three levels run apart by marker, per-package coverage against the 50% floor, the Playwright browser suite, the CI runs, and a green run that tested nothing |
+| [ms4-k8s/](ms4-k8s/) | the Kubernetes deliverable: deploy, scale up and down, self-healing, container restart, one-command up and down |

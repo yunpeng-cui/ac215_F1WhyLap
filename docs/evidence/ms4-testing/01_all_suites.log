@@ -1,0 +1,28 @@
+# Every test suite, run from a clean shell
+# commit fa9fedd on sia/ms4-testing, 2026-11-26T23:16:21Z
+
+$ cd src/data-collector && uv run pytest -q
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+116 passed, 27 warnings in 11.75s
+
+$ cd src/data-processor && uv run pytest -q
+...................................................................      [100%]
+67 passed in 13.64s
+
+$ cd src/model-trainer && uv run pytest -q
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+342 passed, 1 warning in 148.76s (0:02:28)
+
+$ cd src/api-service && WHYLAP_EXPLANATION_ROOT=$PWD/../../data/artifacts/explanations uv run pytest -q
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+65 passed, 3 warnings in 10.41s
+
+$ cd frontend && npm run test:run
+ Test Files  3 passed (3)
+      Tests  22 passed (22)
+   Start at  18:19:48
+   Duration  7.65s (transform 187ms, setup 0ms, collect 396ms, tests 40ms, environment 17.53s, prepare 1.33s)
+
+
+$ cd frontend && npx playwright test        # see 04 for the full run
+  14 passed

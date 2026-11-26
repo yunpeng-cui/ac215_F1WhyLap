@@ -1,0 +1,30 @@
+# The browser suite: Playwright driving Chromium through the built bundle
+# commit fa9fedd on sia/ms4-testing, 2026-11-26T23:15:56Z
+
+playwright.config.js starts the server itself: 'npm run build' produces dist/, then
+uvicorn serves that bundle AND /api on one origin (port 8111), which is the shape the
+deploy uses. The API's own log lines are filtered out of this capture; the requests the
+specs made are visible in them and run to several hundred lines.
+
+$ cd frontend && npx playwright test
+
+Running 14 tests using 1 worker
+
+  ok  1 [chromium] › e2e\agent.spec.js:21:1 › the chat sends the lap the page is showing, under a gated mode (2.7s)
+  ok  2 [chromium] › e2e\agent.spec.js:58:1 › the agent being unreachable is reported in the chat, not swallowed (3.3s)
+  ok  3 [chromium] › e2e\replay.spec.js:17:1 › a replay starts before the race, not partway through it (2.4s)
+  ok  4 [chromium] › e2e\replay.spec.js:25:1 › stepping a lap brings the field, the tower and the reasons with it (1.9s)
+  ok  5 [chromium] › e2e\replay.spec.js:45:1 › the reasons panel either explains the lap or says why it cannot (1.8s)
+  ok  6 [chromium] › e2e\replay.spec.js:57:1 › the commentary rail shows one lap at a time and can be paged back (1.9s)
+  ok  7 [chromium] › e2e\replay.spec.js:67:1 › the rail stays put beside the race on a desktop width (1.8s)
+  ok  8 [chromium] › e2e\replay.spec.js:85:1 › the rail stacks under the race when the window is too narrow for both (1.7s)
+  ok  9 [chromium] › e2e\shell.spec.js:7:1 › the built bundle boots and reaches its own API (840ms)
+  ok 10 [chromium] › e2e\shell.spec.js:17:1 › every page in the navigation opens (1.7s)
+  ok 11 [chromium] › e2e\shell.spec.js:32:1 › a deep link is served the app rather than a 404 (1.1s)
+  ok 12 [chromium] › e2e\shell.spec.js:42:1 › the old as-if-live route redirects onto the one replay (1.2s)
+  ok 13 [chromium] › e2e\shell.spec.js:50:1 › the Live page states that nothing is running instead of looking broken (982ms)
+  ok 14 [chromium] › e2e\shell.spec.js:59:1 › the Developer Center opens from the footer (979ms)
+
+  14 passed (38.5s)
+
+exit code: 0
