@@ -84,8 +84,18 @@ jobs:
 
       - name: Is there a credential to restore data with?
         id: creds
+        # Through the environment, never into the script text. `${{ secrets.X }}` interpolates
+        # literally, and a service-account key has a value with spaces in it:
+        #     "private_key": "-----BEGIN PRIVATE KEY----- ... -----END PRIVATE KEY-----"
+        # Inlined into `if [ -n "..." ]` the shell re-pairs the JSON's quotes, those spaces end
+        # up outside them, and `[` is handed a dozen words: `[: too many arguments`. That is a
+        # false condition, so the else branch ran and the step exited 0 reporting "no
+        # credential" while holding one - the job green in six seconds with every real step
+        # skipped. Being multi-line is not the problem; a short key evaluates true.
+        env:
+          GCP_SA_KEY: ${{ secrets.GCP_SA_KEY }}
         run: |
-          if [ -n "${{ secrets.GCP_SA_KEY }}" ]; then
+          if [ -n "$GCP_SA_KEY" ]; then
             echo "available=true" >> "$GITHUB_OUTPUT"
           else
             echo "available=false" >> "$GITHUB_OUTPUT"
@@ -144,6 +154,17 @@ jobs:
             src/api-service/junit.xml
           if-no-files-found: warn
 
+      # A job whose every real step was skipped still reports success, and the run page shows a
+      # green tick either way. Say which of the two happened, where a human will read it.
+      - name: Say plainly what this job did
+        if: always()
+        run: |
+          if [ "${{ steps.creds.outputs.available }}" = "true" ]; then
+            echo "**api-service**: suite ran against restored DVC artifacts." >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "**api-service: SKIPPED** - no GCP_SA_KEY, so nothing was tested." >> "$GITHUB_STEP_SUMMARY"
+          fi
+
   # The frontend's own suite. Not counted towards the coverage floor - the brief puts that on the
   # API and backend - but a build that does not compile should still stop a pull request.
   frontend:
@@ -182,8 +203,18 @@ jobs:
 
       - name: Is there a credential to restore data with?
         id: creds
+        # Through the environment, never into the script text. `${{ secrets.X }}` interpolates
+        # literally, and a service-account key has a value with spaces in it:
+        #     "private_key": "-----BEGIN PRIVATE KEY----- ... -----END PRIVATE KEY-----"
+        # Inlined into `if [ -n "..." ]` the shell re-pairs the JSON's quotes, those spaces end
+        # up outside them, and `[` is handed a dozen words: `[: too many arguments`. That is a
+        # false condition, so the else branch ran and the step exited 0 reporting "no
+        # credential" while holding one - the job green in six seconds with every real step
+        # skipped. Being multi-line is not the problem; a short key evaluates true.
+        env:
+          GCP_SA_KEY: ${{ secrets.GCP_SA_KEY }}
         run: |
-          if [ -n "${{ secrets.GCP_SA_KEY }}" ]; then
+          if [ -n "$GCP_SA_KEY" ]; then
             echo "available=true" >> "$GITHUB_OUTPUT"
           else
             echo "available=false" >> "$GITHUB_OUTPUT"
@@ -245,6 +276,15 @@ jobs:
           name: e2e-report
           path: frontend/e2e-results
           if-no-files-found: warn
+
+      - name: Say plainly what this job did
+        if: always()
+        run: |
+          if [ "${{ steps.creds.outputs.available }}" = "true" ]; then
+            echo "**e2e (browser)**: Playwright ran against the built bundle and real artifacts." >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "**e2e (browser): SKIPPED** - no GCP_SA_KEY, so no page was tested." >> "$GITHUB_STEP_SUMMARY"
+          fi
 
   # One place to look for the verdict, and the thing branch protection can require.
   summary:
