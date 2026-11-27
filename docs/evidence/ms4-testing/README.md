@@ -16,6 +16,7 @@ proof that it runs.
 | [03_coverage.log](03_coverage.log) | per-package coverage with `--cov-fail-under=50`, the floor CI enforces, and the `TOTAL` line for each |
 | [04_e2e_browser.log](04_e2e_browser.log) | the Playwright suite: 14 specs driving Chromium against the built bundle served by the real API over real artifacts |
 | [05_green_run_that_tested_nothing.log](05_green_run_that_tested_nothing.log) | a CI run that reported success while both data-backed jobs skipped themselves, what actually caused it, and the fix |
+| [06_ci_runs.log](06_ci_runs.log) | the four CI runs in order: green and worthless, then two real failures the fix made reachable, then green and meaning something — with the coverage the runner measured |
 
 ## Two things worth reading rather than counting
 

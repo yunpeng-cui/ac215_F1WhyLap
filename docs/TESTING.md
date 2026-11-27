@@ -8,18 +8,19 @@
 | `src/model-trainer` | 342 | **65.7%** | 50% |
 | `src/data-processor` | 67 | **55.3%** | 50% |
 | `src/data-collector` | 116 | **53.6%** | 50% |
-| `src/api-service` | 65 | **76.0%** (measured locally — see below) | 50% |
+| `src/api-service` | 65 | **74.7%** | 50% |
 | `frontend` | 22 | not counted | — |
 | `frontend/e2e` (browser) | 14 | not counted | — |
 
-The first three figures are read off a CI run, not a laptop, because they are the ones that are
-reproducible. `api-service` is measured locally: without the `GCP_SA_KEY` secret CI skips that
-job, so there is no CI figure to quote for it yet.
+Every figure is read off a CI run, not a laptop, because those are the ones that are
+reproducible — run 45915200803, commit `3a3d0b3`, recorded in
+[`evidence/ms4-testing/06_ci_runs.log`](evidence/ms4-testing/06_ci_runs.log).
 
-**Local coverage can read higher than CI.** `data-collector` measures 55.7% here and 53.6% on a
-runner, and the 19 statements are credential-loading branches in `openf1_client.py` that execute
-only because an untracked `.env` exists on the machine. Where the two disagree the CI number is
-the one to believe.
+**Local coverage reads higher than CI, and CI is the one to believe.** `data-collector` measures
+55.7% on this laptop against 53.6% on a runner, and `api-service` 76.0% against 74.7%. In both
+cases the difference is credential-loading branches — in `openf1_client.py` and `agent.py` —
+that execute only because an untracked `.env` exists on the machine. Quoting the local number
+would be quoting coverage that only one computer in the world can reproduce.
 
 The floor is enforced **per package** rather than on an aggregate. An aggregate lets a large,
 well-tested package carry a small untested one; this repository has exactly that shape, with
@@ -45,9 +46,9 @@ no container actually ships.
 
 `.coveragerc` omits the test files themselves. A test file is nearly fully covered by definition
 — it is the code being executed — so including the suite in its own measurement inflates the
-number by exactly the amount of test code written. Measured both ways on the same commit,
-`api-service` reads 81% with its suite counted and 76% without; `data-collector` reads 57% and
-41.6%. The second number is the one reported here and the one CI enforces, and it is the one
+number by exactly the amount of test code written. Measured both ways on the same commit (locally, so
+comparable with each other rather than with the table above), `api-service` reads 81% with its
+suite counted and 76% without; `data-collector` reads 57% and 41.6%. The second number is the one reported here and the one CI enforces, and it is the one
 that put `data-collector` under the floor and prompted the tests that now carry it over.
 
 Branch coverage is on (`branch = True`): a line that only ever runs down one side of an `if` is
@@ -262,6 +263,20 @@ Worth recording, because the argument for a test is what it found rather than wh
 - **`manifest.rows` / `manifest.races` went stale after the 2025-2026 publish.** `/api/checks`
   reported all three in-race models broken immediately after a deploy, which is what that
   endpoint is for.
+- **Both test jobs reported success while running nothing.** `api-service` and `e2e` finished in
+  six and five seconds with every real step skipped, on a repository that had the credential.
+  `${{ secrets.X }}` interpolates literally into a `run` block, and a service-account key holds a
+  value with spaces in it, so `[ -n "..." ]` was handed a dozen words and answered
+  `[: too many arguments` — a false condition, the else branch, exit 0. Nothing on the run page
+  said so; the giveaway was that five seconds cannot install a browser. The secret now arrives
+  through `env:`, and each job states in the run summary which branch it took. The moment the
+  jobs actually ran, they failed — twice, for unrelated real reasons. A suite that does not run
+  is not a passing suite, and it shows the same green tick.
+- **The commentary feed and the chat share the agent endpoint, and nothing checked they share
+  its limits.** Found because a browser spec stubbed `/api/agent/query` and caught the feed's
+  request as well as its own. `RaceChat`'s comment says the two must send the same context — a
+  feed gated more loosely would be the way to ask for what the chat is refused — and that is now
+  asserted for every request the page makes, not just the one the test typed.
 - **A race deferred one week was deferred for ever.** 2026 round 19 was correctly refused twice
   while a stewards' decision settled; the scheduled loop then asked only for the newest race and
   never looked back. `test_weekly_job.py` now holds the catch-up behaviour still.
