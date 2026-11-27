@@ -50,20 +50,36 @@ test('the chat sends the lap the page is showing, under a gated mode', async ({ 
   await expect(page.locator('.sim-controls')).toContainText(/Lap\s*2\b/)
   await lapTwoArrived
 
+  const QUESTION = 'Who is winning?'
   const chat = page.locator('.rail-chat')
-  await chat.getByPlaceholder('Ask a question').fill('Who is winning?')
+  await chat.getByPlaceholder('Ask a question').fill(QUESTION)
   await chat.getByRole('button', { name: 'Ask' }).click()
 
   await expect(page.locator('.chat-row.assistant')).toContainText(STUB_ANSWER)
 
-  expect(sent).toHaveLength(1)
-  const { context } = sent[0]
+  // The chat is not the only caller of this endpoint: the commentary feed asks it too, on its
+  // own schedule, and the stub above catches both. On a runner the feed's request arrived first
+  // and sent[0] was its, not the chat's - which is also why the first version of this test read
+  // lap 1. Pick ours out by the question rather than by arrival order.
+  const mine = sent.filter((request) => request.question === QUESTION)
+  expect(mine, 'exactly one request carried the typed question').toHaveLength(1)
+
+  const { context } = mine[0]
   expect(context.lap).toBe(2)
   expect(context.raceId).toBe(raceId)
   // `analysis` is the one ungated mode, for a race openly being studied after the fact. The
   // replay must never claim it: that single string is the difference between an agent that
   // cannot see the end of the race and one that can.
   expect(context.mode).toBe('simulatedLive')
+
+  // Both callers share this endpoint, so both must be gated alike. A feed asking under
+  // `analysis`, or for a lap past the playhead, would be the way to obtain exactly what the
+  // chat is refused - which is what RaceChat's own comment says must never be possible. Worth
+  // asserting now that CI has shown the feed's requests land in the middle of this test.
+  for (const request of sent) {
+    expect(request.context.mode, `mode on: ${request.question.slice(0, 40)}`).toBe('simulatedLive')
+    expect(request.context.lap, `lap on: ${request.question.slice(0, 40)}`).toBeLessThanOrEqual(2)
+  }
 })
 
 test('the agent being unreachable is reported in the chat, not swallowed', async ({ page, browserProblems }) => {
