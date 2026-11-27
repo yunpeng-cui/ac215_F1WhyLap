@@ -35,9 +35,20 @@ test('the chat sends the lap the page is showing, under a gated mode', async ({ 
 
   // Two laps, so a page that sent a stale lap would send 1 while showing 2 - the off-by-one
   // that a single step cannot distinguish from correct behaviour.
-  await page.getByRole('button', { name: 'Next lap' }).click()
-  await page.getByRole('button', { name: 'Next lap' }).click()
+  //
+  // Then wait for lap 2's own snapshot to land, not just for the counter to read 2. The
+  // context is built from the snapshot the page holds, and the counter advances first: on a CI
+  // runner this failed twice with context.lap = 1 while the control bar already said Lap 2.
+  // That gap is the safe direction - the agent is told less than the page shows, never more -
+  // but asserting across it makes the test depend on a fetch landing between two lines.
+  const lapTwoArrived = page.waitForResponse(
+    (response) => /\/api\/races\/[^/]+\/laps\/2(\?|$)/.test(response.url()) && response.ok(),
+  )
+  const nextLap = page.getByRole('button', { name: 'Next lap' })
+  await nextLap.click()
+  await nextLap.click()
   await expect(page.locator('.sim-controls')).toContainText(/Lap\s*2\b/)
+  await lapTwoArrived
 
   const chat = page.locator('.rail-chat')
   await chat.getByPlaceholder('Ask a question').fill('Who is winning?')

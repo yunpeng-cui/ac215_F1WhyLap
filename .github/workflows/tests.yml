@@ -17,6 +17,12 @@ env:
   # Matches `requires-python` in every package, and the image Cloud Build tests in.
   PYTHON_VERSION: "3.12"
   COVERAGE_FLOOR: "50"
+  # DVC phones home after a successful command, and the detached daemon it spawns to do it
+  # died on a runner: a c-ares abort, an empty pid, then ValueError in dvc/daemon.py. The
+  # pull had already restored everything - the telemetry call is what returned 1, and the
+  # other job doing the same pull in the same run survived it. Left in, that reads as a
+  # flaky restore rather than as what it is. CI has no business sending telemetry anyway.
+  DVC_NO_ANALYTICS: "1"
 
 jobs:
   # The three packages whose tests build their own inputs. No credentials, no DVC, no network.
