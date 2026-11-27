@@ -1,0 +1,104 @@
+# The CI runs: four of them, and what each one proved
+# Captured 2026-11-27T00:14:13Z. Branch sia/ms4-testing, repo yunpeng-cui/ac215_F1WhyLap.
+
+Read in order. The first run is green and worthless; the last is green and means something.
+The difference between them is three defects, two of which only became reachable once the
+first was fixed.
+
+======================================================================================
+1e5d78e  run 45908404968  -  SUCCESS, and tested nothing
+======================================================================================
+
+  e2e (browser): success  2026-11-26T23:01:36Z -> 2026-11-26T23:01:41Z
+  data-processor: success  2026-11-26T23:01:36Z -> 2026-11-26T23:01:52Z
+  api-service: success  2026-11-26T23:01:36Z -> 2026-11-26T23:01:42Z
+  model-trainer: success  2026-11-26T23:01:36Z -> 2026-11-26T23:02:26Z
+  frontend: success  2026-11-26T23:01:36Z -> 2026-11-26T23:01:49Z
+  data-collector: success  2026-11-26T23:01:43Z -> 2026-11-26T23:02:04Z
+  all tests: success  2026-11-26T23:02:28Z -> 2026-11-26T23:02:31Z
+
+  api-service 6s, e2e 5s. Both skipped every real step while GCP_SA_KEY was set.
+  Full account in 05_green_run_that_tested_nothing.log.
+
+======================================================================================
+89eb0dd  run 45913754238  -  the jobs run for the first time, and both fail
+======================================================================================
+
+  frontend: success  2026-11-26T23:55:39Z -> 2026-11-26T23:55:58Z
+  api-service: failure  2026-11-26T23:55:39Z -> 2026-11-26T23:56:40Z
+  e2e (browser): failure  2026-11-26T23:55:39Z -> 2026-11-26T23:57:11Z
+  data-processor: success  2026-11-26T23:55:39Z -> 2026-11-26T23:55:58Z
+  data-collector: success  2026-11-26T23:55:39Z -> 2026-11-26T23:55:58Z
+  model-trainer: success  2026-11-26T23:55:39Z -> 2026-11-26T23:56:10Z
+  all tests: failure  2026-11-26T23:57:13Z -> 2026-11-26T23:57:17Z
+
+  61s and 92s instead of 6s and 5s. Neither failure was new; they had simply been
+  unreachable.
+
+  api-service: dvc pull restored everything, then exited 1 from DVC's analytics daemon
+               (c-ares abort in the detached process, empty pid, ValueError in
+               dvc/daemon.py:108). The e2e job ran the same pull in the same run and
+               survived it, which is what identified this as telemetry and not restore.
+               Fixed with DVC_NO_ANALYTICS=1.
+
+  e2e:         agent.spec failed twice with context.lap = 1 while the control bar read
+               Lap 2. Not a product defect - the context is built from the snapshot the
+               page holds, which lands after the counter moves, so the agent is told
+               less than the page shows and never more. The spec now waits for lap 2's
+               own response before asking.
+
+======================================================================================
+8eae712  run 45914569710  -  api-service green; e2e fails for a different reason
+======================================================================================
+
+  e2e (browser): failure  2026-11-27T00:04:22Z -> 2026-11-27T00:06:24Z
+  data-processor: success  2026-11-27T00:04:22Z -> 2026-11-27T00:04:35Z
+  api-service: success  2026-11-27T00:04:22Z -> 2026-11-27T00:05:03Z
+  model-trainer: success  2026-11-27T00:04:23Z -> 2026-11-27T00:05:02Z
+  data-collector: success  2026-11-27T00:04:23Z -> 2026-11-27T00:04:53Z
+  frontend: success  2026-11-27T00:04:23Z -> 2026-11-27T00:04:41Z
+  all tests: failure  2026-11-27T00:06:26Z -> 2026-11-27T00:06:30Z
+
+  The retry's output named the real problem: the second request the stub had caught was
+
+    {"context": {"lap": 2, "mode": "simulatedLive", "raceId": "2026_20"},
+     "question": "You are a live race commentator. The biggest change on lap 2: ..."}
+
+  The commentary feed calls the same /api/agent/query. The spec read sent[0] assuming the
+  chat was the only caller; on a runner the feed's request landed first. Locally the feed
+  never fired inside the test window, so the suite passed here twice while being wrong.
+  The chat's request is now selected by the question that was typed - and, since both
+  callers land on this endpoint, every request is now asserted to carry the gated mode and
+  a lap no further on than the playhead.
+
+======================================================================================
+3a3d0b3  run 45915200803  -  green, and it means something
+======================================================================================
+
+  frontend: success  2026-11-27T00:10:42Z -> 2026-11-27T00:10:59Z
+  model-trainer: success  2026-11-27T00:10:42Z -> 2026-11-27T00:11:29Z
+  e2e (browser): success  2026-11-27T00:10:42Z -> 2026-11-27T00:12:27Z
+  data-processor: success  2026-11-27T00:10:42Z -> 2026-11-27T00:10:57Z
+  data-collector: success  2026-11-27T00:10:42Z -> 2026-11-27T00:11:03Z
+  api-service: success  2026-11-27T00:10:42Z -> 2026-11-27T00:11:27Z
+  all tests: success  2026-11-27T00:12:29Z -> 2026-11-27T00:12:33Z
+
+  Not taken on trust. What the log shows:
+
+    Is there a credential...:  Run if [ -n "$GCP_SA_KEY" ]; then      <- env, not inlined
+    Say plainly what this job did:  Run if [ "true" = "true" ]; then   <- gate said yes
+    Restore the versioned artifacts:  00:10:54 -> 00:11:35              <- a real 41s pull
+    Run the browser suite:  Running 14 tests using 1 worker
+                            14 passed (16.4s)
+
+  Coverage the runner measured, each enforced at --cov-fail-under=50:
+
+    data-collector   Required test coverage of 50% reached. Total coverage: 53.65%
+    data-processor   Required test coverage of 50% reached. Total coverage: 55.25%
+    model-trainer    Required test coverage of 50% reached. Total coverage: 65.67%
+    api-service      Required test coverage of 50% reached. Total coverage: 74.75%
+
+  Where these differ from the same command on a laptop, the runner is right. data-collector
+  reads 55.7% locally and 53.6% here; api-service reads 76.0% locally and 74.7% here. In
+  both cases the extra local coverage is credential-loading branches that execute only
+  because an untracked .env exists on that machine. docs/TESTING.md quotes these figures.

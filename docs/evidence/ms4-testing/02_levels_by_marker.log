@@ -1,0 +1,21 @@
+# The levels run on their own, by marker
+# commit fa9fedd on sia/ms4-testing, 2026-11-26T23:09:54Z
+
+$ cd src/data-collector && uv run pytest -q -m integration
+  C:\Users\Sheng\CocoFolder\2026Fall\APCOMP215\f1-project\MS2\ac215_F1WhyLap-git\src\data-processor\process_inrace.py:308: FutureWarning: Downcasting object dtype arrays on .fillna, .ffill, .bfill is deprecated and will change in a future version. Call result.infer_objects(copy=False) instead. To opt-in to the future behavior, set `pd.set_option('future.no_silent_downcasting', True)`
+    & laps["IsAccurate"].fillna(True).astype(bool)
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+6 passed, 110 deselected, 24 warnings in 5.72s
+
+$ cd src/api-service && WHYLAP_EXPLANATION_ROOT=... uv run pytest -q -m system
+  C:\Users\Sheng\CocoFolder\2026Fall\APCOMP215\f1-project\MS2\ac215_F1WhyLap-git\src\api-service\.venv\Lib\site-packages\fastapi\testclient.py:1: StarletteDeprecationWarning: Using `httpx` with `starlette.testclient` is deprecated; install `httpx2` instead.
+    from starlette.testclient import TestClient as TestClient  # noqa
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+7 passed, 58 deselected, 3 warnings in 7.31s
+
+$ ... uv run pytest -q -m 'not integration and not system'   # the unit level alone
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+110 passed, 6 deselected, 3 warnings in 10.02s

@@ -1,0 +1,319 @@
+name: tests
+
+# Every push and every pull request. The Cloud Build pipeline also runs the API suite before it
+# deploys, but that only fires on main - by then a broken test has already been merged. This is
+# the gate that runs on the branch.
+on:
+  push:
+    branches: ["**"]
+  pull_request:
+
+# A second push to the same branch makes the first run pointless.
+concurrency:
+  group: tests-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  # Matches `requires-python` in every package, and the image Cloud Build tests in.
+  PYTHON_VERSION: "3.12"
+  COVERAGE_FLOOR: "50"
+  # DVC phones home after a successful command, and the detached daemon it spawns to do it
+  # died on a runner: a c-ares abort, an empty pid, then ValueError in dvc/daemon.py. The
+  # pull had already restored everything - the telemetry call is what returned 1, and the
+  # other job doing the same pull in the same run survived it. Left in, that reads as a
+  # flaky restore rather than as what it is. CI has no business sending telemetry anyway.
+  DVC_NO_ANALYTICS: "1"
+
+jobs:
+  # The three packages whose tests build their own inputs. No credentials, no DVC, no network.
+  packages:
+    name: ${{ matrix.package }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false          # one failing package must not hide the others
+      matrix:
+        package: [data-collector, data-processor, model-trainer]
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: astral-sh/setup-uv@v5
+        with:
+          enable-cache: true
+          cache-dependency-glob: src/${{ matrix.package }}/uv.lock
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+
+      - name: Install the package exactly as locked
+        working-directory: src/${{ matrix.package }}
+        run: uv sync --frozen
+
+      - name: Run tests with coverage
+        working-directory: src/${{ matrix.package }}
+        run: |
+          uv run pytest tests \
+            --cov=. \
+            --cov-config=${{ github.workspace }}/.coveragerc \
+            --cov-report=term-missing \
+            --cov-report=xml:coverage.xml \
+            --cov-fail-under=${{ env.COVERAGE_FLOOR }} \
+            --junitxml=junit.xml \
+            -q
+
+      # Uploaded whether or not the step above passed, because a failing run is exactly when
+      # somebody wants to read the report.
+      - name: Keep the reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: coverage-${{ matrix.package }}
+          path: |
+            src/${{ matrix.package }}/coverage.xml
+            src/${{ matrix.package }}/junit.xml
+          if-no-files-found: warn
+
+  # The API suite needs the DVC-tracked artifacts: 24 of its tests read real predictions,
+  # explanation packs and the processed table, the same files the deployed service reads. They
+  # are not mocked on purpose - "the page works when the data is there" is the claim.
+  #
+  # Restoring them needs read access to the GCS bucket. With the secret set, the full suite runs;
+  # without it this job is skipped outright rather than running a crippled version that reports a
+  # coverage number for a third of the service. `docs/TESTING.md` says what to add.
+  api:
+    name: api-service
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Is there a credential to restore data with?
+        id: creds
+        # Through the environment, never into the script text. `${{ secrets.X }}` interpolates
+        # literally, and a service-account key has a value with spaces in it:
+        #     "private_key": "-----BEGIN PRIVATE KEY----- ... -----END PRIVATE KEY-----"
+        # Inlined into `if [ -n "..." ]` the shell re-pairs the JSON's quotes, those spaces end
+        # up outside them, and `[` is handed a dozen words: `[: too many arguments`. That is a
+        # false condition, so the else branch ran and the step exited 0 reporting "no
+        # credential" while holding one - the job green in six seconds with every real step
+        # skipped. Being multi-line is not the problem; a short key evaluates true.
+        env:
+          GCP_SA_KEY: ${{ secrets.GCP_SA_KEY }}
+        run: |
+          if [ -n "$GCP_SA_KEY" ]; then
+            echo "available=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "available=false" >> "$GITHUB_OUTPUT"
+            echo "::warning title=API tests skipped::GCP_SA_KEY is not set, so the DVC artifacts \
+            cannot be restored and the api-service suite cannot run. See docs/TESTING.md."
+          fi
+
+      - uses: astral-sh/setup-uv@v5
+        if: steps.creds.outputs.available == 'true'
+        with:
+          enable-cache: true
+          cache-dependency-glob: src/api-service/uv.lock
+
+      - uses: actions/setup-python@v5
+        if: steps.creds.outputs.available == 'true'
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+
+      - uses: google-github-actions/auth@v2
+        if: steps.creds.outputs.available == 'true'
+        with:
+          credentials_json: ${{ secrets.GCP_SA_KEY }}
+
+      - name: Restore the versioned artifacts
+        if: steps.creds.outputs.available == 'true'
+        run: uvx --from 'dvc[gs]' dvc pull
+
+      # The same export the Cloud Build test step makes, for the same reason: EXPLANATION_ROOT
+      # defaults to a directory beside the repository, which exists on a laptop and in no clean
+      # checkout, while the packs are DVC-tracked inside it.
+      - name: Run tests with coverage
+        if: steps.creds.outputs.available == 'true'
+        working-directory: src/api-service
+        env:
+          WHYLAP_EXPLANATION_ROOT: ${{ github.workspace }}/data/artifacts/explanations
+          WHYLAP_ARTIFACT_ROOT: ${{ github.workspace }}/data/artifacts
+          WHYLAP_PROCESSED_ROOT: ${{ github.workspace }}/data/processed/v0.4
+        run: |
+          uv sync --frozen
+          uv run pytest tests \
+            --cov=. \
+            --cov-config=${{ github.workspace }}/.coveragerc \
+            --cov-report=term-missing \
+            --cov-report=xml:coverage.xml \
+            --cov-fail-under=${{ env.COVERAGE_FLOOR }} \
+            --junitxml=junit.xml \
+            -q
+
+      - name: Keep the reports
+        if: always() && steps.creds.outputs.available == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: coverage-api-service
+          path: |
+            src/api-service/coverage.xml
+            src/api-service/junit.xml
+          if-no-files-found: warn
+
+      # A job whose every real step was skipped still reports success, and the run page shows a
+      # green tick either way. Say which of the two happened, where a human will read it.
+      - name: Say plainly what this job did
+        if: always()
+        run: |
+          if [ "${{ steps.creds.outputs.available }}" = "true" ]; then
+            echo "**api-service**: suite ran against restored DVC artifacts." >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "**api-service: SKIPPED** - no GCP_SA_KEY, so nothing was tested." >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+  # The frontend's own suite. Not counted towards the coverage floor - the brief puts that on the
+  # API and backend - but a build that does not compile should still stop a pull request.
+  frontend:
+    name: frontend
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - run: npm ci
+        working-directory: frontend
+      - name: Unit tests
+        working-directory: frontend
+        run: npm run test:run
+      - name: The production build has to succeed
+        working-directory: frontend
+        run: npm run build
+
+  # Browser-level end-to-end: a real Chromium driving the production bundle, served by the real
+  # API from the real restored artifacts. The three suites above can all pass while the page a
+  # viewer is served is blank - a component that throws during render, a bundle built against
+  # the wrong API base URL, a static mount that 404s a deep link. Nothing but a browser sees it.
+  #
+  # Same credential requirement as `api-service`, for the same reason: there is no page worth
+  # testing without the predictions behind it.
+  e2e:
+    name: e2e (browser)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Is there a credential to restore data with?
+        id: creds
+        # Through the environment, never into the script text. `${{ secrets.X }}` interpolates
+        # literally, and a service-account key has a value with spaces in it:
+        #     "private_key": "-----BEGIN PRIVATE KEY----- ... -----END PRIVATE KEY-----"
+        # Inlined into `if [ -n "..." ]` the shell re-pairs the JSON's quotes, those spaces end
+        # up outside them, and `[` is handed a dozen words: `[: too many arguments`. That is a
+        # false condition, so the else branch ran and the step exited 0 reporting "no
+        # credential" while holding one - the job green in six seconds with every real step
+        # skipped. Being multi-line is not the problem; a short key evaluates true.
+        env:
+          GCP_SA_KEY: ${{ secrets.GCP_SA_KEY }}
+        run: |
+          if [ -n "$GCP_SA_KEY" ]; then
+            echo "available=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "available=false" >> "$GITHUB_OUTPUT"
+            echo "::warning title=E2E skipped::GCP_SA_KEY is not set, so the DVC artifacts             cannot be restored and the browser suite has no race to replay. See docs/TESTING.md."
+          fi
+
+      - uses: actions/setup-node@v4
+        if: steps.creds.outputs.available == 'true'
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - uses: astral-sh/setup-uv@v5
+        if: steps.creds.outputs.available == 'true'
+        with:
+          enable-cache: true
+          cache-dependency-glob: src/api-service/uv.lock
+
+      - uses: actions/setup-python@v5
+        if: steps.creds.outputs.available == 'true'
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+
+      - uses: google-github-actions/auth@v2
+        if: steps.creds.outputs.available == 'true'
+        with:
+          credentials_json: ${{ secrets.GCP_SA_KEY }}
+
+      - name: Restore the versioned artifacts
+        if: steps.creds.outputs.available == 'true'
+        run: uvx --from 'dvc[gs]' dvc pull
+
+      - name: Install the API exactly as locked
+        if: steps.creds.outputs.available == 'true'
+        working-directory: src/api-service
+        run: uv sync --frozen
+
+      - name: Install the frontend and its browser
+        if: steps.creds.outputs.available == 'true'
+        working-directory: frontend
+        run: |
+          npm ci
+          npx playwright install --with-deps chromium
+
+      # `playwright.config.js` builds the bundle and starts uvicorn itself, so this one command
+      # covers the whole shape: production build, real API, real data, real browser.
+      - name: Run the browser suite
+        if: steps.creds.outputs.available == 'true'
+        working-directory: frontend
+        run: npx playwright test
+
+      # The HTML report carries the trace, screenshot and video of anything that failed, which
+      # is the difference between a readable failure and reproducing a race replay by hand.
+      - name: Keep the report
+        if: always() && steps.creds.outputs.available == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: e2e-report
+          path: frontend/e2e-results
+          if-no-files-found: warn
+
+      - name: Say plainly what this job did
+        if: always()
+        run: |
+          if [ "${{ steps.creds.outputs.available }}" = "true" ]; then
+            echo "**e2e (browser)**: Playwright ran against the built bundle and real artifacts." >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "**e2e (browser): SKIPPED** - no GCP_SA_KEY, so no page was tested." >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+  # One place to look for the verdict, and the thing branch protection can require.
+  summary:
+    name: all tests
+    runs-on: ubuntu-latest
+    needs: [packages, api, frontend, e2e]
+    if: always()
+    steps:
+      - name: Report
+        run: |
+          echo "| suite | result |" >> "$GITHUB_STEP_SUMMARY"
+          echo "|---|---|" >> "$GITHUB_STEP_SUMMARY"
+          echo "| backend packages | ${{ needs.packages.result }} |" >> "$GITHUB_STEP_SUMMARY"
+          echo "| api-service | ${{ needs.api.result }} |" >> "$GITHUB_STEP_SUMMARY"
+          echo "| frontend | ${{ needs.frontend.result }} |" >> "$GITHUB_STEP_SUMMARY"
+          echo "| e2e (browser) | ${{ needs.e2e.result }} |" >> "$GITHUB_STEP_SUMMARY"
+          echo "" >> "$GITHUB_STEP_SUMMARY"
+          echo "Coverage floor: ${{ env.COVERAGE_FLOOR }}% per package, enforced by \
+          \`--cov-fail-under\`. Reports are attached to this run as artifacts." >> "$GITHUB_STEP_SUMMARY"
+      - name: Fail if any suite did
+        if: >-
+          needs.packages.result != 'success' ||
+          needs.frontend.result != 'success' ||
+          (needs.api.result != 'success' && needs.api.result != 'skipped') ||
+          (needs.e2e.result != 'success' && needs.e2e.result != 'skipped')
+        run: exit 1

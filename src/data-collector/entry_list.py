@@ -38,7 +38,13 @@ COLUMNS = [
     "DriverNumber", "Driver", "DriverId", "TeamId", "TeamName",
     "GridPosition", "PitLaneStart", "QualiGapPct", "TeamForm3",
 ]  # fmt: skip
-QUALI_GAP_CAP_PCT = 10.0  # matches process_inrace, so a live row cannot exceed a trained range
+# Must equal `process_inrace.QUALI_GAP_CAP_PCT`, which is the ceiling every QualiGapPct the
+# model trained on was clipped to. A higher value here does not widen the model's
+# experience - it hands it a live feature value outside the range it has ever seen, for a
+# car qualifying between the two numbers, with nothing reporting that anything is odd.
+# It read 10.0 against the processor's 7 until a test compared them; the comment had
+# claimed they matched the whole time. `test_entry_list.py` is what checks now.
+QUALI_GAP_CAP_PCT = 7
 
 
 def driver_rows(client: OpenF1Client, session_key: int) -> tuple[pd.DataFrame, pd.DataFrame]:

@@ -1,0 +1,36 @@
+# Shared coverage settings for every package in this repository.
+#
+# Each package is its own uv project and its tests run from its own directory, so this is passed
+# explicitly: `pytest --cov-config=<repo root>/.coveragerc`. Keeping one file means the number
+# reported in CI and the number a developer gets locally come from the same rules.
+#
+# The point of `omit` here is that a test file is always almost fully covered - it is the thing
+# being executed - so including the suite in its own measurement inflates the figure by exactly
+# the amount of test code written. Measuring 81% with tests included and 60% without is the
+# difference between a number that means something and one that rewards writing more tests about
+# nothing.
+
+[run]
+branch = True
+omit =
+    */tests/*
+    */test_*.py
+    */conftest.py
+    */.venv/*
+    */site-packages/*
+    # Generated or vendored
+    */__pycache__/*
+
+[report]
+# A line that cannot run is not a line left untested.
+exclude_also =
+    if TYPE_CHECKING:
+    if __name__ == .__main__.:
+    raise NotImplementedError
+    @(abc\.)?abstractmethod
+    # `except ImportError` fallbacks for optional dependencies: the installed path is the one
+    # under test, and forcing the other costs a fake import for no information.
+    except ImportError:
+show_missing = True
+skip_covered = True
+precision = 1

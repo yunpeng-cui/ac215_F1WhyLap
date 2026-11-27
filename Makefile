@@ -1,6 +1,6 @@
 # Shortcuts for the commands we use most. Each one is just the command underneath.
 
-.PHONY: run app pipeline explain publish checks monitoring-setup logs-errors logs-checks verify test data-pull data-push data-status down clean \
+.PHONY: run app pipeline explain publish checks monitoring-setup logs-errors logs-checks verify test test-cov test-integration test-system test-e2e data-pull data-push data-status down clean \
         k8s-up k8s-down k8s-preview k8s-init k8s-status k8s-scale
 
 SHELL := /bin/bash
@@ -99,11 +99,40 @@ k8s-scale:
 verify:
 	docker compose config --quiet
 
-# Unit tests of every container that has them
+# Every suite in the repository. This is what CI runs; see docs/TESTING.md.
+#
+# `data-collector` was missing from this list, so the package with the lowest coverage was also
+# the one nobody ran by habit.
+#
+# The api-service suite reads the DVC-tracked artifacts - run `make data-pull` first, or 24 of
+# its tests fail on data that is simply not there.
 test:
+	cd src/data-collector && uv run pytest -q
 	cd src/data-processor && uv run pytest -q
 	cd src/model-trainer && uv run pytest -q
-	cd src/api-service && uv run pytest -q
+	cd src/api-service && WHYLAP_EXPLANATION_ROOT=$(PWD)/data/artifacts/explanations uv run pytest -q
+	cd frontend && npm run test:run
+
+# The same runs with coverage, and the same floor CI enforces, so a surprise happens here rather
+# than on a pull request.
+COVERAGE_FLOOR ?= 50
+test-cov:
+	cd src/data-collector && uv run pytest tests -q --cov=. --cov-config=$(PWD)/.coveragerc --cov-fail-under=$(COVERAGE_FLOOR)
+	cd src/data-processor && uv run pytest tests -q --cov=. --cov-config=$(PWD)/.coveragerc --cov-fail-under=$(COVERAGE_FLOOR)
+	cd src/model-trainer  && uv run pytest tests -q --cov=. --cov-config=$(PWD)/.coveragerc --cov-fail-under=$(COVERAGE_FLOOR)
+	cd src/api-service    && WHYLAP_EXPLANATION_ROOT=$(PWD)/data/artifacts/explanations uv run pytest tests -q --cov=. --cov-config=$(PWD)/.coveragerc --cov-fail-under=$(COVERAGE_FLOOR)
+
+# One category at a time, for when a seam or a journey is what you are working on.
+test-integration:
+	cd src/data-collector && uv run pytest -q -m integration
+test-system:
+	cd src/api-service && WHYLAP_EXPLANATION_ROOT=$(PWD)/data/artifacts/explanations uv run pytest -q -m system
+
+# Browser-level end-to-end. Builds the bundle, starts the API on 8111 and drives a real
+# Chromium through it - `frontend/playwright.config.js` does all three. Needs the artifacts
+# (make data-pull) and, once per machine, `npm run e2e:install` for the browser itself.
+test-e2e:
+	cd frontend && npx playwright test
 
 # Frozen artifacts: restore from GCS, publish to GCS, compare with GCS
 data-pull:
