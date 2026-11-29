@@ -293,19 +293,29 @@ cmd_apply() {
   fi
 
   say "step 6: the $TRIGGER Cloud Build trigger"
+  # The repository is connected to Cloud Build in one region only (us-east1, where
+  # whylap-main-deploy lives). A trigger made anywhere else, as the guide's step 6 does (global),
+  # is created without complaint and then fails every run with "Couldn't read commit". So the
+  # trigger is made in the region of the working one, and the same way: a GitHub trigger, with a
+  # branch pattern no branch has. A push never starts it; a timer, the runner or a person does.
+  if find_trigger && [ -n "$(g builds triggers describe "$TRIGGER" --region "$TRIGGER_REGION" --format='value(sourceToBuild.uri)')" ]; then
+    note "replacing the manual-type trigger $TRIGGER_ID, which cannot be run"
+    g builds triggers delete "$TRIGGER" --region "$TRIGGER_REGION"
+  fi
   if find_trigger; then
     note "trigger exists: $TRIGGER_ID ($TRIGGER_REGION)"
   else
-    local found gen a b
-    found=$(g builds triggers list --region global --format=json 2>/dev/null | python3 -c "$PY_REPO")
+    local found gen a b where="$REGION"
+    found=$(g builds triggers list --region "$REGION" --format=json 2>/dev/null | python3 -c "$PY_REPO")
     if [ "$found" = none ]; then
-      found=$(g builds triggers list --region "$REGION" --format=json 2>/dev/null | python3 -c "$PY_REPO")
+      where=global
+      found=$(g builds triggers list --region global --format=json 2>/dev/null | python3 -c "$PY_REPO")
     fi
     read -r gen a b <<<"$found"
     case "$gen" in
       gen1)
-        g builds triggers create manual --name "$TRIGGER" --region global \
-          --repo "https://github.com/$a/$b" --repo-type GITHUB --branch main \
+        g builds triggers create github --name "$TRIGGER" --region "$where" \
+          --repo-owner "$a" --repo-name "$b" --branch-pattern '^only-run-by-hand-or-by-timer$' \
           --build-config cloudbuild.k8s.yaml --substitutions _ACTION=up \
           --service-account "projects/$PROJECT/serviceAccounts/$BUILD_SA"
         ;;
@@ -388,8 +398,7 @@ cmd_apply() {
 # ---------- test ----------
 
 run_trigger() { # up | down  ->  build id
-  # By commit, not by branch name: Cloud Build could not look up the branch "MS4--CI-&-Live"
-  # ("Couldn't read commit"), most likely because of the "&" in its name.
+  # By commit: exactly what is on GitHub for this branch, whatever the branch is called.
   g builds triggers run "$TRIGGER" --region "$TRIGGER_REGION" --sha "$SHA" \
     --substitutions "_ACTION=$1" --format='value(metadata.build.id)'
 }

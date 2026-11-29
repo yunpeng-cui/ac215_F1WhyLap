@@ -10,7 +10,8 @@
 # (scripts/live_runner.py auto). Set up once: deploy/LIVE_AUTOMATION_SETUP.md, step 6.
 #
 # By hand, from the repository root:
-#   gcloud builds triggers run whylap-k8s --branch=main --substitutions=_ACTION=up
+#   gcloud builds triggers run whylap-k8s --region us-east1 --branch=main --substitutions=_ACTION=up
+# (us-east1 because that is the only region where the GitHub repository is connected to Cloud Build)
 #
 # The Google identity Pulumi acts as is the trigger's service account (whylap-k8s-builder), not a
 # person's login. What it may do is listed in the setup guide.
@@ -31,7 +32,18 @@ steps:
         # Tools a laptop has and this image may not. Each is skipped when already present.
         command -v make >/dev/null || (apt-get update -qq && apt-get install -y -qq make >/dev/null)
         command -v kubectl >/dev/null || apt-get install -y -qq kubectl >/dev/null
-        command -v gke-gcloud-auth-plugin >/dev/null || apt-get install -y -qq google-cloud-cli-gke-gcloud-auth-plugin >/dev/null
+        # The cluster login plugin. The first Cloud Build run failed here with "Unable to locate
+        # package google-cloud-cli-gke-gcloud-auth-plugin": this image does not come with Google's
+        # package list. So: gcloud's own installer first, and Google's package list as the fallback.
+        if ! command -v gke-gcloud-auth-plugin >/dev/null; then
+          gcloud components install gke-gcloud-auth-plugin --quiet >/dev/null 2>&1 || {
+            curl -fsSL https://packages.cloud.google.com/apt/doc/apt-key.gpg -o /usr/share/keyrings/cloud.google.asc
+            echo "deb [signed-by=/usr/share/keyrings/cloud.google.asc] https://packages.cloud.google.com/apt cloud-sdk main" \
+              > /etc/apt/sources.list.d/google-cloud-sdk.list
+            apt-get update -qq && apt-get install -y -qq google-cloud-cli-gke-gcloud-auth-plugin >/dev/null
+          }
+        fi
+        command -v gke-gcloud-auth-plugin >/dev/null || { echo "gke-gcloud-auth-plugin could not be installed"; exit 3; }
         curl -LsSf "https://astral.sh/uv/${_UV_VERSION}/install.sh" | env UV_INSTALL_DIR=/usr/local/bin sh >/dev/null
         curl -fsSL https://get.pulumi.com | sh >/dev/null
         export PATH="$$HOME/.pulumi/bin:$$PATH"
