@@ -47,7 +47,9 @@ def test_every_race_that_has_happened_is_offered_oldest_first(calendar):
     an older one leaves the hole the collector is supposed to be closing."""
     calendar(CALENDAR)
     assert weekly_job.finished_rounds(2026, date(2026, 11, 3)) == [
-        (17, "2026-10-05"), (18, "2026-10-19"), (19, "2026-11-01"),
+        (17, "2026-10-05"),
+        (18, "2026-10-19"),
+        (19, "2026-11-01"),
     ]
 
 
@@ -98,5 +100,7 @@ def test_the_order_is_by_round_even_when_the_calendar_is_out_of_order(calendar):
     would work on every tidy calendar and fail on one rebuilt."""
     calendar({"2026-11-01": 19, "2026-10-05": 17, "2026-10-19": 18})
     assert weekly_job.finished_rounds(2026, date(2026, 11, 3)) == [
-        (17, "2026-10-05"), (18, "2026-10-19"), (19, "2026-11-01"),
+        (17, "2026-10-05"),
+        (18, "2026-10-19"),
+        (19, "2026-11-01"),
     ]

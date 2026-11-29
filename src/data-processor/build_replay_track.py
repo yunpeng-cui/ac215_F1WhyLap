@@ -110,8 +110,13 @@ def fetch(client: OpenF1Client, session_key: int, cache_dir: str) -> dict:
         # (0,0) is the feed's null, not a position on the track.
         location[str(number)] = [[r["date"], r["x"], r["y"]] for r in rows if (r.get("x") or r.get("y"))]
         print(f"  car {number}: {len(location[str(number)])} samples", flush=True)
-    payload = {"drivers": drivers, "laps": laps, "pit": pits, "location": location,
-               "session": sessions[0] if sessions else {}}
+    payload = {
+        "drivers": drivers,
+        "laps": laps,
+        "pit": pits,
+        "location": location,
+        "session": sessions[0] if sessions else {},
+    }
     with open(path, "w", encoding="utf-8") as handle:
         json.dump(payload, handle)
     return payload

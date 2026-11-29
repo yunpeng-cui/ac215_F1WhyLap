@@ -63,3 +63,18 @@ collector-plus-poll cycle and keeps interpolation continuous instead of stopping
 
 At the flag, allow the runner to record the final classification, then cancel the execution. The
 weekly retraining scheduler is separate and remains Monday 09:00 UTC.
+
+## Race day, automated
+
+Since the race-day automation ([docs/LIVE_AUTOMATION.md](../docs/LIVE_AUTOMATION.md)) the job's
+command is `scripts/live_job.sh`, which runs `live_runner.py auto` for the session in
+`WHYLAP_SESSION_KEY`. A timer set by the Monday planner starts it 45 minutes before a Grand Prix.
+It builds `config/<session-key>_entry.json` itself unless one is already there (a hand-built
+entry list still wins), takes `locks/live-runner-<session-key>.json`, and stops 10 minutes after
+the chequered flag - nobody cancels it. A file `config/<session-key>_grid.txt` (`VER=1,NOR=2,...`)
+overrides the qualifying order when there is a grid penalty. Setup and undo:
+[LIVE_AUTOMATION_SETUP.md](LIVE_AUTOMATION_SETUP.md).
+
+Start it by hand for a session: `gcloud run jobs execute whylap-live-runner --region us-east1
+--update-env-vars WHYLAP_SESSION_KEY=<key>`. The old manual run is still available through
+arguments: `--args run,--entry,/live-share/config/<key>_entry.json`.

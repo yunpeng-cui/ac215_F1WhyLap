@@ -1,7 +1,8 @@
 # Shortcuts for the commands we use most. Each one is just the command underneath.
 
-.PHONY: run app pipeline explain publish checks monitoring-setup logs-errors logs-checks verify test test-cov test-integration test-system test-e2e data-pull data-push data-status down clean \
-        k8s-up k8s-down k8s-preview k8s-init k8s-status k8s-scale
+.PHONY: run app pipeline explain publish checks monitoring-setup logs-errors logs-checks verify lint test test-cov test-integration test-system test-e2e data-pull data-push data-status down clean \
+        k8s-up k8s-down k8s-preview k8s-init k8s-status k8s-scale \
+        live-plan-now live-plan-dry live-auto-off live-auto-on
 
 SHELL := /bin/bash
 
@@ -95,9 +96,30 @@ k8s-scale:
 	kubectl rollout status deployment/whylap-app -n whylap --timeout=300s
 	kubectl get pods -n whylap -o wide
 
+# --- Race-day automation (deploy/LIVE_AUTOMATION_SETUP.md) ---
+# Run the weekly planner now instead of waiting for Monday: sets the timers for races in the next 8 days.
+live-plan-now:
+	gcloud run jobs execute whylap-live-planner --region us-east1 --project $(K8S_PROJECT) --wait
+
+# Print the timers the planner would set, without creating anything (reads the OpenF1 calendar only)
+live-plan-dry:
+	cd src/data-collector && uv run python ../../scripts/live_planner.py --dry-run
+
+# Switch the automation off / on again (the manual commands keep working either way)
+live-auto-off:
+	gcloud scheduler jobs pause whylap-live-planner-weekly --location us-east1 --project $(K8S_PROJECT)
+live-auto-on:
+	gcloud scheduler jobs resume whylap-live-planner-weekly --location us-east1 --project $(K8S_PROJECT)
+
 # Validate the resolved compose configuration
 verify:
 	docker compose config --quiet
+
+# The same lint CI runs: ruff (pinned to the pre-commit version) on src/, ESLint on frontend/
+lint:
+	uvx ruff@0.17.0 check src
+	uvx ruff@0.17.0 format --check src
+	cd frontend && npm run lint
 
 # Every suite in the repository. This is what CI runs; see docs/TESTING.md.
 #

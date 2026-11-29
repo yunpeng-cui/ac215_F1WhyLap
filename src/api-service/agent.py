@@ -59,7 +59,7 @@ EXPLAINED_FALLBACKS = ("inrace-lightgbm-f0f1-v0.4", "inrace-condlogit-f0f1-v0.4"
 # It is a ContextVar rather than an argument threaded through every tool because the tools are
 # built once at startup and closed over. FastAPI runs a sync endpoint in a worker thread, and a
 # ContextVar is per-context, so two viewers asking at once cannot read each other's gate.
-_REQUEST: contextvars.ContextVar[dict] = contextvars.ContextVar("whylap_agent_request", default={})
+_REQUEST: contextvars.ContextVar[dict] = contextvars.ContextVar("whylap_agent_request")
 
 # Modes where the viewer is watching a race unfold and must not be told how it ends. "analysis" is
 # the one mode without a gate: there the race is over and openly being studied.
@@ -145,10 +145,10 @@ MODEL_BELIEF = re.compile(
 REWRITE_DIRECT = (
     "Rewrite your answer above for the viewer. Keep every number, name, lap, caveat and the structure. "
     "Change only the wording where a model is the subject of thinking, predicting, rating, giving, "
-    "expecting or reacting (for example \"the model thinks Sainz will win\", \"the model gives Sainz "
-    "31%\", \"according to the model\"). State those numbers directly instead: \"Sainz has a 31% chance "
-    "to win\", \"Sainz's win chance rose from 26% to 31%\"; to compare models, use the name as a label: "
-    "\"Simple: 31%, More complex: 39%\". Output only the rewritten answer."
+    'expecting or reacting (for example "the model thinks Sainz will win", "the model gives Sainz '
+    '31%", "according to the model"). State those numbers directly instead: "Sainz has a 31% chance '
+    'to win", "Sainz\'s win chance rose from 26% to 31%"; to compare models, use the name as a label: '
+    '"Simple: 31%, More complex: 39%". Output only the rewritten answer.'
 )
 
 
@@ -198,7 +198,8 @@ RACE_ID = {"type": "string", "description": "Race id YYYY_RR, for example 2025_2
 
 
 def request_context() -> dict:
-    return _REQUEST.get() or {}
+    # No default on the ContextVar (a shared mutable {} would leak between requests), so pass one here.
+    return _REQUEST.get(None) or {}
 
 
 def inrace_model() -> str:
@@ -282,8 +283,10 @@ def build_tools(endpoints: dict[str, Callable]) -> dict[str, Tool]:
             # Refused rather than quietly clamped: answering about lap 40 when lap 55 was asked
             # for, without saying so, is worse than refusing - the number would look like an
             # answer to the question that was actually put.
-            return {"error": f"withheld: lap {lap} has not been reached; this session can see up to lap {gate}",
-                    "visibleThroughLap": gate}
+            return {
+                "error": f"withheld: lap {lap} has not been reached; this session can see up to lap {gate}",
+                "visibleThroughLap": gate,
+            }
         return endpoints["lap_snapshot"](args["race_id"], lap, model_id=inrace_model())
 
     def history(args):
@@ -319,14 +322,29 @@ def build_tools(endpoints: dict[str, Callable]) -> dict[str, Tool]:
         if request_context().get("mode") == "simulatedLive":
             return {
                 "error": "withheld: this session is a simulated replay of a past race, not the session "
-                         "being collected now. Use get_lap_snapshot with this race id instead.",
+                "being collected now. Use get_lap_snapshot with this race id instead.",
                 "raceId": request_context().get("raceId"),
             }
         payload = endpoints["live_snapshot"]()
         drivers = [
-            {k: row.get(k) for k in
-             ("order", "code", "driverId", "position", "lap", "lapsDown", "gapToLeader", "compound",
-              "tyreLife", "stops", "winProbability", "winProbabilityBy", "podiumProbability")}
+            {
+                k: row.get(k)
+                for k in (
+                    "order",
+                    "code",
+                    "driverId",
+                    "position",
+                    "lap",
+                    "lapsDown",
+                    "gapToLeader",
+                    "compound",
+                    "tyreLife",
+                    "stops",
+                    "winProbability",
+                    "winProbabilityBy",
+                    "podiumProbability",
+                )
+            }
             for row in payload.get("drivers", [])
         ]
         return {
@@ -794,14 +812,16 @@ class RaceAgent:
                     # emitting visible `content`. Retry once as a short, tool-free answer instead
                     # of turning a transient empty completion into a broken chat UI.
                     if not force_text and not final_round:
-                        messages.append({
-                            "role": "user",
-                            "content": (
-                                "The previous completion contained no visible answer. Respond now "
-                                "in English with a concise final answer using only the established "
-                                "context. Do not call tools and do not include hidden reasoning."
-                            ),
-                        })
+                        messages.append(
+                            {
+                                "role": "user",
+                                "content": (
+                                    "The previous completion contained no visible answer. Respond now "
+                                    "in English with a concise final answer using only the established "
+                                    "context. Do not call tools and do not include hidden reasoning."
+                                ),
+                            }
+                        )
                         force_text = True
                         steps[-1]["summary"] = "Empty completion; retrying as a concise text answer"
                         continue

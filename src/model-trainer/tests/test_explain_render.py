@@ -175,7 +175,7 @@ def test_no_template_contains_a_causal_claim(language):
 
 
 def test_the_drivers_block_is_called_his_input_signals_not_his_situation():
-    """"His own situation" is not accurate: his inputs include gaps to other cars and the
+    """ "His own situation" is not accurate: his inputs include gaps to other cars and the
     field's strategy, so the block is not purely his own doing."""
     line = next(line for line in render(pack()) if "points came from" in line)
     assert "input signals" in line

@@ -300,6 +300,8 @@ Older `v0.1` / `baseline-v0.1` runs (6 races of 2024) stay in the bucket. Their 
 * One branch per change: `git checkout -b <name>/<topic>` from `main`, PR, one review, merge. `main` deploys to Cloud Run automatically ([docs/deployment.md](docs/deployment.md)).
 * Each container is a uv project: `cd src/model-trainer && uv add lightgbm`, commit `pyproject.toml` and `uv.lock` together. Never `pip install`.
 * Pre-commit runs ruff (lint + format, line length 120) and file hygiene on every commit. By hand: `uv run pre-commit run --all-files`.
+* CI ([.github/workflows/tests.yml](.github/workflows/tests.yml)) runs on every push and pull request: **lint** (ruff check + format check on `src/`, ESLint on `frontend/`), **docker build** (`docker compose build`, every image), **tests** (pytest per package with a 50% coverage floor, Vitest + production build, Playwright end to end), and an **all tests** summary table on the run page. Details: [docs/TESTING.md](docs/TESTING.md#what-ci-does), change log: [docs/CI_CHANGELOG.md](docs/CI_CHANGELOG.md).
+* Before pushing, the same lint locally: `make lint` (auto-fix Python with `uvx ruff@0.17.0 check --fix src && uvx ruff@0.17.0 format src`).
 * Tests: `make test`. The api tests need the artifacts (`make data-pull`).
 * Never commit `.env`, `secrets/`, `.venv/`, `logs/`, Parquet or joblib files (the last two go through DVC).
 

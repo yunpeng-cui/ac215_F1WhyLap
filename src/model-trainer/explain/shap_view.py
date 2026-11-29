@@ -586,9 +586,7 @@ def bar_rows(shap: dict, language: str = "en", names: dict | None = None) -> lis
         # A rival's part is in this driver's points: positive means the rival's chances fell.
         fell = r["points"] > 0
         label = (
-            f"{rival}的机会{'下降' if fell else '上升'}"
-            if zh
-            else f"{rival}'s chances {'fell' if fell else 'rose'}"
+            f"{rival}的机会{'下降' if fell else '上升'}" if zh else f"{rival}'s chances {'fell' if fell else 'rose'}"
         )
         rows.append({"factor": f"rival:{r['driver']}", "label": label, "points": r["points"], "kind": "field"})
     rest = total - sum(r["points"] for r in named)

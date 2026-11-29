@@ -1,0 +1,45 @@
+# Cloud Build: bring the Kubernetes deployment up or down without a laptop.
+#
+#   _ACTION=up    -> make k8s-up     (GKE cluster, secret, app, public address; about 10 minutes)
+#   _ACTION=down  -> make k8s-down   (deletes all of it; deleting what is already gone does nothing)
+#
+# Exactly the Makefile targets people run by hand (docs/kubernetes.md), so there is one way to
+# deploy and this file only supplies the tools a laptop would have: gcloud, kubectl, the GKE login
+# plugin, make, uv and pulumi. It is run by the Cloud Build trigger `whylap-k8s`, which the race-day
+# timers call (scripts/live_planner.py) and the live runner calls when a race ends
+# (scripts/live_runner.py auto). Set up once: deploy/LIVE_AUTOMATION_SETUP.md, step 6.
+#
+# By hand, from the repository root:
+#   gcloud builds triggers run whylap-k8s --branch=main --substitutions=_ACTION=up
+#
+# The Google identity Pulumi acts as is the trigger's service account (whylap-k8s-builder), not a
+# person's login. What it may do is listed in the setup guide.
+
+substitutions:
+  _ACTION: up
+  _UV_VERSION: 0.11.32 # the same uv the Dockerfiles copy in
+
+steps:
+  - id: k8s
+    name: gcr.io/google.com/cloudsdktool/google-cloud-cli:stable
+    entrypoint: bash
+    args:
+      - -ceu
+      - |
+        case "${_ACTION}" in up|down) ;; *) echo "_ACTION must be up or down, not '${_ACTION}'"; exit 2;; esac
+
+        # Tools a laptop has and this image may not. Each is skipped when already present.
+        command -v make >/dev/null || (apt-get update -qq && apt-get install -y -qq make >/dev/null)
+        command -v kubectl >/dev/null || apt-get install -y -qq kubectl >/dev/null
+        command -v gke-gcloud-auth-plugin >/dev/null || apt-get install -y -qq google-cloud-cli-gke-gcloud-auth-plugin >/dev/null
+        curl -LsSf "https://astral.sh/uv/${_UV_VERSION}/install.sh" | env UV_INSTALL_DIR=/usr/local/bin sh >/dev/null
+        curl -fsSL https://get.pulumi.com | sh >/dev/null
+        export PATH="$$HOME/.pulumi/bin:$$PATH"
+
+        make "k8s-${_ACTION}"
+
+timeout: 1800s # k8s-up waits for every pod and the load balancer; 10 minutes is typical
+
+options:
+  # Needed when a trigger runs as its own service account; the log is in Cloud Logging as usual.
+  logging: CLOUD_LOGGING_ONLY

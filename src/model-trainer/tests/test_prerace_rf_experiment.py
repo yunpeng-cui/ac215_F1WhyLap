@@ -1,6 +1,5 @@
 import numpy as np
 import pandas as pd
-
 from run_prerace_rf_experiment import FEATURES, _fit_pair, _predictions
 
 
@@ -32,7 +31,9 @@ def synthetic() -> pd.DataFrame:
 
 def test_synthetic_random_forest_outputs():
     df = synthetic()
-    regressor, classifier = _fit_pair(df, {"n_estimators": 10, "max_depth": 4, "min_samples_leaf": 1, "max_features": "sqrt"})
+    regressor, classifier = _fit_pair(
+        df, {"n_estimators": 10, "max_depth": 4, "min_samples_leaf": 1, "max_features": "sqrt"}
+    )
     position, win, podium = _predictions(regressor, classifier, df)
     assert position.shape == win.shape == podium.shape == (len(df),)
     assert np.isfinite(position).all()

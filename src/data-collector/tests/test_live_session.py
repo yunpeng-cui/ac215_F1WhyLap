@@ -6,9 +6,9 @@ import httpx
 import openf1_client
 import pytest
 from live_session import (
-    LAP_REVISION_S,
     BY_NAME,
     CURSOR_OVERLAP_S,
+    LAP_REVISION_S,
     Endpoint,
     ReplayPoller,
     RestPoller,

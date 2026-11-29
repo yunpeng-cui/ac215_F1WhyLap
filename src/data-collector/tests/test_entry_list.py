@@ -19,7 +19,6 @@ import pytest
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "data-processor"))
 import process_inrace  # noqa: E402
 
-
 # ---------- parse_grid: typed by hand on a Saturday night ----------
 
 
@@ -72,22 +71,29 @@ def test_the_quali_gap_cap_matches_the_one_the_model_was_trained_under():
 
 def test_a_gap_beyond_the_cap_is_clipped_to_it(monkeypatch):
     """Through the real function, so the cap cannot be satisfied by the constant alone."""
-    drivers_raw = pd.DataFrame([
-        {"driver_number": 1, "name_acronym": "VER"},
-        {"driver_number": 10, "name_acronym": "GAS"},
-    ])
-    quali = pd.DataFrame([
-        {"number": 1, "Q1": 80.0},
-        {"number": 10, "Q1": 160.0},   # 100% off the pace, far beyond any cap
-    ])
+    drivers_raw = pd.DataFrame(
+        [
+            {"driver_number": 1, "name_acronym": "VER"},
+            {"driver_number": 10, "name_acronym": "GAS"},
+        ]
+    )
+    quali = pd.DataFrame(
+        [
+            {"number": 1, "Q1": 80.0},
+            {"number": 10, "Q1": 160.0},  # 100% off the pace, far beyond any cap
+        ]
+    )
 
     monkeypatch.setattr(entry_list, "ergast_round", lambda s, r: (None, quali, "", ""))
     monkeypatch.setattr(
-        entry_list, "build_quali",
-        lambda q, d, s, r: pd.DataFrame({
-            "Abbreviation": ["VER", "GAS"],
-            "Q1": [80.0, 160.0],
-        }),
+        entry_list,
+        "build_quali",
+        lambda q, d, s, r: pd.DataFrame(
+            {
+                "Abbreviation": ["VER", "GAS"],
+                "Q1": [80.0, 160.0],
+            }
+        ),
     )
 
     gaps = entry_list.quali_gaps(2026, 19, drivers_raw)
