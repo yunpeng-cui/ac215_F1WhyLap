@@ -473,6 +473,12 @@ cmd_test() {
     note "last lines of the build log:"
     g builds log "$up_id" --region "$TRIGGER_REGION" 2>/dev/null | tail -60 || true
     if [ -z "$WI_GRANTED" ]; then note "step 7 could not be granted: $(printf '%s' "$WI_ERR" | tail -1)"; fi
+    if [ -z "$(clusters)" ]; then
+      say "result"
+      note "the up build failed before any cluster existed; nothing is left running"
+      note "STOPPED HERE (the planner and timer checks are skipped until the build works)"
+      exit 1
+    fi
   fi
 
   say "b. planner dry run through the deployed job (prints timers, creates none)"
