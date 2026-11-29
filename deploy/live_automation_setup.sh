@@ -3,6 +3,8 @@
 #
 #   bash deploy/live_automation_setup.sh preflight   read only: what exists today (changes nothing in GCP)
 #   bash deploy/live_automation_setup.sh apply       steps 1 to 9 of the guide; safe to run again
+#   bash deploy/live_automation_setup.sh rebuild     build the runner image again and point both jobs at it
+#                                                    (no Owner needed: run it after a merge that changes the runner)
 #   bash deploy/live_automation_setup.sh logs        save the last build and planner logs to logs/live-automation/
 #   bash deploy/live_automation_setup.sh test        quick check (about 25 min, about $0.20):
 #                                                    cluster up through Cloud Build, live folder mounted,
@@ -291,7 +293,7 @@ cmd_apply() {
   local tags
   tags=" $(g artifacts docker tags list "$IMAGE_REPO" --format='value(tag)' 2>/dev/null | tr '\n' ' ') "
   if [ "${REBUILD:-}" != 1 ] && [ "${tags#* live-auto }" != "$tags" ]; then
-    note "tag live-auto exists; kept. After merging to main, build it again: REBUILD=1 bash $0 apply"
+    note "tag live-auto exists; kept. After merging to main, build it again: bash $0 rebuild"
   else
     g builds submit --config cloudbuild.retrain.yaml --ignore-file .gcloudignore.retrain \
       --substitutions="_TAG=live-auto,_COMMIT=$(git rev-parse HEAD)" .
@@ -397,7 +399,37 @@ cmd_apply() {
   note "trigger id: $TRIGGER_ID ($TRIGGER_REGION)"
   [ -z "${RUNNER_SKIPPED:-}" ] || note "REMINDER: step 5 (runner job) was skipped; run apply again after the race"
   [ -n "$WI_GRANTED" ] || note "REMINDER: step 7 is still open; '$0 test' closes it"
-  note "The timers build branch main: merge this branch before the first timer fires."
+  note "The timers build branch main: merge this branch before the first timer fires,"
+  note "then build the runner image from main: bash $0 rebuild (an Editor can run that)."
+}
+
+# ---------- rebuild: the routine part, no Owner needed ----------
+
+# After a merge that changes the runner's code: build the image again and point both jobs at it.
+# Touches no permissions, so an Editor can run it (`apply` cannot: its step 3 sets IAM policies).
+cmd_rebuild() {
+  discover
+  local digest target job
+  say "build the runner image from this checkout ($(git rev-parse --abbrev-ref HEAD) at $(git rev-parse --short HEAD))"
+  if [ -n "$(git status --short -- scripts src deploy/race_laps.json Dockerfile.retrain)" ]; then
+    note "WARNING: uncommitted changes under scripts/ or src/ go into the image too"
+  fi
+  g builds submit --config cloudbuild.retrain.yaml --ignore-file .gcloudignore.retrain \
+    --substitutions="_TAG=live-auto,_COMMIT=$(git rev-parse HEAD)" .
+
+  say "point both jobs at exactly that image"
+  # By digest, so there is no doubt which build a job runs; the tag alone could mean an older one.
+  digest=$(g artifacts docker images describe "$IMAGE" --format='value(image_summary.digest)' 2>/dev/null || true)
+  target=$IMAGE
+  if [ -n "$digest" ]; then target="$IMAGE_REPO@$digest"; fi
+  for job in "$RUNNER_JOB" "$PLANNER_JOB"; do
+    g run jobs update "$job" --region "$REGION" --image "$target" >/dev/null
+    note "$job -> $target"
+  done
+  if [ -n "$(running_executions "$RUNNER_JOB")" ]; then
+    note "an execution is running now: it keeps the old image; the next start uses the new one"
+  fi
+  say "rebuild done"
 }
 
 # ---------- test ----------
@@ -577,9 +609,9 @@ cmd_logs() {
 
 cmd=${1:-}
 case "$cmd" in
-  preflight | apply | test | logs) ;;
+  preflight | apply | rebuild | test | logs) ;;
   *)
-    sed -n '2,19p' "$SELF" | sed 's/^# \{0,1\}//'
+    sed -n '2,21p' "$SELF" | sed 's/^# \{0,1\}//'
     exit 2
     ;;
 esac
