@@ -20,6 +20,19 @@ Grands Prix only - no Sprints, qualifying or practice. Design and reasons: `docs
 Cloud Tasks, Cloud Scheduler, Cloud Build and Service Accounts). **How long:** about an hour.
 **Claude has no access to any of this**; every command below is run by a person.
 
+**Done on 2026-11-29** (Jeff, project Owner), with the script below. The steps that follow are what
+the script runs, kept as the reference and for the undo commands. Four things in the first version
+of this guide were wrong and are corrected here: the trigger's region (step 6), a missing read
+role for the builder account (step 3), the image in `cloudbuild.k8s.yaml`, and the test commands
+(step 10).
+
+```bash
+bash deploy/live_automation_setup.sh preflight   # read only: what exists today
+bash deploy/live_automation_setup.sh apply       # steps 1 to 9, safe to run again
+bash deploy/live_automation_setup.sh test        # step 10 a and c, plus a planner dry run (about 25 min)
+bash deploy/live_automation_setup.sh logs        # save the last build and planner logs to logs/live-automation/
+```
+
 Check your roles first (put in your own email; the answer stays on your machine):
 
 ```bash
@@ -123,6 +136,8 @@ gcloud projects add-iam-policy-binding $PROJECT \
 gcloud projects add-iam-policy-binding $PROJECT \
   --member serviceAccount:$BUILD_SA --role roles/run.viewer --condition=None
 gcloud projects add-iam-policy-binding $PROJECT \
+  --member serviceAccount:$BUILD_SA --role roles/compute.viewer --condition=None
+gcloud projects add-iam-policy-binding $PROJECT \
   --member serviceAccount:$BUILD_SA --role roles/logging.logWriter --condition=None
 gcloud storage buckets add-iam-policy-binding gs://ac215-f1whylap-pulumi-state \
   --member serviceAccount:$BUILD_SA --role roles/storage.objectAdmin
@@ -139,7 +154,10 @@ gcloud iam service-accounts add-iam-policy-binding $PROJECT_NUMBER-compute@devel
     set for the old time.
   - `whylap-k8s-builder` can **create and delete GKE clusters** in the project (`container.admin`),
     read the Cloud Run service's settings (Pulumi copies the demo password and API keys from it,
-    exactly as `make k8s-up` does from a laptop), and write the Pulumi state bucket. This is the
+    exactly as `make k8s-up` does from a laptop), read (not change) Compute Engine, and write the
+    Pulumi state bucket. The Compute read role is needed because Pulumi checks the machines'
+    instance groups after creating them; without it the first build stopped with
+    `Required 'compute.instanceGroupManagers.list' permission`. This is the
     most powerful new permission. It is only used by the `whylap-k8s` trigger.
 - **Undo:** the same commands with `remove-iam-policy-binding` in place of `add-iam-policy-binding`,
   then `gcloud iam service-accounts delete $AUTO_SA` and `gcloud iam service-accounts delete $BUILD_SA`.
@@ -172,7 +190,7 @@ gcloud run jobs update whylap-live-runner --region $REGION \
   --image $IMAGE \
   --command sh,scripts/live_job.sh --args="" \
   --task-timeout 5h --max-retries 0 \
-  --update-env-vars WHYLAP_GCP_PROJECT=$PROJECT,WHYLAP_K8S_TRIGGER=$K8S_TRIGGER_ID,WHYLAP_K8S_TRIGGER_REGION=global
+  --update-env-vars WHYLAP_GCP_PROJECT=$PROJECT,WHYLAP_K8S_TRIGGER=$K8S_TRIGGER_ID,WHYLAP_K8S_TRIGGER_REGION=$REGION
 ```
 
 - **Cost:** $0 to change. On race day the runner costs what it costs today per hour; it now stops
@@ -189,33 +207,36 @@ gcloud run jobs update whylap-live-runner --region $REGION \
 ### 6. The `whylap-k8s` Cloud Build trigger
 
 It runs `cloudbuild.k8s.yaml` from `main`, which is `make k8s-up` or `make k8s-down`. It needs the
-GitHub connection the existing deploy trigger already uses. `PLACEHOLDER`: copy the repository
-settings from that trigger:
+GitHub connection the existing deploy trigger already uses. See where that trigger lives:
 
 ```bash
-gcloud builds triggers list --format="table(name,id,github.owner,github.name,repositoryEventConfig.repository)"
+gcloud builds triggers list --region $REGION --format="table(name,id,github.owner,github.name,repositoryEventConfig.repository)"
 ```
 
-For a first-generation GitHub connection (the list shows `github.owner` and `github.name`):
+The trigger must live in the region where the repository is connected to Cloud Build. For this
+project that is `us-east1` (where `whylap-main-deploy` is; list it with `--region us-east1`). A
+trigger made in the default `global` location is created without complaint and then fails every
+run with `Couldn't read commit`. That is what the first version of this step did.
+
+It is a GitHub trigger, like `whylap-main-deploy`, with a branch pattern no branch has: a push
+never starts it, and it runs only when a timer, the runner or a person asks.
 
 ```bash
-gcloud builds triggers create manual --name whylap-k8s \
-  --repo https://github.com/yunpeng-cui/ac215_F1WhyLap --repo-type GITHUB --branch main \
+gcloud builds triggers create github --name whylap-k8s --region $REGION \
+  --repo-owner yunpeng-cui --repo-name ac215_F1WhyLap \
+  --branch-pattern '^only-run-by-hand-or-by-timer$' \
   --build-config cloudbuild.k8s.yaml --substitutions _ACTION=up \
   --service-account projects/$PROJECT/serviceAccounts/$BUILD_SA
-K8S_TRIGGER_ID=$(gcloud builds triggers describe whylap-k8s --format='value(id)')
+K8S_TRIGGER_ID=$(gcloud builds triggers describe whylap-k8s --region $REGION --format='value(id)')
 echo $K8S_TRIGGER_ID       # put this in step 5 and step 8
 ```
-
-(For a second-generation connection, use `--repository` with the value the list printed under
-`repositoryEventConfig.repository` instead of `--repo` and `--repo-type`.)
 
 - **Cost:** $0 to create. Each run is about 10 minutes of build time: Cloud Build's free
   allowance (2,500 build-minutes a month on the default machine) covers every race.
 - **Access created:** the trigger acts as `whylap-k8s-builder` (step 3).
 - **Note:** the trigger builds `main`. Until the patch is merged there, test with
   `--branch='MS4--CI-&-Live'` (step 10).
-- **Undo:** `gcloud builds triggers delete whylap-k8s`
+- **Undo:** `gcloud builds triggers delete whylap-k8s --region $REGION`
 
 ### 7. Let the GKE pods read the live race files
 
@@ -239,7 +260,7 @@ gcloud storage buckets add-iam-policy-binding gs://ac215-f1whylap-data \
 gcloud run jobs create whylap-live-planner --region $REGION \
   --image $IMAGE --command python --args scripts/live_planner.py \
   --service-account $AUTO_SA --cpu 1 --memory 512Mi --task-timeout 10m --max-retries 1 \
-  --set-env-vars WHYLAP_GCP_PROJECT=$PROJECT,WHYLAP_K8S_TRIGGER=$K8S_TRIGGER_ID,WHYLAP_K8S_TRIGGER_REGION=global
+  --set-env-vars WHYLAP_GCP_PROJECT=$PROJECT,WHYLAP_K8S_TRIGGER=$K8S_TRIGGER_ID,WHYLAP_K8S_TRIGGER_REGION=$REGION
 gcloud run jobs add-iam-policy-binding whylap-live-planner --region $REGION \
   --member serviceAccount:$AUTO_SA --role roles/run.invoker
 ```
@@ -269,7 +290,7 @@ gcloud scheduler jobs create http whylap-live-planner-weekly --location $REGION 
 
 ```bash
 # a. The cluster comes up through Cloud Build, with the live folder mounted (about 10 min, ~$0.15)
-gcloud builds triggers run whylap-k8s --branch='MS4--CI-&-Live' --substitutions=_ACTION=up
+gcloud builds triggers run whylap-k8s --region $REGION --branch='MS4--CI-&-Live' --substitutions=_ACTION=up
 #    the build log ends with the address; then compare the two sites' live status:
 curl -s http://<GKE-IP>/api/live/status ; echo
 #    It should name the same latest session as the Cloud Run site's /api/live/status.
@@ -280,7 +301,7 @@ gcloud run jobs execute whylap-live-runner --region $REGION \
   --args run,--entry,/live-share/config/9636_entry.json,--replay,--speed,20,--max-ticks,40
 
 # c. The cluster goes away again
-gcloud builds triggers run whylap-k8s --branch='MS4--CI-&-Live' --substitutions=_ACTION=down
+gcloud builds triggers run whylap-k8s --region $REGION --branch='MS4--CI-&-Live' --substitutions=_ACTION=down
 
 # d. The planner sets timers (after the patch is merged and step 4 is rebuilt from main)
 make live-plan-now

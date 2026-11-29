@@ -3,6 +3,7 @@
 #
 #   bash deploy/live_automation_setup.sh preflight   read only: what exists today (changes nothing in GCP)
 #   bash deploy/live_automation_setup.sh apply       steps 1 to 9 of the guide; safe to run again
+#   bash deploy/live_automation_setup.sh logs        save the last build and planner logs to logs/live-automation/
 #   bash deploy/live_automation_setup.sh test        quick check (about 25 min, about $0.20):
 #                                                    cluster up through Cloud Build, live folder mounted,
 #                                                    planner dry run, cluster down through a Cloud Tasks timer
@@ -276,6 +277,10 @@ cmd_apply() {
   # whylap-k8s-builder: what `make k8s-up/down` needs
   bind_project "$BUILD_SA" roles/container.admin
   bind_project "$BUILD_SA" roles/run.viewer
+  # Missing from the guide. Pulumi's node pool step reads the machines' instance groups, and the
+  # first cluster build stopped there: "Required 'compute.instanceGroupManagers.list' permission".
+  # Read only: this role cannot create, change or delete anything.
+  bind_project "$BUILD_SA" roles/compute.viewer
   bind_project "$BUILD_SA" roles/logging.logWriter
   retry 6 g storage buckets add-iam-policy-binding "gs://$STATE_BUCKET" \
     --member "serviceAccount:$BUILD_SA" --role roles/storage.objectAdmin >/dev/null
@@ -470,7 +475,8 @@ cmd_test() {
     fi
   else
     failed=1
-    note "last lines of the build log:"
+    note "last lines of the build log (the end of a log reaches Cloud Logging about a minute late):"
+    sleep 60
     g builds log "$up_id" --region "$TRIGGER_REGION" 2>/dev/null | tail -60 || true
     if [ -z "$WI_GRANTED" ]; then note "step 7 could not be granted: $(printf '%s' "$WI_ERR" | tail -1)"; fi
     if [ -z "$(clusters)" ]; then
@@ -485,7 +491,7 @@ cmd_test() {
   if g run jobs execute "$PLANNER_JOB" --region "$REGION" --args scripts/live_planner.py,--dry-run --wait; then
     sleep 15
     g logging read "resource.type=\"cloud_run_job\" AND resource.labels.job_name=\"$PLANNER_JOB\"" \
-      --freshness 15m --limit 20 --order asc --format='value(textPayload)' | sed 's/^/     /' || true
+      --freshness 3m --limit 30 --order asc --format='value(textPayload)' | sed 's/^/     /' || true
   else
     failed=1
     note "the dry run failed. During a live session OpenF1 answers 401 to a caller without a login,"
@@ -544,13 +550,36 @@ cmd_test() {
   if [ "$failed" -eq 0 ]; then note "ALL CHECKS PASSED"; else note "SOME CHECKS FAILED (see above)"; exit 1; fi
 }
 
+# ---------- logs: save what the last builds and planner runs said, for reading afterwards ----------
+
+cmd_logs() {
+  discover
+  find_trigger || die "trigger $TRIGGER does not exist"
+  local id status action
+  say "the last three $TRIGGER builds"
+  g builds list --region "$TRIGGER_REGION" --filter="buildTriggerId=$TRIGGER_ID" --sort-by='~createTime' --limit 3 \
+    --format='value(id,status,substitutions._ACTION)' | while read -r id status action; do
+    # Straight from Cloud Logging: `gcloud builds log` returned only the first minute of these builds.
+    g logging read "resource.type=\"build\" AND resource.labels.build_id=\"$id\"" --freshness 12h \
+      --limit 5000 --order asc --format='value(textPayload)' >"logs/live-automation/build_${action}_${id}.log" 2>&1 || true
+    note "$action $status -> logs/live-automation/build_${action}_${id}.log"
+  done
+  say "the planner job, last 3 hours"
+  g logging read "resource.type=\"cloud_run_job\" AND resource.labels.job_name=\"$PLANNER_JOB\"" \
+    --freshness 3h --limit 200 --order asc --format='value(timestamp,textPayload,jsonPayload.message)' \
+    >logs/live-automation/planner.log 2>&1 || true
+  note "$(wc -l <logs/live-automation/planner.log | tr -d ' ') line(s) -> logs/live-automation/planner.log"
+  g run jobs executions list --job "$PLANNER_JOB" --region "$REGION" --limit 4 \
+    --format='table(metadata.name,status.startTime,status.completionTime,status.succeededCount,status.failedCount)' || true
+}
+
 # ---------- entry point ----------
 
 cmd=${1:-}
 case "$cmd" in
-  preflight | apply | test) ;;
+  preflight | apply | test | logs) ;;
   *)
-    sed -n '2,18p' "$SELF" | sed 's/^# \{0,1\}//'
+    sed -n '2,19p' "$SELF" | sed 's/^# \{0,1\}//'
     exit 2
     ;;
 esac

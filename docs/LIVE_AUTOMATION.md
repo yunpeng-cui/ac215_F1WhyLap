@@ -62,7 +62,8 @@ docs/LIVE_RUNBOOK.md still works as written.
 | `scripts/gcp_rest.py` | `Settings` (from `WHYLAP_*` environment variables; off unless `WHYLAP_GCP_PROJECT` is set) and `Gcp`: create or delete a Cloud Task, run the k8s trigger, conditional read/write/delete of the lock object. Token from the Cloud Run metadata server |
 | `scripts/live_job.sh` | The runner job's command: `dvc pull` the model bundle, then `live_runner.py auto` (or the arguments given, for a hand-run rehearsal) |
 | `deploy/race_laps.json` | Scheduled Grand Prix laps for 24 circuits, keyed by OpenF1 `circuit_short_name`. **Check a new circuit (2026 Madrid, "Madring") before its first race** |
-| `cloudbuild.k8s.yaml` | Cloud Build config: installs make, kubectl, the GKE login plugin, uv and pulumi, then `make k8s-${_ACTION}` |
+| `cloudbuild.k8s.yaml` | Cloud Build config: installs make, the GKE login plugin, uv and pulumi, then `make k8s-${_ACTION}` |
+| `deploy/live_automation_setup.sh` | The one-time setup as a script: `preflight` (read only), `apply` (steps 1 to 9, safe to run again), `test`, `logs` |
 | `k8s/serviceaccount.yaml` | Kubernetes service account `whylap-app`, the pods' identity for reading the bucket |
 | `deploy/LIVE_AUTOMATION_SETUP.md` | One-time GCP setup: ten steps, each with its cost, the access it creates and its undo command |
 | `docs/LIVE_AUTOMATION.md` | This file |
