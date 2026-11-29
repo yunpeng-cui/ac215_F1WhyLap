@@ -17,6 +17,8 @@ env:
   # Matches `requires-python` in every package, and the image Cloud Build tests in.
   PYTHON_VERSION: "3.12"
   COVERAGE_FLOOR: "50"
+  # Same ruff as the `ruff-pre-commit` rev in .pre-commit-config.yaml. Bump the two together.
+  RUFF_VERSION: "0.17.0"
   # DVC phones home after a successful command, and the detached daemon it spawns to do it
   # died on a runner: a c-ares abort, an empty pid, then ValueError in dvc/daemon.py. The
   # pull had already restored everything - the telemetry call is what returned 1, and the
@@ -25,6 +27,69 @@ env:
   DVC_NO_ANALYTICS: "1"
 
 jobs:
+  # Style and static checks, before any test runs. Ruff for the Python packages under src/ (the same
+  # version and settings as the local pre-commit hook: [tool.ruff] in the root pyproject.toml), and
+  # ESLint for the React frontend (frontend/eslint.config.js). Cheap, no credentials, and it fails
+  # the run on a lint error the same way a failing test does.
+  lint:
+    name: lint
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: astral-sh/setup-uv@v5
+
+      # Pinned to the pre-commit hook's rev, so CI and `git commit` never disagree about a file.
+      # `--output-format=github` turns each finding into an annotation on the PR's diff.
+      - name: Ruff lint (Python)
+        run: uvx ruff@${{ env.RUFF_VERSION }} check src --output-format=github
+
+      # Both Python checks run even if the first fails, so one push shows every problem at once.
+      - name: Ruff format check (Python)
+        if: ${{ !cancelled() }}
+        run: uvx ruff@${{ env.RUFF_VERSION }} format --check --diff src
+
+      - uses: actions/setup-node@v4
+        if: ${{ !cancelled() }}
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: ESLint (frontend)
+        if: ${{ !cancelled() }}
+        working-directory: frontend
+        run: |
+          npm ci
+          npm run lint
+
+  # Every image docker-compose.yml defines has to build: the four pipeline steps, the API and the
+  # frontend. A Dockerfile can break while every test passes - a file the image COPYs that moved,
+  # a lockfile out of step with pyproject.toml, a frontend build that only fails under Node in
+  # Alpine. Images are built and thrown away; nothing is pushed anywhere (deploying is Cloud Build's
+  # job). Needs no credentials: base images are public.
+  build:
+    name: docker build
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      COMPOSE_PROJECT_NAME: whylap   # images come out as whylap-api, whylap-frontend, ...
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Build every service image
+        run: docker compose build
+
+      - name: List what was built
+        run: |
+          {
+            echo "**docker build**: images built from docker-compose.yml"
+            echo '```'
+            docker image ls --filter "reference=whylap-*" --format "table {{.Repository}}\t{{.Size}}"
+            echo '```'
+          } | tee -a "$GITHUB_STEP_SUMMARY"
+
   # The three packages whose tests build their own inputs. No credentials, no DVC, no network.
   packages:
     name: ${{ matrix.package }}
@@ -292,17 +357,19 @@ jobs:
             echo "**e2e (browser): SKIPPED** - no GCP_SA_KEY, so no page was tested." >> "$GITHUB_STEP_SUMMARY"
           fi
 
-  # One place to look for the verdict, and the thing branch protection can require.
+  # One place to look for the verdict (lint, build and tests), and the thing branch protection can require.
   summary:
     name: all tests
     runs-on: ubuntu-latest
-    needs: [packages, api, frontend, e2e]
+    needs: [lint, build, packages, api, frontend, e2e]
     if: always()
     steps:
       - name: Report
         run: |
           echo "| suite | result |" >> "$GITHUB_STEP_SUMMARY"
           echo "|---|---|" >> "$GITHUB_STEP_SUMMARY"
+          echo "| lint (ruff + ESLint) | ${{ needs.lint.result }} |" >> "$GITHUB_STEP_SUMMARY"
+          echo "| docker build | ${{ needs.build.result }} |" >> "$GITHUB_STEP_SUMMARY"
           echo "| backend packages | ${{ needs.packages.result }} |" >> "$GITHUB_STEP_SUMMARY"
           echo "| api-service | ${{ needs.api.result }} |" >> "$GITHUB_STEP_SUMMARY"
           echo "| frontend | ${{ needs.frontend.result }} |" >> "$GITHUB_STEP_SUMMARY"
@@ -312,6 +379,8 @@ jobs:
           \`--cov-fail-under\`. Reports are attached to this run as artifacts." >> "$GITHUB_STEP_SUMMARY"
       - name: Fail if any suite did
         if: >-
+          needs.lint.result != 'success' ||
+          needs.build.result != 'success' ||
           needs.packages.result != 'success' ||
           needs.frontend.result != 'success' ||
           (needs.api.result != 'success' && needs.api.result != 'skipped') ||

@@ -17,7 +17,6 @@ from urllib.parse import urlencode
 
 import httpx
 
-
 # The only names this module will take from `.env`. It is an allowlist and not a filter on
 # everything found there, because `.env` also carries `DATA_ROOT=/data` - a POSIX path that is
 # wrong on this laptop - and the scripts resolve their data roots from the environment. Loading
@@ -222,9 +221,7 @@ class OpenF1Client:
                 if response.status_code >= 500
                 else "unexpected response from the token endpoint"
             )
-            raise OpenF1Error(
-                f"token request failed with HTTP {response.status_code}; {blame}"
-            )
+            raise OpenF1Error(f"token request failed with HTTP {response.status_code}; {blame}")
         payload = response.json()
         self._token = payload.get("access_token", "")
         if not self._token:

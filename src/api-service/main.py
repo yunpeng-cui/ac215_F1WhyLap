@@ -1161,6 +1161,21 @@ def live_snapshot():
     return payload
 
 
+def read_live_json(path: Path, what: str) -> dict:
+    """Read a JSON file the live runner writes, or answer 503 so the page simply asks again.
+
+    On Cloud Run and GKE these files sit on a Cloud Storage mount, and the runner replaces them
+    every tick. A read that lands in the middle of a replace can fail (a vanished file, a stale
+    handle, half a file). That is a passing moment, not a server fault: 503 tells the page to try
+    again on its next poll, the way `latest_snapshot()` and `/api/live/qualifying` already do,
+    instead of a 500 that looks like a crash in the logs.
+    """
+    try:
+        return json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError) as exc:
+        raise HTTPException(503, f"the {what} could not be read just now: {exc}") from exc
+
+
 @app.get("/api/live/history")
 def live_history():
     """Every car's probability at every lap the field has finished, for the live chart.
@@ -1176,7 +1191,7 @@ def live_history():
     if not path.exists():
         # A session collected before this file existed, or one whose first lap has not settled.
         raise HTTPException(404, "no probability history has been published for this session")
-    body = json.loads(path.read_text(encoding="utf-8"))
+    body = read_live_json(path, "probability history")
     body["fresh"] = fresh
     return body
 
@@ -1190,13 +1205,19 @@ def slice_progress(directory: Path, from_s: float, to_s: float) -> Response:
     manifest_path, blob_path = directory / "manifest.json", directory / "progress.bin"
     if not manifest_path.exists() or not blob_path.exists():
         raise HTTPException(404, "no track positions are available")
-    manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
-    rate, stride, samples = manifest["sampleHz"], manifest["strideBytes"], manifest["samples"]
+    manifest = read_live_json(manifest_path, "track manifest")
+    try:
+        rate, stride, samples = manifest["sampleHz"], manifest["strideBytes"], manifest["samples"]
+    except (KeyError, TypeError) as exc:
+        raise HTTPException(503, f"the track manifest is incomplete: {exc}") from exc
     first = max(0, min(samples, int(from_s * rate)))
     last = max(first, min(samples, int(to_s * rate) + 1))
-    with blob_path.open("rb") as handle:
-        handle.seek(first * stride)
-        payload = handle.read((last - first) * stride)
+    try:
+        with blob_path.open("rb") as handle:
+            handle.seek(first * stride)
+            payload = handle.read((last - first) * stride)
+    except OSError as exc:
+        raise HTTPException(503, f"the track positions could not be read just now: {exc}") from exc
     return Response(
         content=payload,
         media_type="application/octet-stream",
@@ -1248,7 +1269,7 @@ def live_track():
     path = LIVE_ROOT / str(payload["sessionKey"]) / "manifest.json"
     if not path.exists():
         raise HTTPException(404, "the live session has no track positions")
-    return json.loads(path.read_text(encoding="utf-8"))
+    return read_live_json(path, "track manifest")
 
 
 @app.get("/api/live/track/head")
@@ -1266,7 +1287,7 @@ def live_track_head():
     path = LIVE_ROOT / str(payload["sessionKey"]) / "manifest.json"
     if not path.exists():
         raise HTTPException(404, "the live session has no track positions")
-    manifest = json.loads(path.read_text(encoding="utf-8"))
+    manifest = read_live_json(path, "track manifest")
     head = {k: manifest.get(k) for k in ("sessionKey", "samples", "durationS", "sampleHz")}
     # A growing file; its length must not be cached.
     return Response(json.dumps(head), media_type="application/json", headers={"Cache-Control": "no-store"})

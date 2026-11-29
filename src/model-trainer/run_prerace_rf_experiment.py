@@ -17,17 +17,14 @@ import pandas as pd
 import sklearn
 from sklearn.ensemble import RandomForestClassifier, RandomForestRegressor
 from sklearn.impute import SimpleImputer
-from sklearn.linear_model import LogisticRegression, LinearRegression
+from sklearn.linear_model import LinearRegression, LogisticRegression
 from sklearn.pipeline import make_pipeline
 from sklearn.preprocessing import StandardScaler
-
 from train_prerace import (
     BASE,
     FEATURES,
-    MODELS,
-    evaluate,
     engineer,
-    grid_rate_baseline,
+    evaluate,
     labels,
     run_checks,
 )
@@ -205,6 +202,7 @@ def _reserve_output(path: Path) -> None:
 @contextlib.contextmanager
 def _console(path: Path):
     with path.open("x", encoding="utf-8") as stream:
+
         class Tee:
             def write(self, text):
                 sys.__stdout__.write(text)
@@ -299,7 +297,9 @@ def _run_reserved(input_path: Path, output_path: Path, reference_path: Path) -> 
             indent=2,
         )
     )
-    (output_path / "feature_list.json").write_text(json.dumps({"features": FEATURES, "baseline_features": BASE}, indent=2))
+    (output_path / "feature_list.json").write_text(
+        json.dumps({"features": FEATURES, "baseline_features": BASE}, indent=2)
+    )
     (output_path / "baseline_reference.json").write_text(
         json.dumps({"path": str(reference_path), "sha256": _sha256(reference_path), "keys": KEY}, indent=2)
     )
@@ -343,8 +343,25 @@ def _run_reserved(input_path: Path, output_path: Path, reference_path: Path) -> 
     for expected, actual in zip(prediction, reloaded_prediction, strict=True):
         np.testing.assert_allclose(expected, actual)
     (output_path / "reload_check.json").write_text(json.dumps({"passed": True, "rows": len(df)}, indent=2))
-    print(json.dumps({"output": str(output_path), "selected_settings": {"regression": selected_regression["settings"], "classification": selected_classification["settings"]}}, indent=2))
-    return {"metrics": metrics, "selected_settings": {"regression": selected_regression["settings"], "classification": selected_classification["settings"]}}
+    print(
+        json.dumps(
+            {
+                "output": str(output_path),
+                "selected_settings": {
+                    "regression": selected_regression["settings"],
+                    "classification": selected_classification["settings"],
+                },
+            },
+            indent=2,
+        )
+    )
+    return {
+        "metrics": metrics,
+        "selected_settings": {
+            "regression": selected_regression["settings"],
+            "classification": selected_classification["settings"],
+        },
+    }
 
 
 def main() -> None:

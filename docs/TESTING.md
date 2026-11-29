@@ -35,6 +35,7 @@ aggregate read 66% while `data-collector` sat at 41.6%.
 | Python coverage | **pytest-cov** / coverage.py, configured by [`.coveragerc`](../.coveragerc) |
 | Frontend unit | **Vitest** with jsdom |
 | Browser end-to-end | **Playwright** driving Chromium |
+| Lint | **ruff** (Python: `check` + `format --check`), **ESLint** (frontend) |
 | CI | **GitHub Actions** |
 
 Each of the four Python packages is its own `uv` project with its own lock file, so each is
@@ -200,21 +201,32 @@ uv run pytest tests --cov=. --cov-config=../../.coveragerc --cov-report=term-mis
 
 ## What CI does
 
-Five jobs, on every push and pull request:
+Seven jobs, on every push and pull request, defined in
+[`.github/workflows/tests.yml`](../.github/workflows/tests.yml):
 
-1. **`packages`** — a matrix over `data-collector`, `data-processor`, `model-trainer`. These need
+1. **`lint`** — `ruff check` and `ruff format --check` over `src/` (ruff 0.17.0, the same version
+   and `[tool.ruff]` settings as the pre-commit hook), then ESLint over `frontend/`
+   (`npm run lint`, rules in `frontend/eslint.config.js`). Ruff findings show up as annotations on
+   the pull request's diff. Fix locally with `uvx ruff@0.17.0 check --fix src && uvx ruff@0.17.0
+   format src`, and `cd frontend && npm run lint`.
+2. **`docker build`** — `docker compose build`: every image in `docker-compose.yml` (the four
+   pipeline steps, the API, the frontend) must build. Nothing is pushed; deploying stays with Cloud
+   Build. Needs no credentials.
+3. **`packages`** — a matrix over `data-collector`, `data-processor`, `model-trainer`. These need
    no credentials and no data: their tests build their own inputs. `fail-fast` is off so one
    failing package does not hide the others.
-2. **`api-service`** — restores the DVC artifacts, then runs the suite. See below.
-3. **`frontend`** — Vitest, then a production `vite build`, because a suite that passes against
+4. **`api-service`** — restores the DVC artifacts, then runs the suite. See below.
+5. **`frontend`** — Vitest, then a production `vite build`, because a suite that passes against
    code that does not compile is not a gate.
-4. **`e2e (browser)`** — restores the artifacts, installs Chromium, and runs Playwright, which
+6. **`e2e (browser)`** — restores the artifacts, installs Chromium, and runs Playwright, which
    builds the bundle and starts the API itself. Same credential requirement as `api-service`:
    there is no page worth testing without the predictions behind it. The HTML report, carrying
    the trace, screenshot and video of anything that failed, is uploaded as a run artifact.
-5. **`summary`** — one status to require in branch protection.
+7. **`summary`** (`all tests`) — a table of every job's result and one status to require in
+   branch protection. It fails if lint, build, the packages or the frontend fail, or if
+   `api-service` / `e2e` fail (skipped is allowed when `GCP_SA_KEY` is not set).
 
-Each job fails on `--cov-fail-under=50` and uploads `coverage.xml` and `junit.xml` as run
+Each test job fails on `--cov-fail-under=50` and uploads `coverage.xml` and `junit.xml` as run
 artifacts, so a failing run is readable without reproducing it.
 
 ### The credential CI needs, and what it can do

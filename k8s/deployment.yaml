@@ -24,7 +24,17 @@ spec:
     metadata:
       labels:
         app: whylap-app
+      annotations:
+        # Ask GKE to add its Cloud Storage FUSE helper to the pod, for the live-share volume below.
+        # The helper's default reservation (250m CPU) would not fit five pods on three e2-medium
+        # nodes (see the CPU note under resources), so it is kept small: it only reads a few files.
+        gke-gcsfuse/volumes: "true"
+        gke-gcsfuse/cpu-request: "50m"
+        gke-gcsfuse/memory-request: "64Mi"
+        gke-gcsfuse/ephemeral-storage-request: "100Mi"
     spec:
+      # The pod's identity, allowed to read the data bucket (k8s/serviceaccount.yaml)
+      serviceAccountName: whylap-app
       # Prefer putting the copies on different nodes, so losing one node does not lose every copy
       topologySpreadConstraints:
         - maxSkew: 1
@@ -43,6 +53,10 @@ spec:
           env:
             - name: PORT                # the Dockerfile starts uvicorn on $PORT
               value: "8080"
+            # Where the API reads live race files: the bucket's live/ folder, mounted below. The
+            # same path Cloud Run uses, so the runner's output reaches both sites.
+            - name: WHYLAP_LIVE_ROOT
+              value: /live-share/live
             - name: WHYLAP_EXPLANATION_ROOT   # where the explanation packs are inside the image
               value: /app/data/artifacts/explanations
           # Optional settings kept out of git: demo password and the Race Agent's API key.
@@ -83,3 +97,18 @@ spec:
               port: http
             periodSeconds: 10
             failureThreshold: 3
+          volumeMounts:
+            - name: live-share
+              mountPath: /live-share/live
+              readOnly: true
+      volumes:
+        # gs://ac215-f1whylap-data/live/, read-only. The caches are off because the runner replaces
+        # the live files every 15 seconds, and a cached copy makes a healthy race look frozen
+        # (deploy/LIVE_CLOUD.md - the Cloud Run mount turns them off for the same reason).
+        - name: live-share
+          csi:
+            driver: gcsfuse.csi.storage.gke.io
+            readOnly: true
+            volumeAttributes:
+              bucketName: ac215-f1whylap-data
+              mountOptions: "only-dir=live,implicit-dirs,metadata-cache:ttl-secs:0,metadata-cache:stat-cache-max-size-mb:0,metadata-cache:type-cache-max-size-mb:0"

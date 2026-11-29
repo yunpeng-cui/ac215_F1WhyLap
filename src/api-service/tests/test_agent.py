@@ -289,8 +289,9 @@ def test_a_lap_at_the_gate_is_allowed(watching):
 def test_probability_history_is_trimmed_to_the_gate(watching):
     """A history is "up to lap N" by construction, so trimming answers the same question."""
     watching(race_id="2024_21", lap=30)
-    out = run("get_driver_probability_history",
-              {"race_id": "2024_21", "driver_id": "max_verstappen", "through_lap": 60})
+    out = run(
+        "get_driver_probability_history", {"race_id": "2024_21", "driver_id": "max_verstappen", "through_lap": 60}
+    )
     assert out["visibleThroughLap"] == 30
     assert max(row["lap"] for row in out["history"]) <= 30
 

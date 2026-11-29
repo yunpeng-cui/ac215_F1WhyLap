@@ -1,7 +1,8 @@
 """The live pipeline: collect, process, predict, publish - once a lap, on a laptop.
 
     fit  -> {ARTIFACT_ROOT}/inrace-live/{model.joblib, manifest.json}
-    run  -> {ARTIFACT_ROOT}/live/{session_key}/snapshot.json
+    run  -> {ARTIFACT_ROOT}/live/{session_key}/snapshot.json   (until stopped by hand)
+    auto -> the same, unattended: builds its own entry list, stops after the flag (race-day timer)
 
 This is the glue, so it owns no feature logic and no model definition of its own. It imports the
 collector's accumulator, the processor's `process_race` and the trainer's feature sets and model
@@ -41,12 +42,15 @@ for package in ("data-collector", "data-processor", "model-trainer"):
 
 import entry_list  # noqa: E402
 import features as feature_sets  # noqa: E402
+import gcp_rest  # noqa: E402
+import live_auto  # noqa: E402
+import live_planner  # noqa: E402
 import live_tables  # noqa: E402
 import live_track  # noqa: E402
 import pipeline_log  # noqa: E402
 import process_inrace  # noqa: E402
 from live_session import ReplayPoller, RestPoller, SessionStore, location_window  # noqa: E402
-from openf1_client import OpenF1Client  # noqa: E402
+from openf1_client import OpenF1Client, OpenF1Error  # noqa: E402
 from train_inrace import make_model  # noqa: E402
 
 try:
@@ -75,6 +79,20 @@ CENTRELINE_ROOT = os.getenv("WHYLAP_CENTRELINE_ROOT", ARTIFACT_ROOT)
 # same object. In cloud runs the growing binary is therefore built on the container filesystem
 # and published to LIVE_ROOT as a complete object after each batch.
 TRACK_STAGE_ROOT = os.getenv("WHYLAP_TRACK_STAGE_ROOT")
+# Per-race inputs (`<session-key>_entry.json`, an optional `<session-key>_grid.txt`). On Cloud Run
+# this is `gs://ac215-f1whylap-data/config/`, beside LIVE_ROOT on the same bucket volume, which is
+# where deploy/LIVE_CLOUD.md has always told people to put a hand-built entry list. On a laptop it
+# is `data/live/`, where docs/LIVE_RUNBOOK.md writes one.
+_DEFAULT_CONFIG_ROOT = (
+    os.path.join(os.path.dirname(LIVE_ROOT), "config")
+    if os.getenv("WHYLAP_LIVE_ROOT")
+    else os.path.join(DATA_ROOT, "live")
+)
+CONFIG_ROOT = os.getenv("WHYLAP_CONFIG_ROOT", _DEFAULT_CONFIG_ROOT)
+# How often `auto` asks again for an entry list OpenF1 cannot build yet (no driver list before the
+# session window opens), and for how long after the scheduled start it keeps trying.
+ENTRY_RETRY_S = 60
+ENTRY_GIVE_UP_AFTER_START = timedelta(minutes=30)
 # F0+F1: the only feature set measured so far that beats the leader baseline late in a race.
 FEATURE_SETS = ["F1"]
 # One request covers the whole field for this long. 60 s of twenty cars is ~580 KB,
@@ -561,6 +579,14 @@ def qualifying_rows(client: OpenF1Client, quali_key: int) -> list[dict]:
     return sorted(rows, key=lambda r: (r["position"] is None, r["position"] or 0, r["driverNumber"]))
 
 
+def qualifying_session(client: OpenF1Client, race: dict) -> dict | None:
+    """The qualifying session of a race's meeting, or None. The latest one, so a re-run qualifying
+    supersedes the abandoned attempt rather than tying."""
+    siblings = client.get("sessions", allow_missing=True, meeting_key=race.get("meeting_key"))
+    quali = [s for s in siblings if str(s.get("session_name", "")).strip().lower() == "qualifying"]
+    return sorted(quali, key=lambda s: str(s.get("date_start") or ""))[-1] if quali else None
+
+
 def publish_qualifying(client: OpenF1Client, race_session_key: int, out_dir: str) -> dict | None:
     """Write the meeting's qualifying classification beside the race's live artifacts.
 
@@ -578,14 +604,10 @@ def publish_qualifying(client: OpenF1Client, race_session_key: int, out_dir: str
         print(f"[quali] no session {race_session_key} in OpenF1; skipping the classification", flush=True)
         return None
     race = sessions[0]
-    meeting = race.get("meeting_key")
-    siblings = client.get("sessions", allow_missing=True, meeting_key=meeting)
-    quali = [s for s in siblings if str(s.get("session_name", "")).strip().lower() == "qualifying"]
-    if not quali:
-        print(f"[quali] meeting {meeting} has no qualifying session; skipping", flush=True)
+    session = qualifying_session(client, race)
+    if session is None:
+        print(f"[quali] meeting {race.get('meeting_key')} has no qualifying session; skipping", flush=True)
         return None
-    # The latest one, so a re-run qualifying supersedes the abandoned attempt rather than tying.
-    session = sorted(quali, key=lambda s: str(s.get("date_start") or ""))[-1]
     rows = qualifying_rows(client, int(session["session_key"]))
     body = {
         "raceSessionKey": race_session_key,
@@ -894,7 +916,14 @@ def run(
     max_ticks: int | None,
     db_path: str | None,
     no_track: bool = False,
+    stop_rule: "live_auto.StopRule | None" = None,
+    on_tick=None,
 ) -> None:
+    """Follow one session until it is stopped.
+
+    `stop_rule` and `on_tick` are only passed by `auto`. Without them - `live_runner.py run`, on a
+    laptop or in a rehearsal - a live run keeps polling until someone stops it, as it always has.
+    """
     entry, payload = entry_list.load(entry_path)
     session_key = int(payload["sessionKey"])
     bundle = load_model()
@@ -987,6 +1016,20 @@ def run(
             if getattr(source, "finished", False):
                 print("[run] replay reached the end of the session", flush=True)
                 break
+            # The simulated clock in a rehearsal, the wall clock live - the same choice the track
+            # makes above, so a replayed race ends on its own flag too.
+            now = getattr(source, "now", None) or datetime.now(timezone.utc)
+            if on_tick is not None:
+                try:
+                    on_tick(now)
+                except Exception as exc:  # noqa: BLE001 - a missed heartbeat must not end the race
+                    print(f"  [lock] heartbeat failed: {exc!r}", flush=True)
+            if stop_rule is not None:
+                # Read from the store the collector already fills every tick: no extra request.
+                reason = stop_rule.reason(now, store.rows("race_control"))
+                if reason:
+                    print(f"[run] stopping by itself: {reason}", flush=True)
+                    break
             if max_ticks is None or ticks < max_ticks:
                 time.sleep(0.0 if replay else max(0.0, interval - (time.monotonic() - started)))
     except KeyboardInterrupt:
@@ -1002,6 +1045,162 @@ def run(
         )  # fmt: skip
         client.close()
         store.close()
+
+
+# ---------- race day with nobody at the keyboard ----------
+
+
+def race_session(client: OpenF1Client, session_key: int) -> dict:
+    rows = client.get("sessions", allow_missing=True, session_key=session_key)
+    if not rows:
+        raise SystemExit(f"[auto] OpenF1 has no session {session_key}")
+    return rows[0]
+
+
+def event_name(client: OpenF1Client, session: dict) -> str:
+    try:
+        meetings = client.get("meetings", allow_missing=True, meeting_key=session.get("meeting_key"))
+    except Exception:  # noqa: BLE001 - a name is cosmetic
+        meetings = []
+    if meetings and meetings[0].get("meeting_name"):
+        return str(meetings[0]["meeting_name"])
+    return str(session.get("circuit_short_name") or "")
+
+
+def official_round(season: int, date_start: str) -> int:
+    """FastF1/Ergast's round number, which the processed table and the fit use - not OpenF1's."""
+    from collect_openf1 import ergast_rounds, round_for_start  # noqa: PLC0415 - pulls in fastf1
+
+    rnd = round_for_start(ergast_rounds(season), str(date_start)[:10])
+    if rnd is None:
+        raise SystemExit(f"[auto] no official round on {str(date_start)[:10]} in the {season} calendar")
+    return rnd
+
+
+def ensure_entry(client: OpenF1Client, session: dict, config_root: str = CONFIG_ROOT, sleep=time.sleep) -> str:
+    """The race's entry list: a hand-built one if someone put it there, otherwise built here.
+
+    Built the way docs/LIVE_RUNBOOK.md builds it by hand, from the same `entry_list.build`:
+    round from the official calendar, lap count from deploy/race_laps.json, grid from the
+    qualifying classification - or from `<session-key>_grid.txt` (`VER=1,NOR=2,...`) when a person
+    has written one, because qualifying order is not the grid once penalties are applied.
+
+    OpenF1 has no driver list for a race until its session window opens, so this asks again every
+    minute and gives up 30 minutes after the scheduled start.
+    """
+    key = int(session["session_key"])
+    path = os.path.join(config_root, f"{key}_entry.json")
+    if os.path.exists(path):
+        print(f"[auto] using the entry list already at {path}", flush=True)
+        return path
+
+    laps = live_auto.total_laps(session.get("circuit_short_name", ""), live_planner.load_race_laps())
+    season = int(session.get("year") or str(session["date_start"])[:4])
+    rnd = official_round(season, session["date_start"])
+    name = event_name(client, session)
+    override = os.path.join(config_root, f"{key}_grid.txt")
+    start = live_auto.parse_utc(session.get("date_start")) or live_auto.utc_now()
+    give_up = start + ENTRY_GIVE_UP_AFTER_START
+
+    while True:
+        try:
+            if os.path.exists(override):
+                with open(override, encoding="utf-8") as handle:
+                    grid, source = entry_list.parse_grid(handle.read()), override
+            else:
+                quali = qualifying_session(client, session)
+                if quali is None:
+                    raise OpenF1Error("the meeting has no qualifying session yet")
+                grid = live_auto.grid_from_classification(qualifying_rows(client, int(quali["session_key"])))
+                source = f"qualifying session {quali['session_key']}"
+            if not grid:
+                raise OpenF1Error("the qualifying classification is empty")
+            payload = entry_list.build(client, key, season, rnd, laps, grid, name)
+            break
+        except OpenF1Error as exc:
+            if live_auto.utc_now() >= give_up:
+                raise SystemExit(f"[auto] could not build the entry list by {give_up:%H:%M} UTC: {exc}") from exc
+            print(f"[auto] entry list not ready ({exc}); asking again in {ENTRY_RETRY_S}s", flush=True)
+            sleep(ENTRY_RETRY_S)
+
+    os.makedirs(config_root, exist_ok=True)
+    publish(path, payload)
+    cars = len(payload["entries"])
+    print(f"[auto] entry list: {cars} cars, {laps} laps, round {rnd}, grid from {source}", flush=True)
+    for label, codes in payload["warnings"].items():
+        if codes:
+            print(f"  WARNING {label}: {', '.join(str(c) for c in codes)}", flush=True)
+    pipeline_log.log_event(
+        "live_entry_built", f"[auto] entry list for session {key}", session_key=key, round=rnd,
+        total_laps=laps, cars=len(payload["entries"]), grid_source=source, warnings=payload["warnings"],
+    )  # fmt: skip
+    return path
+
+
+def auto(session_key: int, interval: float = 15.0, db_path: str | None = None, no_track: bool = False) -> None:
+    """Follow one Race from start to finish with nobody at the keyboard. What a race-day timer runs.
+
+    1. Re-read the session. If it now starts more than an hour away it was moved: set new timers
+       for the new time, take down the cluster brought up for the old one, and exit.
+    2. Take the one-runner-per-session lock, or exit if another runner holds it.
+    3. Build the entry list (or use the one a person left in the config folder).
+    4. `run` as usual, but stop by itself after the chequered flag plus 10 minutes, or 4 hours
+       after the scheduled start, whichever is first.
+    5. On the way out, however it ended: release the lock and take the Kubernetes cluster down.
+
+    Google Cloud is only touched when `WHYLAP_GCP_PROJECT` is set (`gcp_rest.Settings`). On a
+    laptop this is `run` plus the entry list, the file lock and the stop rule.
+    """
+    settings = gcp_rest.Settings.from_env()
+    gcp = gcp_rest.Gcp(settings) if settings.enabled else None
+
+    def cluster_down(why: str) -> None:
+        if gcp is None or not settings.k8s_trigger:
+            return
+        try:
+            gcp.run_k8s("down")
+            print(f"[auto] asked Cloud Build to take the cluster down ({why})", flush=True)
+        except Exception as exc:  # noqa: BLE001 - the backstop timer will do it
+            print(f"[auto] could not start k8s-down ({exc!r}); the backstop timer will", flush=True)
+
+    with OpenF1Client() as client:
+        session = race_session(client, session_key)
+        now = live_auto.utc_now()
+        if live_auto.start_check(session, now) == "early":
+            print(f"[auto] session {session_key} now starts at {session.get('date_start')}; re-arming", flush=True)
+            if gcp is not None:
+                old_stamp = os.getenv("WHYLAP_SCHEDULED_START", "")
+                new_stamp = live_planner.parse_utc(session["date_start"]).strftime("%Y%m%d%H%M")
+                if old_stamp and old_stamp != new_stamp:
+                    for name in live_planner.cancel_cluster_timers(gcp, session_key, old_stamp):
+                        print(f"  [cancelled] {name}", flush=True)
+                for timer, outcome in live_planner.schedule_race(gcp, session, now):
+                    print(f"  [{outcome}] {timer.name} at {live_planner.rfc3339(timer.fire_at)}", flush=True)
+            cluster_down("the race was moved later")
+            return
+
+        lock = live_auto.RunnerLock(session_key, gcp, local_dir=LIVE_ROOT)
+        if not lock.acquire(now):
+            # Not our cluster to take down: the runner holding the lock will do that.
+            print(f"[auto] another runner is already following session {session_key}; exiting", flush=True)
+            return
+        try:
+            entry_path = ensure_entry(client, session)
+        except BaseException:
+            lock.release()
+            cluster_down("the entry list could not be built")
+            raise
+
+    start = live_auto.parse_utc(session.get("date_start")) or live_auto.utc_now()
+    try:
+        run(
+            entry_path, interval, False, 60.0, None, db_path, no_track,
+            stop_rule=live_auto.StopRule(deadline=start + live_auto.HARD_CAP),
+            on_tick=lock.heartbeat,
+        )  # fmt: skip
+    finally:
+        lock.release()
+        cluster_down("the runner stopped")
 
 
 def main() -> None:
@@ -1027,8 +1226,23 @@ def main() -> None:
     )
     quali_parser.add_argument("--session", type=int, required=True, help="the RACE session key")
 
+    auto_parser = sub.add_parser(
+        "auto", help="race day, unattended: build the entry list, follow the Race, stop after the flag"
+    )
+    auto_parser.add_argument(
+        "--session-key", type=int, default=os.getenv("WHYLAP_SESSION_KEY"),
+        help="the RACE session key (default: $WHYLAP_SESSION_KEY, which the race-day timer sets)",
+    )  # fmt: skip
+    auto_parser.add_argument("--interval", type=float, default=15.0)
+    auto_parser.add_argument("--db")
+    auto_parser.add_argument("--no-track", action="store_true", help="timing only; skip car positions")
+
     args = parser.parse_args()
-    if args.command == "fit":
+    if args.command == "auto":
+        if not args.session_key:
+            parser.error("auto needs --session-key or WHYLAP_SESSION_KEY")
+        auto(int(args.session_key), args.interval, args.db, args.no_track)
+    elif args.command == "fit":
         fit(args.processed, args.before_season, args.before_round)
     elif args.command == "qualifying":
         client = OpenF1Client()

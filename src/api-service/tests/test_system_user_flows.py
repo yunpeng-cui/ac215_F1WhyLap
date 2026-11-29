@@ -13,10 +13,9 @@ because "the page works if the data is there" is the claim worth testing.
 Marked `system` so they can be selected or skipped: `pytest -m system`.
 """
 
+import main
 import pytest
 from fastapi.testclient import TestClient
-
-import main
 
 client = TestClient(main.app)
 pytestmark = pytest.mark.system
@@ -61,8 +60,7 @@ def test_a_viewer_can_go_from_the_race_list_to_a_lap_and_its_reasons():
     # The Why panel, for the car the page would show: the one this model rates highest.
     favourite = max(drivers, key=lambda d: d.get("winProbability") or 0)
     reasons = client.get(
-        f"/api/races/{race_id}/explanation"
-        f"?lap={first}&driver_id={favourite['driverId']}&model_id={RELEASE_MODEL}"
+        f"/api/races/{race_id}/explanation?lap={first}&driver_id={favourite['driverId']}&model_id={RELEASE_MODEL}"
     )
     # 503 is a legitimate answer - a race whose pack was never published - and the page renders
     # it as "no explanation installed". What must not happen is a 500 or an empty 200.
@@ -81,8 +79,7 @@ def test_the_probability_history_a_chart_draws_stops_at_the_lap_asked_for():
 
     drivers = client.get(f"/api/races/{race_id}/laps/{through}?model_id={RELEASE_MODEL}").json()["drivers"]
     history = client.get(
-        f"/api/races/{race_id}/drivers/{drivers[0]['driverId']}/probs"
-        f"?through_lap={through}&model_id={RELEASE_MODEL}"
+        f"/api/races/{race_id}/drivers/{drivers[0]['driverId']}/probs?through_lap={through}&model_id={RELEASE_MODEL}"
     ).json()
 
     assert history["history"], history

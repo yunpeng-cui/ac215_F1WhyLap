@@ -1,0 +1,35 @@
+{
+  "_comment": [
+    "Scheduled Grand Prix distance per circuit, keyed by OpenF1's circuit_short_name (case-insensitive).",
+    "`live_runner.py auto` reads it to build the race's entry list, because OpenF1 does not publish a",
+    "scheduled lap count and without one RaceProgress sits at 1.0 for the whole race (entry_list.py).",
+    "A circuit missing here makes the runner refuse to start, and the Monday planner warns about it.",
+    "Check a new circuit against the official F1 event page before its first race."
+  ],
+  "laps": {
+    "Melbourne": 58,
+    "Shanghai": 56,
+    "Suzuka": 53,
+    "Sakhir": 57,
+    "Jeddah": 50,
+    "Miami": 57,
+    "Imola": 63,
+    "Monte Carlo": 78,
+    "Catalunya": 66,
+    "Montreal": 70,
+    "Spielberg": 71,
+    "Silverstone": 52,
+    "Spa-Francorchamps": 44,
+    "Hungaroring": 70,
+    "Zandvoort": 72,
+    "Monza": 53,
+    "Baku": 51,
+    "Singapore": 62,
+    "Austin": 56,
+    "Mexico City": 71,
+    "Interlagos": 71,
+    "Las Vegas": 50,
+    "Lusail": 57,
+    "Yas Marina Circuit": 58
+  }
+}

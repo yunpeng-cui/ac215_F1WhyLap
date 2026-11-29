@@ -13,7 +13,7 @@ What it creates, in this order:
     1. the GKE cluster and its machines                      (Google Cloud)
     2. the namespace                                         (k8s/namespace.yaml)
     3. the Secret with the demo password and API keys        (copied from the Cloud Run service)
-    4. the app: Deployment, Service, PodDisruptionBudget     (k8s/*.yaml, with the release image)
+    4. the app: ServiceAccount, Deployment, Service, PodDisruptionBudget  (k8s/*.yaml, release image)
 
 The app's manifests stay plain YAML in k8s/, the usual Kubernetes format; this file reads them
 and only fills in the image. "Release" means the image the Cloud Run service is serving now,
@@ -85,6 +85,13 @@ cluster = gcp.container.Cluster(
     remove_default_node_pool=True,
     release_channel={"channel": "REGULAR"},  # Google picks and patches the Kubernetes version
     deletion_protection=False,  # without this `pulumi destroy` is refused
+    # The Live page reads live race files from the data bucket, as on Cloud Run. Two GKE features
+    # make that possible: Workload Identity, so a pod can be given its own Google identity (the
+    # Kubernetes service account in k8s/serviceaccount.yaml), and the Cloud Storage FUSE driver,
+    # which mounts a bucket folder into a pod. The bucket permission itself is granted once, by
+    # hand, and survives `make k8s-down` - see deploy/LIVE_AUTOMATION_SETUP.md, step 7.
+    workload_identity_config={"workload_pool": f"{project}.svc.id.goog"},
+    addons_config={"gcs_fuse_csi_driver_config": {"enabled": True}},
 )
 
 # The machines (nodes) the pods run on
@@ -107,6 +114,8 @@ nodes = gcp.container.NodePool(
             "https://www.googleapis.com/auth/servicecontrol",
             "https://www.googleapis.com/auth/trace.append",
         ],
+        # Pods ask GKE, not the machine, for their Google identity (needed by Workload Identity)
+        "workload_metadata_config": {"mode": "GKE_METADATA"},
     },
     management={"auto_repair": True, "auto_upgrade": True},  # replace broken machines, keep them patched
 )
@@ -172,7 +181,7 @@ pod_template["metadata"].setdefault("annotations", {})["whylap/secret-fingerprin
 # Pulumi waits here until every pod is ready and the Service has its public IP
 app = k8s.yaml.v2.ConfigGroup(
     "app",
-    objs=[deployment, manifest("service"), manifest("pdb")],
+    objs=[manifest("serviceaccount"), deployment, manifest("service"), manifest("pdb")],
     opts=pulumi.ResourceOptions.merge(in_cluster, pulumi.ResourceOptions(depends_on=[secret])),
 )
 

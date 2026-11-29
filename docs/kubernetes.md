@@ -130,8 +130,10 @@ readiness probe then takes that pod out of the Service until it answers again.
 
 * **Plain HTTP.** The load balancer has no TLS certificate, so the demo password travels
   unencrypted. Acceptable for a short demo, not for production. Cloud Run serves HTTPS.
-* **Live page has no data here.** On Cloud Run the API reads live race files from a mounted GCS
-  bucket; that mount is not configured in the cluster.
+* **Live data is read-only and needs a one-time grant.** The pods mount `gs://ac215-f1whylap-data/live/`
+  (k8s/deployment.yaml) as the Kubernetes account `whylap-app`; the bucket permission is granted
+  once by hand ([LIVE_AUTOMATION_SETUP.md](../deploy/LIVE_AUTOMATION_SETUP.md), step 7). Without
+  it the app's pods wait for their volume and `make k8s-up` times out.
 * **`/api/metrics` is per pod.** Each pod counts only its own requests. Cloud Logging has all of them.
 * **Scaling is manual.** There is no autoscaler (HPA) and node count is fixed at 3.
 * **Secrets are in the Pulumi state.** The copied values are stored in the private state bucket,
@@ -139,6 +141,15 @@ readiness probe then takes that pod out of the Service until it answers again.
   already read the same values on the Cloud Run service.
 * **Not in CI.** A merge to `main` deploys Cloud Run only; the cluster is updated by running
   `make k8s-up`.
+
+## On race days, automatically
+
+The cluster is brought up 40 minutes before each Grand Prix (ready about 30 minutes before) and taken down after it, by the same
+`make k8s-up` / `make k8s-down` run in Cloud Build (`cloudbuild.k8s.yaml`, trigger `whylap-k8s`).
+The live runner starts the `down` build when it stops, and a timer at start + 5 hours runs it again
+in case the runner did not. See [LIVE_AUTOMATION.md](LIVE_AUTOMATION.md). The pods read the live race
+from the bucket's `live/` folder, so the Live page here shows the same race as the Cloud Run site.
+The address changes each time the cluster is created; the `k8s-up` build log ends with it.
 
 ## Cost and clean-up
 

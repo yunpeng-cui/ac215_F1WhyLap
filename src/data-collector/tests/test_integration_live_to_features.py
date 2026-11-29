@@ -32,8 +32,14 @@ pytestmark = pytest.mark.integration
 
 RACE_START = datetime(2026, 11, 1, 20, 0, tzinfo=timezone.utc)
 SEASON, ROUND, TOTAL_LAPS = 2026, 19, 71
-CARS = [(1, "VER", "Red Bull"), (4, "NOR", "McLaren"), (16, "LEC", "Ferrari"),
-        (81, "PIA", "McLaren"), (44, "HAM", "Ferrari"), (63, "RUS", "Mercedes")]
+CARS = [
+    (1, "VER", "Red Bull"),
+    (4, "NOR", "McLaren"),
+    (16, "LEC", "Ferrari"),
+    (81, "PIA", "McLaren"),
+    (44, "HAM", "Ferrari"),
+    (63, "RUS", "Mercedes"),
+]
 LAPS_RUN = 12
 LAP_S = 90.0
 
@@ -47,80 +53,109 @@ def running_race(tmp_path) -> SessionStore:
     """Twelve green laps of a six-car race, as OpenF1 would have delivered them."""
     store = SessionStore(str(tmp_path / "live.db"), session_key=11404)
 
-    store.upsert(BY_NAME["drivers"], [
-        {"driver_number": number, "name_acronym": code, "team_name": team}
-        for number, code, team in CARS
-    ])
-    store.upsert(BY_NAME["laps"], [
-        {
-            "driver_number": number,
-            "lap_number": lap,
-            "lap_duration": LAP_S + position,
-            "date_start": at((lap - 1) * LAP_S + position),
-        }
-        for lap in range(1, LAPS_RUN + 1)
-        for position, (number, _code, _team) in enumerate(CARS)
-    ])
-    store.upsert(BY_NAME["stints"], [
-        {"driver_number": number, "stint_number": 1, "compound": "MEDIUM",
-         "lap_start": 1, "lap_end": LAPS_RUN, "tyre_age_at_start": 0}
-        for number, _code, _team in CARS
-    ])
-    store.upsert(BY_NAME["position"], [
-        {"driver_number": number, "position": position + 1, "date": at(0)}
-        for position, (number, _code, _team) in enumerate(CARS)
-    ])
+    store.upsert(
+        BY_NAME["drivers"],
+        [{"driver_number": number, "name_acronym": code, "team_name": team} for number, code, team in CARS],
+    )
+    store.upsert(
+        BY_NAME["laps"],
+        [
+            {
+                "driver_number": number,
+                "lap_number": lap,
+                "lap_duration": LAP_S + position,
+                "date_start": at((lap - 1) * LAP_S + position),
+            }
+            for lap in range(1, LAPS_RUN + 1)
+            for position, (number, _code, _team) in enumerate(CARS)
+        ],
+    )
+    store.upsert(
+        BY_NAME["stints"],
+        [
+            {
+                "driver_number": number,
+                "stint_number": 1,
+                "compound": "MEDIUM",
+                "lap_start": 1,
+                "lap_end": LAPS_RUN,
+                "tyre_age_at_start": 0,
+            }
+            for number, _code, _team in CARS
+        ],
+    )
+    store.upsert(
+        BY_NAME["position"],
+        [
+            {"driver_number": number, "position": position + 1, "date": at(0)}
+            for position, (number, _code, _team) in enumerate(CARS)
+        ],
+    )
     # Weather too, because two of the 23 features come from it and a race always has some. A
     # fixture without it leaves `TrackTemp` and `Rainfall` null - which is a gap in the fixture,
     # not in the join, and a test that accepted it would be asserting 21 features while claiming
     # 23.
-    store.upsert(BY_NAME["weather"], [
-        {
-            "date": at(minute * 60),
-            "air_temperature": 24.0,
-            "track_temperature": 41.5,
-            "humidity": 38.0,
-            "pressure": 1013.0,
-            "rainfall": 0,
-            "wind_direction": 180,
-            "wind_speed": 2.4,
-        }
-        for minute in range(0, 20)
-    ])
+    store.upsert(
+        BY_NAME["weather"],
+        [
+            {
+                "date": at(minute * 60),
+                "air_temperature": 24.0,
+                "track_temperature": 41.5,
+                "humidity": 38.0,
+                "pressure": 1013.0,
+                "rainfall": 0,
+                "wind_direction": 180,
+                "wind_speed": 2.4,
+            }
+            for minute in range(0, 20)
+        ],
+    )
     yield store
     store.close()
 
 
 def entry_list_frame() -> pd.DataFrame:
     """What `entry_list.py` freezes on Saturday night: the four features a race never produces."""
-    return pd.DataFrame({
-        "DriverNumber": [str(number) for number, _c, _t in CARS],
-        "Driver": [code for _n, code, _t in CARS],
-        "DriverId": [code.lower() for _n, code, _t in CARS],
-        "TeamId": [team.lower().replace(" ", "") for _n, _c, team in CARS],
-        "TeamName": [team for _n, _c, team in CARS],
-        "GridPosition": [float(i + 1) for i in range(len(CARS))],
-        "PitLaneStart": [0] * len(CARS),
-        "QualiGapPct": [0.0, 0.1, 0.3, 0.4, 0.8, 1.2],
-        "TeamForm3": [3.0, 4.0, 6.0, 4.0, 6.0, 8.0],
-    })
+    return pd.DataFrame(
+        {
+            "DriverNumber": [str(number) for number, _c, _t in CARS],
+            "Driver": [code for _n, code, _t in CARS],
+            "DriverId": [code.lower() for _n, code, _t in CARS],
+            "TeamId": [team.lower().replace(" ", "") for _n, _c, team in CARS],
+            "TeamName": [team for _n, _c, team in CARS],
+            "GridPosition": [float(i + 1) for i in range(len(CARS))],
+            "PitLaneStart": [0] * len(CARS),
+            "QualiGapPct": [0.0, 0.1, 0.3, 0.4, 0.8, 1.2],
+            "TeamForm3": [3.0, 4.0, 6.0, 4.0, 6.0, 8.0],
+        }
+    )
 
 
 def processed(store: SessionStore) -> pd.DataFrame:
     tables = live_tables.build_tables(
-        store, SEASON, ROUND,
+        store,
+        SEASON,
+        ROUND,
         session={"date_start": RACE_START.isoformat()},
         event_name="Mexico City Grand Prix",
         total_laps=TOTAL_LAPS,
     )
     frame, _report = process_race(
-        SEASON, ROUND,
-        laps=tables["laps"], weather=tables["weather"], track_status=tables["track_status"],
-        race_control=tables["race_control"], event=tables["event"],
+        SEASON,
+        ROUND,
+        laps=tables["laps"],
+        weather=tables["weather"],
+        track_status=tables["track_status"],
+        race_control=tables["race_control"],
+        event=tables["event"],
         # `live=True` is not a detail: without it the batch gates run, and a race twelve laps in
         # is correctly excluded as too incomplete to train on. The entry list supplies what the
         # missing classification would have.
-        results=None, quali=None, live=True, entry=entry_list_frame(),
+        results=None,
+        quali=None,
+        live=True,
+        entry=entry_list_frame(),
     )
     return frame
 
@@ -173,10 +208,17 @@ def test_no_outcome_column_leaks_into_a_race_that_has_not_finished(running_race)
 def test_a_lap_still_in_progress_does_not_reach_the_features(running_race):
     """End to end this time: the drop happens in the collector, and what matters is that the
     processor never sees the row. Lap 13 has no duration, so the features stop at 12."""
-    running_race.upsert(BY_NAME["laps"], [
-        {"driver_number": number, "lap_number": LAPS_RUN + 1, "lap_duration": None,
-         "date_start": at(LAPS_RUN * LAP_S + position)}
-        for position, (number, _code, _team) in enumerate(CARS)
-    ])
+    running_race.upsert(
+        BY_NAME["laps"],
+        [
+            {
+                "driver_number": number,
+                "lap_number": LAPS_RUN + 1,
+                "lap_duration": None,
+                "date_start": at(LAPS_RUN * LAP_S + position),
+            }
+            for position, (number, _code, _team) in enumerate(CARS)
+        ],
+    )
     frame = processed(running_race)
     assert int(frame["LapNumber"].max()) == LAPS_RUN

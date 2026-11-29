@@ -15,6 +15,7 @@ from pathlib import Path
 import fsspec
 import pandas as pd
 
+
 def _sha256(path: Path) -> str:
     digest = hashlib.sha256()
     with path.open("rb") as stream:
@@ -51,12 +52,20 @@ def _provenance(repo: Path, input_path: str, output: str, data_version: str, mod
     input_local = Path(input_path) if not input_path.startswith("gs://") else None
     return {
         "status": "captured_at_training_start",
-        "input": {"path": input_path, "sha256": _sha256(input_local) if input_local and input_local.is_file() else None},
+        "input": {
+            "path": input_path,
+            "sha256": _sha256(input_local) if input_local and input_local.is_file() else None,
+        },
         "data_root": os.getenv("DATA_ROOT", "/data"),
         "data_version": data_version,
         "model_version": model_version,
         "dvc": _dvc_identity(repo),
-        "git": {"commit": _git(["rev-parse", "HEAD"]), "branch": _git(["branch", "--show-current"]), "dirty": bool(git_status), "status": git_status},
+        "git": {
+            "commit": _git(["rev-parse", "HEAD"]),
+            "branch": _git(["branch", "--show-current"]),
+            "dirty": bool(git_status),
+            "status": git_status,
+        },
         "source_hashes": {str(path): _sha256(path) for path in sources},
         "runtime": {"python": platform.python_version()},
         "output": output,
@@ -86,11 +95,21 @@ def main() -> None:
     raw = pd.read_parquet(input_path)
     report = train(raw, output)
     with fsspec.open(f"{output.rstrip('/')}/features.json", "w") as stream:
-        stream.write(json.dumps({"features": FEATURES, "baseline_features": ["GridPosition", "QualiPosition", "DriverForm3"]}, indent=2) + "\n")
+        stream.write(
+            json.dumps(
+                {"features": FEATURES, "baseline_features": ["GridPosition", "QualiPosition", "DriverForm3"]}, indent=2
+            )
+            + "\n"
+        )
     provenance = _provenance(repo, input_path, output, data_version, model_version)
     with fsspec.open(f"{output.rstrip('/')}/provenance.json", "w") as stream:
         stream.write(json.dumps(provenance, indent=2) + "\n")
-    config = {"data_root": data_root, "data_version": data_version, "model_version": model_version, "wandb_mode": os.getenv("PRERACE_WANDB_MODE", "disabled")}
+    config = {
+        "data_root": data_root,
+        "data_version": data_version,
+        "model_version": model_version,
+        "wandb_mode": os.getenv("PRERACE_WANDB_MODE", "disabled"),
+    }
     from prerace_tracking import log_run
 
     log_run(report, output, config, provenance)

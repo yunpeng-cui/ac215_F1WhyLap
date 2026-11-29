@@ -57,6 +57,16 @@ entry file it loaded even after that file is rewritten.
 
 ---
 
+## Race day without anyone here
+
+For a Grand Prix none of the steps below has to be done by hand any more: a timer starts the
+cloud runner, which builds the entry list, follows the race and stops itself after the flag. See
+[LIVE_AUTOMATION.md](LIVE_AUTOMATION.md). Everything in this runbook still works, and is what to
+fall back on - and on a laptop, `live_runner.py auto --session-key <key>` does the same unattended
+race day without touching Google Cloud.
+
+---
+
 ## When OpenF1 itself is down
 
 On **2026-10-31** every endpoint failed with HTTP 502, including the token endpoint, and a raw

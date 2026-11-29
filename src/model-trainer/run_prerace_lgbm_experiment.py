@@ -14,18 +14,17 @@ import lightgbm as lgb
 import numpy as np
 import pandas as pd
 import sklearn
+from gbm import LightGBMModel
 from sklearn.impute import SimpleImputer
 from sklearn.linear_model import LinearRegression, LogisticRegression
 from sklearn.pipeline import make_pipeline
 from sklearn.preprocessing import StandardScaler
-
-from gbm import LightGBMModel
 from train_prerace import (
     BASE,
     FEATURES,
     MODELS,
-    evaluate,
     engineer,
+    evaluate,
     grid_rate_baseline,
     labels,
     run_checks,
@@ -163,8 +162,11 @@ def run(input_path: Path, output_path: Path) -> dict:
         events, position = _fit_lightgbm(df, settings)
         prediction = _predict(events, position, df)
         candidate_metrics = _score_predictions(df, {"lightgbm": prediction})
-        record = {"settings": settings, "validation_sort_key": _selection_key(candidate_metrics),
-                  "metrics": candidate_metrics["validation"]["lightgbm"]}
+        record = {
+            "settings": settings,
+            "validation_sort_key": _selection_key(candidate_metrics),
+            "metrics": candidate_metrics["validation"]["lightgbm"],
+        }
         candidates.append(record)
         if selected is None or record["validation_sort_key"] < selected["record"]["validation_sort_key"]:
             selected = {"events": events, "position": position, "settings": settings, "record": record}
@@ -192,7 +194,9 @@ def run(input_path: Path, output_path: Path) -> dict:
         for suffix, value in zip(("Position", "WinProbability", "PodiumProbability"), values, strict=True):
             prediction_frame[f"{name}_{suffix}"] = value
     prediction_frame.to_parquet(output_path / "predictions.parquet", index=False)
-    (output_path / "feature_list.json").write_text(json.dumps({"features": FEATURES, "baseline_features": BASE}, indent=2))
+    (output_path / "feature_list.json").write_text(
+        json.dumps({"features": FEATURES, "baseline_features": BASE}, indent=2)
+    )
     (output_path / "selected_settings.json").write_text(json.dumps(selected["settings"], indent=2))
 
     report = {
@@ -204,14 +208,27 @@ def run(input_path: Path, output_path: Path) -> dict:
             "test_seasons": TEST_SEASONS,
             "selection": "validation podium Brier, then win Brier, then position MAE",
             "evaluation_previously_examined": True,
-            "excluded_predictors": ["FinishPosition", "DriverId", "Round", "Season", "Split", *[c for c in raw.columns if c in {"Driver", "Team", "TeamId", "DriverNumber"}]],
+            "excluded_predictors": [
+                "FinishPosition",
+                "DriverId",
+                "Round",
+                "Season",
+                "Split",
+                *[c for c in raw.columns if c in {"Driver", "Team", "TeamId", "DriverNumber"}],
+            ],
         },
         "features": FEATURES,
         "candidates": candidates,
         "selected_settings": selected["settings"],
         "metrics": metrics,
         "checks": checks,
-        "runtime": {"python": platform.python_version(), "pandas": pd.__version__, "numpy": np.__version__, "sklearn": sklearn.__version__, "lightgbm": lgb.__version__},
+        "runtime": {
+            "python": platform.python_version(),
+            "pandas": pd.__version__,
+            "numpy": np.__version__,
+            "sklearn": sklearn.__version__,
+            "lightgbm": lgb.__version__,
+        },
         "reproduction": "cd src/model-trainer && .venv/bin/python run_prerace_lgbm_experiment.py",
     }
     (output_path / "metrics.json").write_text(json.dumps(report, indent=2))
@@ -236,7 +253,16 @@ def main() -> None:
     input_path = Path(os.getenv("PRERACE_INPUT", root / "data/processed/prerace_v02_clean.parquet"))
     output_path = Path(os.getenv("PRERACE_EXPERIMENT_OUTPUT", root / "data/experiments/prerace-lgbm-v01"))
     report = run(input_path, output_path)
-    print(json.dumps({"output": str(output_path), "selected_settings": report["selected_settings"], "test": report["metrics"]["test"]}, indent=2))
+    print(
+        json.dumps(
+            {
+                "output": str(output_path),
+                "selected_settings": report["selected_settings"],
+                "test": report["metrics"]["test"],
+            },
+            indent=2,
+        )
+    )
 
 
 if __name__ == "__main__":

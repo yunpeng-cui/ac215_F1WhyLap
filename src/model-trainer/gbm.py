@@ -193,9 +193,7 @@ class LightGBMModel:
         decomposition that only approximately reconstructed the margin would make the rescaled
         parts only approximately add up to the probability change on screen.
         """
-        raw = np.asarray(
-            self.model.predict(self._frame(X, fitting=False), pred_contrib=True), dtype=float
-        )
+        raw = np.asarray(self.model.predict(self._frame(X, fitting=False), pred_contrib=True), dtype=float)
         return raw, [*self.columns, "_baseline"]
 
     @property

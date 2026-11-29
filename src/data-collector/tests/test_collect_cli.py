@@ -14,7 +14,6 @@ import pandas as pd
 import pytest
 from fastf1.req import RateLimitExceededError
 
-
 # ---------- collect.parse_seasons ----------
 
 
@@ -134,33 +133,35 @@ def lap_rows(rows: list[dict]) -> pd.DataFrame:
 def test_no_race_control_feed_means_every_flag_is_off_not_missing():
     """Columns always present: a model reading `is_sc` must get 0, not a KeyError, for a session
     whose control messages were never collected."""
-    out = collect_sessions.track_flags(
-        pd.DataFrame(), lap_rows([{"LapStartTime": 0.0, "Time": 90.0}]), START
-    )
+    out = collect_sessions.track_flags(pd.DataFrame(), lap_rows([{"LapStartTime": 0.0, "Time": 90.0}]), START)
     assert list(out.columns) == ["is_sc", "is_vsc", "is_red", "is_yellow"]
     assert out["is_sc"].tolist() == [0]
 
 
 def test_a_safety_car_marks_only_the_lap_it_happened_on():
-    control = control_rows([
-        {"date": at(100), "category": "SAFETYCAR",
-         "message": "SAFETY CAR DEPLOYED", "flag": ""},
-    ])
-    laps = lap_rows([
-        {"LapStartTime": 0.0, "Time": 90.0},      # before
-        {"LapStartTime": 90.0, "Time": 180.0},    # contains t=100
-        {"LapStartTime": 180.0, "Time": 270.0},   # after
-    ])
+    control = control_rows(
+        [
+            {"date": at(100), "category": "SAFETYCAR", "message": "SAFETY CAR DEPLOYED", "flag": ""},
+        ]
+    )
+    laps = lap_rows(
+        [
+            {"LapStartTime": 0.0, "Time": 90.0},  # before
+            {"LapStartTime": 90.0, "Time": 180.0},  # contains t=100
+            {"LapStartTime": 180.0, "Time": 270.0},  # after
+        ]
+    )
     assert collect_sessions.track_flags(control, laps, START)["is_sc"].tolist() == [0, 1, 0]
 
 
 def test_a_virtual_safety_car_is_not_counted_as_a_real_one():
     """They are different states with different effects on pace, and the feed distinguishes them
     only by the wording of the message."""
-    control = control_rows([
-        {"date": at(100), "category": "SAFETYCAR",
-         "message": "VIRTUAL SAFETY CAR DEPLOYED", "flag": ""},
-    ])
+    control = control_rows(
+        [
+            {"date": at(100), "category": "SAFETYCAR", "message": "VIRTUAL SAFETY CAR DEPLOYED", "flag": ""},
+        ]
+    )
     laps = lap_rows([{"LapStartTime": 90.0, "Time": 180.0}])
     out = collect_sessions.track_flags(control, laps, START)
     assert out["is_vsc"].tolist() == [1]
@@ -168,10 +169,11 @@ def test_a_virtual_safety_car_is_not_counted_as_a_real_one():
 
 
 def test_the_message_that_ends_a_safety_car_does_not_start_one():
-    control = control_rows([
-        {"date": at(100), "category": "SAFETYCAR",
-         "message": "SAFETY CAR IN THIS LAP", "flag": ""},
-    ])
+    control = control_rows(
+        [
+            {"date": at(100), "category": "SAFETYCAR", "message": "SAFETY CAR IN THIS LAP", "flag": ""},
+        ]
+    )
     laps = lap_rows([{"LapStartTime": 90.0, "Time": 180.0}])
     out = collect_sessions.track_flags(control, laps, START)
     assert out["is_sc"].tolist() == [0]
@@ -181,29 +183,35 @@ def test_each_lap_is_judged_on_its_own_clock_not_its_lap_number():
     """The reason this function windows by time. Outside a race the cars run to their own
     schedules, so one driver's lap 5 can happen an hour after another's lap 12 - binning by lap
     number would put the flag on whichever rows happen to share an integer."""
-    control = control_rows([
-        {"date": at(4000), "category": "SAFETYCAR",
-         "message": "SAFETY CAR DEPLOYED", "flag": ""},
-    ])
-    laps = lap_rows([
-        {"LapStartTime": 3950.0, "Time": 4050.0},   # driver A, lap 5, during the SC
-        {"LapStartTime": 100.0, "Time": 200.0},     # driver B, lap 12, an hour earlier
-    ])
+    control = control_rows(
+        [
+            {"date": at(4000), "category": "SAFETYCAR", "message": "SAFETY CAR DEPLOYED", "flag": ""},
+        ]
+    )
+    laps = lap_rows(
+        [
+            {"LapStartTime": 3950.0, "Time": 4050.0},  # driver A, lap 5, during the SC
+            {"LapStartTime": 100.0, "Time": 200.0},  # driver B, lap 12, an hour earlier
+        ]
+    )
     assert collect_sessions.track_flags(control, laps, START)["is_sc"].tolist() == [1, 0]
 
 
 def test_a_lap_with_no_usable_times_is_left_at_zero_rather_than_guessed():
-    control = control_rows([
-        {"date": at(100), "category": "SAFETYCAR",
-         "message": "SAFETY CAR DEPLOYED", "flag": ""},
-    ])
+    control = control_rows(
+        [
+            {"date": at(100), "category": "SAFETYCAR", "message": "SAFETY CAR DEPLOYED", "flag": ""},
+        ]
+    )
     laps = lap_rows([{"LapStartTime": np.nan, "Time": np.nan}])
     assert collect_sessions.track_flags(control, laps, START)["is_sc"].tolist() == [0]
 
 
 def test_yellow_and_double_yellow_both_raise_the_yellow_flag():
-    control = control_rows([
-        {"date": at(100), "category": "Flag", "message": "", "flag": "DOUBLE YELLOW"},
-    ])
+    control = control_rows(
+        [
+            {"date": at(100), "category": "Flag", "message": "", "flag": "DOUBLE YELLOW"},
+        ]
+    )
     laps = lap_rows([{"LapStartTime": 90.0, "Time": 180.0}])
     assert collect_sessions.track_flags(control, laps, START)["is_yellow"].tolist() == [1]

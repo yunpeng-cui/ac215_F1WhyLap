@@ -81,9 +81,7 @@ def test_the_scheduled_distance_overrides_what_the_laps_imply(store):
     put(store, "laps", [lap(1, n, 90.0, offset_s=90 * n) for n in range(1, 6)])
     put(store, "drivers", [{"driver_number": 1, "name_acronym": "VER", "team_name": "Red Bull"}])
 
-    tables = live_tables.build_tables(
-        store, 2026, 19, session={"date_start": RACE_START.isoformat()}, total_laps=71
-    )
+    tables = live_tables.build_tables(store, 2026, 19, session={"date_start": RACE_START.isoformat()}, total_laps=71)
     assert int(tables["event"]["TotalLaps"].iloc[0]) == 71
 
 
@@ -100,11 +98,15 @@ def test_without_a_scheduled_distance_the_event_carries_whatever_the_builder_der
 def test_a_lap_still_being_driven_is_not_handed_on_as_finished(store):
     """Sector times arrive while the car is still on the lap, so a row exists before its duration
     does. Keeping it would give every downstream window a lap that never ended."""
-    put(store, "laps", [
-        lap(1, 1, 90.0, offset_s=0),
-        lap(1, 2, 91.0, offset_s=90),
-        lap(1, 3, None, offset_s=181),   # in progress
-    ])
+    put(
+        store,
+        "laps",
+        [
+            lap(1, 1, 90.0, offset_s=0),
+            lap(1, 2, 91.0, offset_s=90),
+            lap(1, 3, None, offset_s=181),  # in progress
+        ],
+    )
     put(store, "drivers", [{"driver_number": 1, "name_acronym": "VER", "team_name": "Red Bull"}])
 
     tables = live_tables.build_tables(store, 2026, 19, session={"date_start": RACE_START.isoformat()})
@@ -124,10 +126,16 @@ def test_coverage_reports_every_endpoint_even_the_empty_ones(store):
 
 
 def test_completed_laps_is_per_car_and_counts_only_finished_ones(store):
-    put(store, "laps", [
-        lap(1, 1, 90.0, offset_s=0), lap(1, 2, 90.0, offset_s=90),
-        lap(44, 1, 91.0, offset_s=0), lap(44, 2, None, offset_s=91),
-    ])
+    put(
+        store,
+        "laps",
+        [
+            lap(1, 1, 90.0, offset_s=0),
+            lap(1, 2, 90.0, offset_s=90),
+            lap(44, 1, 91.0, offset_s=0),
+            lap(44, 2, None, offset_s=91),
+        ],
+    )
     done = live_tables.completed_laps(store)
     assert done[1] == 2
     assert done[44] == 1

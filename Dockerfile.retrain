@@ -58,6 +58,8 @@ COPY src/model-trainer/ ./src/model-trainer/
 COPY src/data-collector/ ./src/data-collector/
 COPY src/data-processor/ ./src/data-processor/
 COPY scripts/ ./scripts/
+# The scheduled lap count per circuit, read by `live_runner.py auto` on race day
+COPY deploy/race_laps.json ./deploy/race_laps.json
 
 # The DVC pointers and config, so `--pull` can materialise what the job needs from the bucket.
 # The data itself is not baked in: it changes every race weekend and the image does not.
