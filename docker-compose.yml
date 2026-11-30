@@ -116,9 +116,14 @@ services:
       WHYLAP_ARTIFACT_ROOT: /app/data/artifacts
       # Per-lap explanation packs (with SHAP factors) and the stdlib renderers that read them
       WHYLAP_EXPLANATION_ROOT: /app/data/artifacts/explanations
+      # Processed training table: driver profiles (page and Race Agent tool). Restored by `artifacts`
+      WHYLAP_PROCESSED_ROOT: /app/data/processed/v0.4
     volumes:
       - ./data/artifacts:/app/data/artifacts:ro
+      - ./data/processed:/app/data/processed:ro
       - ./src/model-trainer/explain:/app/src/model-trainer/explain:ro
+      # Driver profiles (page and the agent's get_driver_profile tool) load this file by path; pandas only
+      - ./src/model-trainer/driver_profile.py:/app/src/model-trainer/driver_profile.py:ro
       # The live page's session calendar imports the collector's OpenF1 client from here (main._openf1);
       # the Cloud Run image copies the same file in (root Dockerfile)
       - ./src/data-collector/openf1_client.py:/app/src/data-collector/openf1_client.py:ro

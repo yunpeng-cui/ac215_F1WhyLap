@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Make sure ./data/artifacts holds the model outputs the API serves, restoring them with DVC
+# Make sure ./data/artifacts (and ./data/processed) hold what the API serves, restoring them with DVC
 # when they are missing. Runs as the `artifacts` service of docker-compose.yml (image
 # deploy/local/artifacts.Dockerfile), before the API starts; it also runs on a laptop with
 # `uv run bash scripts/ensure_artifacts.sh`.
@@ -23,9 +23,10 @@ fi
 
 step() { printf '[artifacts] %s\n' "$*"; }
 
-# Only what the API serves: data/artifacts. (data/processed.dvc, the training tables, is not
-# needed to run the app and is left alone.)
-TARGET=data/artifacts
+# What the API reads: data/artifacts (predictions, explanations, tracks; ~450 MB) and the
+# processed training tables (data/processed.dvc, ~30 MB), which the driver-profile route and the
+# agent's get_driver_profile tool read. Nothing else in the repository is pulled.
+TARGETS=(-R data/artifacts data/processed.dvc)
 
 # Local comparison of every .dvc pointer under data/artifacts with the files on disk and the
 # local DVC cache; no network. Clean only when every file is present, matches its pointer and is
@@ -33,11 +34,11 @@ TARGET=data/artifacts
 # is absent from the cache, including when the file on disk is an older version (found on a
 # checkout whose predictions were 24 races behind the pointers merged since).
 # (`-q` is what makes the exit status mean "up to date": without it dvc status exits 0 either way.)
-if dvc status -q -R "$TARGET" >/dev/null 2>&1; then
-  step "data/artifacts matches the committed .dvc pointers; nothing to restore"
+if dvc status -q "${TARGETS[@]}" >/dev/null 2>&1; then
+  step "data/artifacts and data/processed match the committed .dvc pointers; nothing to restore"
   exit 0
 fi
-status=$(dvc status -R "$TARGET" 2>&1) || true
+status=$(dvc status "${TARGETS[@]}" 2>&1) || true
 if grep -q "ERROR" <<<"$status"; then
   printf '%s\n' "$status" >&2
   step "dvc status failed; see the message above" >&2
@@ -45,7 +46,7 @@ if grep -q "ERROR" <<<"$status"; then
 fi
 grep -E '^[[:space:]]+(deleted|modified|not in cache):' <<<"$status" | sed 's/^[[:space:]]*/[artifacts]   /' || true
 
-step "data/artifacts is missing files or out of date; restoring them with dvc pull (about 400 MB the first time)"
+step "files are missing or out of date; restoring them with dvc pull (about 480 MB the first time)"
 
 if [ -n "${GOOGLE_APPLICATION_CREDENTIALS:-}" ] && [ -f "${GOOGLE_APPLICATION_CREDENTIALS}" ]; then
   step "credential: GOOGLE_APPLICATION_CREDENTIALS"
@@ -65,7 +66,7 @@ EOF
   exit 1
 fi
 
-if ! dvc pull -R "$TARGET"; then
+if ! dvc pull "${TARGETS[@]}"; then
   cat >&2 <<'EOF'
 [artifacts] dvc pull failed. If the message above says 403 or "permission", the account needs read
 [artifacts] access to gs://ac215-f1whylap-data (ask the team). Anything already restored is kept;
@@ -74,4 +75,4 @@ EOF
   exit 1
 fi
 
-step "restored; data/artifacts matches the committed .dvc pointers"
+step "restored; data/artifacts and data/processed match the committed .dvc pointers"
