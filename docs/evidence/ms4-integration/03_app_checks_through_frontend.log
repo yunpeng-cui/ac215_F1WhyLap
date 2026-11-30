@@ -1,0 +1,60 @@
+# The started app, checked through the frontend (:8080 -> nginx -> api), as a browser reaches it. 2026-11-30T22:35:04Z
+# Same clone as 01_fresh_clone_make_up.log, commit f9dac68 MS4 integration: driver profiles locally, application design document, README for the one-command start
+
+$ curl -s http://localhost:8080/api/health
+{"status":"ok","artifacts":{"preRace":true,"inRace":true}}
+
+$ curl -s -o /dev/null -w '%{http_code} %{content_type}\n' http://localhost:8080/
+200 text/html
+
+
+$ curl -s -o /dev/null -w '%{http_code}\n' http://localhost:8080/replay        # a React route, served by nginx try_files
+200
+
+
+$ curl -s http://localhost:8080/api/checks      # data and model checks the API ran at start-up
+status: ok, failed: 0, ran at 2026-11-30T22:34:38.681856+00:00 in 247 ms
+  data_check  preRace                      ok   rows 3435 races 172 (manifest 3435 / 172)
+  data_check  inrace-logreg-v0.2           ok   rows 187139 races 170 (manifest 187139 / 170)
+  data_check  inrace-logreg-f0f1-v0.4      ok   rows 26578 races 24 (manifest 26578 / 24)
+  data_check  inrace-condlogit-f0f1-v0.4   ok   rows 75695 races 67 (manifest 75695 / 67)
+  data_check  inrace-lightgbm-f0f1-v0.4    ok   rows 75695 races 67 (manifest 75695 / 67)
+  data_check  inrace-ebm-f0f1-v0.4         ok   rows 75695 races 67 (manifest 75695 / 67)
+  model_check original                     ok   win Brier 0.03212 vs baseline 0.04384 on 48 races
+  model_check expanded                     ok   win Brier 0.0321 vs baseline 0.04384 on 48 races
+  model_check inrace-logreg-v0.2           ok   win Brier 0.02251 vs baseline 0.02587 on 46 races
+  model_check inrace-logreg-f0f1-v0.4      ok   win Brier 0.02102 vs baseline 0.02799 on 24 races
+  model_check inrace-condlogit-f0f1-v0.4   ok   win Brier 0.01794 vs baseline 0.02864 on 67 races
+  model_check inrace-lightgbm-f0f1-v0.4    ok   win Brier 0.01754 vs baseline 0.02864 on 67 races
+  model_check inrace-ebm-f0f1-v0.4         ok   win Brier 0.01825 vs baseline 0.02864 on 67 races
+
+
+$ curl -s "http://localhost:8080/api/races/2024_20/prerace?model_id=original" | python3 -c 'import json,sys; d=json.load(sys.stdin); [print(x["code"], x["grid"], round(x["winProbability"],3)) for x in d["drivers"][:3]]'
+VER 2.0 0.309
+SAI 1.0 0.237
+NOR 3.0 0.228
+
+
+$ curl -s "http://localhost:8080/api/races/2024_20/laps/9?model_id=inrace-condlogit-f0f1-v0.4" | python3 -c 'import json,sys; d=json.load(sys.stdin); [print(x["position"], x["code"], round(x["winProbability"],3)) for x in d["drivers"][:3]]'
+1 SAI 0.309
+2 VER 0.182
+3 NOR 0.273
+
+
+$ curl -s "http://localhost:8080/api/races/2024_20/explanation?lap=9&driver_id=sainz&model_id=inrace-condlogit-f0f1-v0.4" | python3 -c 'import json,sys; d=json.load(sys.stdin); print("\n".join(d["plain"][:3])); print("bars sum:", round(sum(b["points"] for b in d.get("bars") or []),4))'
+Sainz: 26.5% → 30.9% chance to win (+4.4 pts).
+Main reason: Verstappen's and Norris's chances fell.
+Helped by moving up from P2 to P1 (+16.0 pts).
+bars sum: 0.0437
+
+
+$ curl -s "http://localhost:8080/api/drivers/max_verstappen/profile?season=2024&round=20" | python3 -c 'import json,sys; d=json.load(sys.stdin); print(d["name"], "starts", d["starts"], "career wins", d["career"]["wins"])'
+VER starts 138 career wins 57
+
+
+$ curl -s http://localhost:8080/api/live/status | head -c 300
+{"checkedAt":"2026-11-30T22:35:05.074632+00:00","live":null,"next":[{"sessionKey":11429,"name":"Practice 1","type":"Practice","circuit":"Yas Marina Circuit","country":"United Arab Emirates","meeting":null,"startsAt":"2026-12-04T09:30:00+00:00","endsAt":"2026-12-04T10:30:00+00:00","secondsUntilStart"
+
+$ curl -s http://localhost:8080/api/agent/status | python3 -c 'import json,sys; d=json.load(sys.stdin); print("configured:", d["configured"], "|", d.get("problem"), "|", len(d["tools"]), "tools")'
+configured: False | DEEPSEEK_API_KEY is not set | 11 tools
+

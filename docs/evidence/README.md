@@ -47,3 +47,4 @@ credentials never are (the demo password is passed as `$WHYLAP_DEMO_PASSWORD`).
 |---|---|
 | [ms4-testing/](ms4-testing/README.md) | the automated testing deliverable: every suite with its counts, the three levels run apart by marker, per-package coverage against the 50% floor, the Playwright browser suite, the CI runs, and a green run that tested nothing |
 | [ms4-k8s/](ms4-k8s/) | the Kubernetes deliverable: deploy, scale up and down, self-healing, container restart, one-command up and down |
+| [ms4-integration/](ms4-integration/README.md) | the one-command local start on a fresh clone (`make up`), the app checked through the frontend, compose profiles, every image building, screenshots of the locally started app |

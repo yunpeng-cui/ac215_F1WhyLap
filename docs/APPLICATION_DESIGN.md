@@ -168,9 +168,9 @@ flowchart LR
     ff1[FastF1<br/>2018-2025]
     of1[OpenF1 + Ergast<br/>2023 onwards, live]
   end
-  raw[(raw/&lt;v&gt;<br/>7 tables per race)]
-  proc[(processed/&lt;v&gt;<br/>prerace.parquet: driver x race<br/>inrace.parquet: driver x lap)]
-  models[(models/&lt;version&gt;<br/>predictions, metrics, manifest)]
+  raw[(raw/version<br/>7 tables per race)]
+  proc[(processed/version<br/>prerace.parquet: driver x race<br/>inrace.parquet: driver x lap)]
+  models[(models/version<br/>predictions, metrics, manifest)]
   packs[(explanations/<br/>SHAP pack per race x model)]
   artifacts[(data/artifacts<br/>.dvc pointers in git<br/>files in GCS)]
   image[[Container image<br/>Cloud Run / GKE]]
@@ -251,7 +251,7 @@ sequenceDiagram
   T-->>AG: SHAP pack for lap 9
   LLM-->>AG: call get_lap_snapshot(2024_20, lap 50)
   AG->>T: run tool
-  T-->>AG: {"error": "withheld: lap 50 has not been reached; this session can see up to lap 9"}
+  T-->>AG: error: withheld, lap 50 not reached (visible through lap 9)
   LLM-->>AG: final answer (numbers from the tools)
   AG->>AG: wording check ("the model thinks" -> one rewrite)
   AG-->>API: answer + steps

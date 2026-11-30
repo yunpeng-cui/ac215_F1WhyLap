@@ -56,7 +56,7 @@ What `make up` does ([`scripts/up.sh`](scripts/up.sh)), in order, each step star
 | 3 | `frontend` | nginx on :8080 with the built React app; forwards `/api` to the api container, so the browser talks to one origin |
 | 4 | (script) | calls `/api/health` and `/api/races` through :8080, the same path the browser takes, and prints the addresses |
 
-Measured on a fresh clone ([log](docs/evidence/ms4-integration/01_fresh_clone_make_up.log)): about 80 s including the 480 MB download; building the three images with no cache adds about 60 s on a new machine ([log](docs/evidence/ms4-integration/02_no_cache_build.log)). Later runs start in about 20 s.
+Measured on a fresh clone ([log](docs/evidence/ms4-integration/01_fresh_clone_make_up.log)): 78 s including the 480 MB download; building the three images with no cache takes about 60 s more on a new machine ([log](docs/evidence/ms4-integration/02_no_cache_build.log)). Later runs start in about 20 s ([log](docs/evidence/ms4-integration/04_profiles_down_and_rerun.log)).
 
 | | |
 |---|---|
