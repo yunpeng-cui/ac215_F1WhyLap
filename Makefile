@@ -1,6 +1,6 @@
 # Shortcuts for the commands we use most. Each one is just the command underneath.
 
-.PHONY: run app pipeline explain publish checks monitoring-setup logs-errors logs-checks verify lint test test-cov test-integration test-system test-e2e data-pull data-push data-status down clean \
+.PHONY: up run app pipeline explain publish checks monitoring-setup logs-errors logs-checks verify lint test test-cov test-integration test-system test-e2e data-pull data-push data-status down clean \
         k8s-up k8s-down k8s-preview k8s-init k8s-status k8s-scale \
         live-plan-now live-plan-dry live-auto-off live-auto-on
 
@@ -10,20 +10,28 @@ SHELL := /bin/bash
 #   $$ is a literal $ for the shell. make sees tee's exit code, so a failed run is not a make error
 LOG = 2>&1 | tee logs/$@_$$(date +%Y%m%d_%H%M%S).log; test $${PIPESTATUS[0]} -eq 0
 
-# Everything: pipeline (collect, process, train) and the app (api + frontend)
+# ONE COMMAND on a fresh clone: restore the model outputs if missing, build, start the api and the
+# frontend, wait until both are healthy, then return. App on http://localhost:8080, API on :8000.
+# Same as `docker compose up --build --wait`; stop with `make down`. See scripts/up.sh.
+up:
+	mkdir -p logs
+	bash scripts/up.sh $(LOG)
+
+# Everything: pipeline (collect, process, train) and the app (api + frontend), in the foreground
 run:
 	mkdir -p logs
-	docker compose up --build $(LOG)
+	docker compose --profile pipeline up --build $(LOG)
 
-# Only the app: api on :8000 and frontend on :8080, serving ./data/artifacts (run `make data-pull` first)
+# Only the app, in the foreground (Ctrl-C stops it): api on :8000 and frontend on :8080, serving
+# ./data/artifacts (restored automatically by the `artifacts` step when files are missing)
 app:
 	mkdir -p logs
-	docker compose up --build api frontend $(LOG)
+	docker compose up --build artifacts api frontend $(LOG)
 
 # Only the data and model steps (compose starts the collector and processors they depend on)
 pipeline:
 	mkdir -p logs
-	docker compose up --build trainer-prerace trainer-inrace $(LOG)
+	docker compose --profile pipeline up --build trainer-prerace trainer-inrace $(LOG)
 
 # SHAP explanation packs for the published replays (refit per race, verified against the artifacts)
 explain:
@@ -113,7 +121,7 @@ live-auto-on:
 
 # Validate the resolved compose configuration
 verify:
-	docker compose config --quiet
+	docker compose --profile pipeline config --quiet
 
 # The same lint CI runs: ruff (pinned to the pre-commit version) on src/, ESLint on frontend/
 lint:
@@ -168,8 +176,8 @@ data-status:
 
 # Stop all containers (local data is kept)
 down:
-	docker compose down
+	docker compose --profile pipeline down
 
 # Stop all containers AND delete the local data volume
 clean:
-	docker compose down -v
+	docker compose --profile pipeline down -v

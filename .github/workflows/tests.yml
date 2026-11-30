@@ -78,8 +78,10 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      # --profile pipeline: the five pipeline steps are a compose profile (not started by a plain
+      # `docker compose up`), and a profile's services are only built when it is named.
       - name: Build every service image
-        run: docker compose build
+        run: docker compose --profile pipeline build
 
       - name: List what was built
         run: |
