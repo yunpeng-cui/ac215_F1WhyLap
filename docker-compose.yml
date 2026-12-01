@@ -1,11 +1,18 @@
-# One command runs the whole project:  make run  (= docker compose up --build)
+# ONE COMMAND starts the app on a fresh clone:  docker compose up --build   (or: make up)
 #
-#   collector -> processor-prerace -> trainer-prerace        app:  api (:8000) -> frontend (:8080)
-#             -> processor-inrace  -> trainer-inrace
+#   app (default):        artifacts -> api (:8000) -> frontend (:8080)
+#   pipeline (--profile pipeline, or make pipeline / make run):
+#                         collector -> processor-prerace -> trainer-prerace
+#                                   -> processor-inrace  -> trainer-inrace
+#
+# `artifacts` restores the DVC-tracked model outputs into ./data/artifacts when they are missing
+# (scripts/ensure_artifacts.sh) and exits; the api starts only after it exited with 0, and the
+# frontend only after the api answers /api/health. No .env is needed to run the app.
 #
 # Pipeline steps write to DATA_ROOT (local volume or the bucket) under raw/, processed/, models/.
-# The app serves the frozen artifacts in ./data/artifacts (restored with `make data-pull`); it does not
-# read the pipeline output. `make publish` copies a trained model version into ./data/artifacts.
+# The app serves the frozen artifacts in ./data/artifacts; it does not read the pipeline output.
+# `make publish` copies a trained model version into ./data/artifacts. The pipeline steps are a
+# profile because a fresh `docker compose up` must not start a 2-3 hour FastF1 download.
 # Settings come from .env (see .env.example).
 
 # Env file list shared by every service: defaults from .env.example, then your .env on top
@@ -20,8 +27,22 @@ x-pipeline-volumes: &pipeline-volumes
   - ../secrets:/secrets:ro
 
 services:
+  # App 0: restore ./data/artifacts from DVC when files are missing, then exit (no-op when present).
+  # Needs a Google credential only when something has to be downloaded; see the script.
+  artifacts:
+    build:
+      context: deploy/local              # the image copies nothing; the repository is mounted at run time
+      dockerfile: artifacts.Dockerfile
+    volumes:
+      - .:/repo                                       # writes data/artifacts and .dvc/cache in this checkout
+      - ${HOME}/.config/gcloud:/root/.config/gcloud:ro   # gcloud application-default login, if any
+      - ../secrets:/secrets:ro                         # or the pipeline's service account key, if any
+    labels:
+      org.whylap.component: artifacts
+
   # Step 1: download raw races from FastF1 (skips when raw/<DATA_VERSION> already exists)
   collector:
+    profiles: [pipeline]   # not part of the default `docker compose up`
     build: src/data-collector
     env_file: *runtime-env
     environment:
@@ -33,6 +54,7 @@ services:
 
   # Step 2a: raw results + quali -> processed/<v>/prerace.parquet (one row per driver per race)
   processor-prerace:
+    profiles: [pipeline]   # not part of the default `docker compose up`
     build: src/data-processor
     command: ["python", "process_prerace.py"]
     env_file: *runtime-env
@@ -46,6 +68,7 @@ services:
 
   # Step 2b: raw laps + results -> processed/<v>/inrace.parquet (one row per driver per lap)
   processor-inrace:
+    profiles: [pipeline]   # not part of the default `docker compose up`
     build: src/data-processor
     command: ["python", "process_inrace.py"]
     env_file: *runtime-env
@@ -59,6 +82,7 @@ services:
 
   # Step 3a: pre-race models -> models/<PRERACE_MODEL_VERSION>/
   trainer-prerace:
+    profiles: [pipeline]   # not part of the default `docker compose up`
     build: src/model-trainer
     command: ["python", "train.py"]
     env_file: *runtime-env
@@ -72,6 +96,7 @@ services:
 
   # Step 3b: in-race models -> models/<INRACE_MODEL_VERSION>/
   trainer-inrace:
+    profiles: [pipeline]   # not part of the default `docker compose up`
     build: src/model-trainer
     command: ["python", "train_inrace.py"]
     env_file: *runtime-env
@@ -91,9 +116,20 @@ services:
       WHYLAP_ARTIFACT_ROOT: /app/data/artifacts
       # Per-lap explanation packs (with SHAP factors) and the stdlib renderers that read them
       WHYLAP_EXPLANATION_ROOT: /app/data/artifacts/explanations
+      # Processed training table: driver profiles (page and Race Agent tool). Restored by `artifacts`
+      WHYLAP_PROCESSED_ROOT: /app/data/processed/v0.4
     volumes:
       - ./data/artifacts:/app/data/artifacts:ro
+      - ./data/processed:/app/data/processed:ro
       - ./src/model-trainer/explain:/app/src/model-trainer/explain:ro
+      # Driver profiles (page and the agent's get_driver_profile tool) load this file by path; pandas only
+      - ./src/model-trainer/driver_profile.py:/app/src/model-trainer/driver_profile.py:ro
+      # The live page's session calendar imports the collector's OpenF1 client from here (main._openf1);
+      # the Cloud Run image copies the same file in (root Dockerfile)
+      - ./src/data-collector/openf1_client.py:/app/src/data-collector/openf1_client.py:ro
+    depends_on:
+      artifacts:
+        condition: service_completed_successfully   # start only once the model outputs are on disk
     ports:
       - "8000:8000"
     # Healthy once /api/health answers (Python urllib, since the slim image has no curl)
@@ -115,8 +151,11 @@ services:
     depends_on:
       api:
         condition: service_healthy   # wait until the API answers, not just started
+    # 127.0.0.1, not localhost: in this Alpine image localhost resolves to ::1 first and nginx
+    # listens on IPv4 only, so the old check was refused on every try and the service never
+    # became healthy (unnoticed until `docker compose up --wait` started waiting for it)
     healthcheck:
-      test: ["CMD", "wget", "-qO-", "http://localhost/"]
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1/"]
       interval: 10s
       timeout: 4s
       retries: 6

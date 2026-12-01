@@ -1,0 +1,104 @@
+# Compose profiles, stopping, and a second make up on the same clone. 2026-11-30T22:35:24Z
+
+$ docker compose config --services            # what a plain `docker compose up` starts
+artifacts
+api
+frontend
+
+$ docker compose --profile pipeline config --services   # make pipeline / make run add the five pipeline steps
+artifacts
+api
+frontend
+collector
+processor-inrace
+processor-prerace
+trainer-inrace
+trainer-prerace
+
+$ make verify
+docker compose --profile pipeline config --quiet
+compose configuration valid
+
+$ make down
+docker compose --profile pipeline down
+ Container ac215_f1whylap-frontend-1 Stopping 
+ Container ac215_f1whylap-frontend-1 Stopped 
+ Container ac215_f1whylap-frontend-1 Removing 
+ Container ac215_f1whylap-frontend-1 Removed 
+ Container ac215_f1whylap-api-1 Stopping 
+ Container ac215_f1whylap-api-1 Stopped 
+ Container ac215_f1whylap-api-1 Removing 
+ Container ac215_f1whylap-api-1 Removed 
+ Container ac215_f1whylap-artifacts-1 Stopping 
+ Container ac215_f1whylap-artifacts-1 Stopped 
+ Container ac215_f1whylap-artifacts-1 Removing 
+ Container ac215_f1whylap-artifacts-1 Removed 
+ Network ac215_f1whylap_default Removing 
+ Network ac215_f1whylap_default Removed 
+
+$ docker compose ps -a
+NAME      IMAGE     COMMAND   SERVICE   CREATED   STATUS    PORTS
+
+$ time make up        # second run: files already restored, images cached
+mkdir -p logs
+bash scripts/up.sh 2>&1 | tee logs/up_$(date +%Y%m%d_%H%M%S).log; test ${PIPESTATUS[0]} -eq 0
+
+==> Checking Docker
+Docker Compose version v5.5.1
+
+==> Building and starting artifacts -> api -> frontend (first build takes a few minutes)
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+==> Checking the app through the frontend (browser path: :8080 -> nginx -> api)
+GET http://localhost:8080/api/health -> {"status":"ok","artifacts":{"preRace":true,"inRace":true}}
+GET http://localhost:8080/api/races -> 192 races
+NAME                        IMAGE                     COMMAND                  SERVICE    CREATED          STATUS                    PORTS
+ac215_f1whylap-api-1        ac215_f1whylap-api        "uvicorn main:app --…"   api        18 seconds ago   Up 16 seconds (healthy)   0.0.0.0:8000->8000/tcp, [::]:8000->8000/tcp
+ac215_f1whylap-frontend-1   ac215_f1whylap-frontend   "/docker-entrypoint.…"   frontend   18 seconds ago   Up 10 seconds (healthy)   0.0.0.0:8080->80/tcp, [::]:8080->80/tcp
+
+WhyLap is running.
+  App            http://localhost:8080
+  API docs       http://localhost:8000/docs
+  Logs           docker compose logs -f api frontend
+  Stop           make down
+make up  0.51s user 0.56s system 5% cpu 19.408 total
+
+$ docker compose logs --no-log-prefix artifacts
+[artifacts] data/artifacts and data/processed match the committed .dvc pointers; nothing to restore

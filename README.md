@@ -20,26 +20,82 @@ Each step is its own Docker container (`src/<name>/`). The app serves frozen, DV
 
 | Section | What it covers |
 |---|---|
-| [Quickstart](#quickstart-app-only-5-minutes) | the app on your laptop |
+| [Run it locally: one command](#run-it-locally-one-command) | `make up` on a fresh clone: prerequisites, what it does, stopping, problems |
+| [Milestone 4](#milestone-4) | the deliverables and where each one is |
+| [Application design](docs/APPLICATION_DESIGN.md) | screens, solution and technical architecture, data flow, sequence diagrams, API contract |
 | [How to run the ML pipeline](#how-to-run-the-ml-pipeline) | collect → process → train → explain → publish, locally and on Vertex AI |
 | [How to reproduce training runs](#how-to-reproduce-training-runs) | W&B experiment tracking and the Vertex AI job configuration |
 | [How to deploy the service](#how-to-deploy-the-service) | Cloud Build → Cloud Run configuration and commands |
 | [How to access the API](#how-to-access-the-api) | endpoints and example calls |
 | [Evidence of a running system](#evidence-of-a-running-system) | screenshots and logs |
 
-## Quickstart (app only, 5 minutes)
+## Run it locally: one command
+
+**Prerequisites** (once per machine):
+
+| Need | Why | Check |
+|---|---|---|
+| [Docker Desktop](https://docs.docker.com/get-docker/) (Compose v2.20 or newer) | every part runs in a container; nothing else is installed on the laptop | `docker compose version` |
+| A Google account with read access to `gs://ac215-f1whylap-data` and the [Google Cloud SDK](https://cloud.google.com/sdk/docs/install) | the app serves ~480 MB of versioned model outputs that live in the bucket, not in git (ask the team for access) | `gcloud auth application-default login` once |
+
+Then:
 
 ```bash
-brew install uv git node                # Mac. Also install Docker Desktop and the Google Cloud SDK
 git clone https://github.com/yunpeng-cui/ac215_F1WhyLap.git && cd ac215_F1WhyLap
-uv sync && uv run pre-commit install    # root env: dvc, pre-commit, ruff hooks
-gcloud auth application-default login   # access to the team bucket (ask Yunpeng for Editor access)
-make data-pull                          # dvc pull: the model outputs and explanation packs the API serves
-cp .env.example .env
-make app                                # api on http://localhost:8000/docs, app on http://localhost:8080
+make up                    # same as: docker compose up --build --wait
 ```
 
-Without Docker: `uv sync --project src/api-service`, `cd src/api-service && uv run uvicorn main:app --reload --port 8000`, and in another terminal `cd frontend && npm ci && npm run dev` (http://127.0.0.1:5173). See [docs/demo.md](docs/demo.md) for the demo flow.
+Open **http://localhost:8080** (the app) and **http://localhost:8000/docs** (the API). No `.env`, `uv`, `npm` or `dvc` install is needed, and nothing has to be edited first.
+
+What `make up` does ([`scripts/up.sh`](scripts/up.sh)), in order, each step starting only after the one before it succeeded:
+
+| Step | Container | Does |
+|---|---|---|
+| 1 | `artifacts` | compares every `.dvc` pointer under `data/artifacts` (and `data/processed.dvc`) with the files on disk; if anything is missing or out of date, `dvc pull`s it with your Google login ([`scripts/ensure_artifacts.sh`](scripts/ensure_artifacts.sh)); exits 0. Up to date: no download, no credential needed |
+| 2 | `api` | FastAPI on :8000 over the restored files; checks every file against its manifest and re-scores every model at start-up; healthy once `/api/health` answers |
+| 3 | `frontend` | nginx on :8080 with the built React app; forwards `/api` to the api container, so the browser talks to one origin |
+| 4 | (script) | calls `/api/health` and `/api/races` through :8080, the same path the browser takes, and prints the addresses |
+
+Measured on a fresh clone ([log](docs/evidence/ms4-integration/01_fresh_clone_make_up.log)): 78 s including the 480 MB download; building the three images with no cache takes about 60 s more on a new machine ([log](docs/evidence/ms4-integration/02_no_cache_build.log)). Later runs start in about 20 s ([log](docs/evidence/ms4-integration/04_profiles_down_and_rerun.log)).
+
+| | |
+|---|---|
+| Stop | `make down` (the restored files stay) |
+| Logs | `docker compose logs -f api frontend`, and `logs/up_<time>.log` |
+| In the foreground instead | `make app` (Ctrl-C stops it) |
+| Race Agent | needs a DeepSeek key: put `DEEPSEEK_API_KEY=...` in a `.env` file (`cp .env.example .env`) and run `make up` again. Without it the app runs and the agent page says it is not configured |
+| Live page | shows the next sessions from the OpenF1 calendar; race data appears only while the live runner is writing a session (cloud), see [docs/LIVE_AUTOMATION.md](docs/LIVE_AUTOMATION.md) |
+
+If something goes wrong:
+
+| Message | Fix |
+|---|---|
+| `No Google Cloud credential found` | `gcloud auth application-default login`, then `make up` again (or put a service account key at `../secrets/whylap-pipeline.json`) |
+| `dvc pull failed` with 403 | the account has no read access to the bucket; ask the team. A partial download is kept and resumed |
+| `Docker is installed but not running` | start Docker Desktop (on a Mac `make up` starts it itself) |
+| port 8000 or 8080 already in use | stop whatever holds it (`lsof -i :8080`), or `make down` in another checkout |
+| `data_check ... FAILED` in the api log | the files on disk are older than the pointers in git (e.g. after `git pull`); `make up` restores them, or `make data-pull` |
+
+**Developing without Docker:** `uv sync && uv run pre-commit install` (root tools: dvc, pre-commit), `make data-pull`, then `cd src/api-service && uv run uvicorn main:app --reload --port 8000` and in another terminal `cd frontend && npm ci && npm run dev` (http://127.0.0.1:5173). See [docs/demo.md](docs/demo.md) for the demo flow.
+
+## Milestone 4
+
+| Deliverable | What was built | Read | Evidence |
+|---|---|---|---|
+| Application design | screens, solution and technical architecture, data flow, five sequence diagrams, API contract, design decisions | [docs/APPLICATION_DESIGN.md](docs/APPLICATION_DESIGN.md) | [screenshots of the local app](docs/evidence/ms4-integration/screenshots/) |
+| Frontend and API | the React app (Overview, Pre-Race, Replay, Live, Race Agent, Evaluation, Settings) over 25 read-only routes and the agent's question route | [frontend/README.md](frontend/README.md), [How to access the API](#how-to-access-the-api), [docs/frontend-data-contract.md](docs/frontend-data-contract.md) | [ms4-integration](docs/evidence/ms4-integration/README.md) |
+| Continuous integration | GitHub Actions on every push and PR: ruff + ESLint, every Docker image builds, every test suite with a 50% coverage floor, Playwright in Chromium; Cloud Build deploys `main` | [.github/workflows/tests.yml](.github/workflows/tests.yml), [docs/CI_CHANGELOG.md](docs/CI_CHANGELOG.md) | [ms4-testing/06_ci_runs.log](docs/evidence/ms4-testing/06_ci_runs.log) |
+| Automated testing | unit, integration and system tests by pytest marker, frontend unit tests (Vitest), end-to-end in a browser (Playwright), coverage per package | [docs/TESTING.md](docs/TESTING.md) | [ms4-testing](docs/evidence/ms4-testing/README.md) |
+| Kubernetes | the release image on GKE: cluster, Secret, Deployment (2+ pods), Service, PodDisruptionBudget, one Pulumi program; `make k8s-up` / `make k8s-down` | [docs/kubernetes.md](docs/kubernetes.md) | [ms4-k8s](docs/evidence/ms4-k8s/) |
+| Race-day automation | a weekly planner sets timers that start the live runner and the cluster; the runner stops itself after the flag and takes the cluster down | [docs/LIVE_AUTOMATION.md](docs/LIVE_AUTOMATION.md), [deploy/LIVE_AUTOMATION_SETUP.md](deploy/LIVE_AUTOMATION_SETUP.md) | [ms4-live-automation](docs/evidence/ms4-live-automation/LIVE_DEPLOY_LOG.md) |
+| Integration, one-command start | `make up` on a fresh clone; the pipeline steps moved to a compose profile so `docker compose up` starts the app only; the local API gets the same files as the cloud image (live calendar, driver profiles) | [Run it locally](#run-it-locally-one-command), [docker-compose.yml](docker-compose.yml) | [ms4-integration](docs/evidence/ms4-integration/README.md) |
+
+### Known issues and limitations
+
+* **Data access.** The app's data is in a private bucket; running it needs a Google account with read access (graders: ask the team). The deployed site needs no setup: https://whylap-demo-533259670870.us-east1.run.app (basic auth).
+* **Driver profiles on the deployed site.** The Cloud Run and GKE image does not include the processed table, so `/api/drivers/{id}/profile` and the agent's profile tool answer 503 there; they work locally (`make up` restores the table).
+* **Live race data** exists only during a race weekend and only in the cloud; locally the Live page shows the calendar.
+* **Retraining** leaves a candidate for a person to promote; no candidate has been promoted automatically, by design ([docs/AUTO_RETRAIN.md](docs/AUTO_RETRAIN.md)).
 
 ## How to run the ML pipeline
 
@@ -282,27 +338,31 @@ Older `v0.1` / `baseline-v0.1` runs (6 races of 2024) stay in the bucket. Their 
 
 | Command | Does |
 |---|---|
-| `make app` | api + frontend from `data/artifacts` |
-| `make pipeline` | collector, both processors, both trainers |
+| `make up` | **one command**: restore the artifacts if missing, build, start api + frontend, wait until healthy, print the addresses |
+| `make app` | the same app in the foreground (Ctrl-C stops it) |
+| `make pipeline` | collector, both processors, both trainers (compose profile `pipeline`) |
 | `make explain` | rebuild the replay explanation packs with SHAP factors, each verified against the published probabilities |
 | `make publish` | copy a trained version into `data/artifacts`, write `manifest.json`, `dvc add` |
 | `make run` | pipeline then app, log saved in `logs/` |
-| `make test` | pytest in data-processor, model-trainer, api-service |
+| `make test` / `make test-cov` | every suite (collector, processor, trainer, api, frontend) / with the 50% coverage floor CI enforces |
+| `make test-e2e` | Playwright end-to-end in Chromium |
+| `make lint` | ruff and ESLint, as CI runs them |
+| `make k8s-up` / `make k8s-down` | the release image on GKE / delete the cluster ([docs/kubernetes.md](docs/kubernetes.md)) |
 | `make verify` | validate the compose configuration |
 | `make checks` | data and model checks on the installed artifacts (manifest, nulls, probabilities, prediction vs outcome) |
 | `make monitoring-setup` | create or update the Cloud Monitoring metrics, four alert policies and the dashboard |
 | `make logs-errors` / `make logs-checks` | last ERROR lines / last check results from Cloud Logging |
 | `make data-pull` / `data-push` / `data-status` | `dvc pull` / `dvc push` / compare with the bucket |
-| `make down` / `make clean` | stop containers / stop and delete the local data volume |
+| `make down` / `make clean` | stop every container / also delete the pipeline's local data volume |
 
 ## Working on it
 
 * One branch per change: `git checkout -b <name>/<topic>` from `main`, PR, one review, merge. `main` deploys to Cloud Run automatically ([docs/deployment.md](docs/deployment.md)).
 * Each container is a uv project: `cd src/model-trainer && uv add lightgbm`, commit `pyproject.toml` and `uv.lock` together. Never `pip install`.
 * Pre-commit runs ruff (lint + format, line length 120) and file hygiene on every commit. By hand: `uv run pre-commit run --all-files`.
-* CI ([.github/workflows/tests.yml](.github/workflows/tests.yml)) runs on every push and pull request: **lint** (ruff check + format check on `src/`, ESLint on `frontend/`), **docker build** (`docker compose build`, every image), **tests** (pytest per package with a 50% coverage floor, Vitest + production build, Playwright end to end), and an **all tests** summary table on the run page. Details: [docs/TESTING.md](docs/TESTING.md#what-ci-does), change log: [docs/CI_CHANGELOG.md](docs/CI_CHANGELOG.md).
+* CI ([.github/workflows/tests.yml](.github/workflows/tests.yml)) runs on every push and pull request: **lint** (ruff check + format check on `src/`, ESLint on `frontend/`), **docker build** (`docker compose --profile pipeline build`, every image), **tests** (pytest per package with a 50% coverage floor, Vitest + production build, Playwright end to end), and an **all tests** summary table on the run page. Details: [docs/TESTING.md](docs/TESTING.md#what-ci-does), change log: [docs/CI_CHANGELOG.md](docs/CI_CHANGELOG.md).
 * Before pushing, the same lint locally: `make lint` (auto-fix Python with `uvx ruff@0.17.0 check --fix src && uvx ruff@0.17.0 format src`).
-* Tests: `make test`. The api tests need the artifacts (`make data-pull`).
+* Tests: `make test`. The api tests need the artifacts (`make up` or `make data-pull` restores them).
 * Never commit `.env`, `secrets/`, `.venv/`, `logs/`, Parquet or joblib files (the last two go through DVC).
 
 | Folder | Owner | Writes |

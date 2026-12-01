@@ -1,0 +1,22 @@
+# The CI build job's command after this change: every image, pipeline profile included. 2026-11-30T22:35:52Z
+$ time docker compose --profile pipeline build
+ Image ac215_f1whylap-collector Built 
+ Image ac215_f1whylap-frontend Built 
+ Image ac215_f1whylap-processor-inrace Built 
+ Image ac215_f1whylap-processor-prerace Built 
+ Image ac215_f1whylap-trainer-inrace Built 
+ Image ac215_f1whylap-trainer-prerace Built 
+ Image ac215_f1whylap-api Built 
+ Image ac215_f1whylap-artifacts Built 
+docker compose --profile pipeline build  0.37s user 0.32s system 1% cpu 54.678 total
+$ docker image ls --filter reference="ac215_f1whylap-*" --format "{{.Repository}}"
+ac215_f1whylap-api
+ac215_f1whylap-artifacts
+ac215_f1whylap-collector
+ac215_f1whylap-frontend
+ac215_f1whylap-processor
+ac215_f1whylap-processor-inrace
+ac215_f1whylap-processor-prerace
+ac215_f1whylap-trainer
+ac215_f1whylap-trainer-inrace
+ac215_f1whylap-trainer-prerace
