@@ -6,13 +6,14 @@ a file or a cloud resource in this repository; the links go to it.
 
 | Section | |
 |---|---|
-| [1. The application](#1-the-application) | what it does, the screens |
+| [1. The application](#1-the-application) | what it does, the screens, the wireframe, the primary user flows |
 | [2. Solution architecture](#2-solution-architecture) | the parts and who uses them |
 | [3. Technical architecture](#3-technical-architecture) | containers, cloud resources, how they are started |
 | [4. Data flow](#4-data-flow) | from race data to a published, served prediction |
 | [5. Sequence diagrams](#5-sequence-diagrams) | page load, a Why panel, an agent question, a live race, a retrain and release |
 | [6. API contract](#6-api-contract) | routes, identifiers, errors |
 | [7. Design decisions](#7-design-decisions) | the choices that shape the rest |
+| [8. Code organization](#8-code-organization) | where the frontend, the backend, the data science and the deployment live, and how they are kept apart |
 
 ---
 
@@ -33,7 +34,10 @@ can only see what the viewer has already seen.
 | Evaluation | `/evaluation` | held-out metrics of every served model against its baseline | [06_evaluation.png](evidence/ms4-integration/screenshots/06_evaluation.png) |
 | Settings | `/settings` | machine-learning familiarity (plain labels or model names), agent preferences | |
 
-Layout of the Replay and Live pages, the core of the app:
+### Wireframe
+
+The Replay and Live pages, the core of the app. The built page keeps this layout; compare the
+screenshot [03_replay.png](evidence/ms4-integration/screenshots/03_replay.png).
 
 ```
 +--------------------------------------------------------------------------------+
@@ -55,6 +59,50 @@ Layout of the Replay and Live pages, the core of the app:
 |  bars: own situation | other cars, sum = +4.4  |                               |
 +------------------------------------------------+-------------------------------+
 ```
+
+### Primary user flows
+
+Each flow names the screen, what the viewer does, and the API calls behind it. Browser tests in
+[`frontend/e2e/`](../frontend/e2e) run in CI: flows 2 and 3 step by step (`replay.spec.js`,
+`agent.spec.js`), and every page in the navigation opening against the real API, the Live page
+included (`shell.spec.js`).
+
+**Flow 1: Who is favourite before the start** (Pre-Race)
+
+1. The viewer opens *Pre-Race* and picks a race → `GET /api/races`, then `GET /api/races/{race}/prerace?model_id=original`.
+2. The page lists each driver's win and podium chance, with a *Why these favourites* card for the top three (SHAP: qualifying position, grid position, recent form).
+3. *Simple* / *Complex* switches between the 3-feature and the 10-feature forecast (stored predictions, no retraining).
+4. *Show actual results* adds the real finishing order and the error per driver → `GET /api/races/{race}/results`.
+
+**Flow 2: Follow a past race lap by lap, without spoilers** (Replay)
+
+1. The viewer opens *Replay*, picks a race and presses *Play* or *Next lap* → `GET /api/races/{race}/laps/{lap}` and the track routes, one lap at a time; nothing after the current lap is requested.
+2. The running order, the map and the win-probability curves move with the lap; *Simple / Complex / More complex* switches the model.
+3. The *Why* panel explains the leader's (or a clicked driver's) change since the last lap: one sentence, factor bars that add up to the change → `GET /api/races/{race}/explanation?lap=&driver_id=&model_id=`.
+4. The commentary feed adds one line per lap.
+
+**Flow 3: Ask why** (Race Agent, inside Replay or Live, or on its own page)
+
+1. The viewer types a question, e.g. *"Why is Sainz the favourite now?"* → `POST /api/agent/query` with the page's race, lap and mode.
+2. The answer quotes numbers from the agent's tools; the tools it called are listed under the answer.
+3. In Replay and Live, a question about a later lap or the result is refused by the tools (sequence diagram 5.2). On the Race Agent page (analysis of finished races) nothing is withheld.
+4. Without a DeepSeek key the agent says it is not configured; the rest of the app works.
+
+**Flow 4: Watch a live race** (Live)
+
+1. Between sessions the page lists the next sessions from the OpenF1 calendar → `GET /api/live/status`.
+2. During a session it shows the same layout as Replay, refreshed from the files the live runner writes (snapshot every 10 s, track every 8 s, history every 20 s) → `GET /api/live/snapshot`, `/api/live/track`, `/api/live/history`; a feed that stops updating is labelled *Not updating* rather than hidden.
+
+**Flow 5: Check the models** (Evaluation, Settings)
+
+1. *Evaluation* shows the held-out metrics of every served model against its baseline → `GET /api/evaluation`.
+2. *Settings → Machine learning* chooses plain labels (*Simple / Complex / More complex*, the default) or the model names and technical detail.
+
+Loading, empty and error states: the pages that request data (Pre-Race, Replay, Live, Race Agent,
+Evaluation) show a loading state while a request runs, say so when a race has no forecast, replay or
+explanation (passing on the API's reason rather than guessing one), and show the error when a request
+fails; no page substitutes a made-up number. The e2e suite checks two of these: the Why panel
+explains the lap or says why it cannot, and an unreachable agent is reported in the chat.
 
 ## 2. Solution architecture
 
@@ -364,3 +412,44 @@ field-level contract: [frontend-data-contract.md](frontend-data-contract.md); in
 | Retrained models are promoted by a person | the gate is in-sample: a tripwire, not a performance estimate | [AUTO_RETRAIN.md](AUTO_RETRAIN.md) |
 | Cloud Run is the permanent address; GKE is started for race days and demos | GKE costs money while it exists; Cloud Run scales to zero | [kubernetes.md](kubernetes.md) |
 | Local start needs Docker and a Google login, nothing else | the app's data is 450 MB of versioned files that cannot live in git | this document, §3 |
+
+## 8. Code organization
+
+Frontend, backend, data science and deployment are separate folders with their own dependencies,
+their own container, and their own tests. They meet only through files with a contract (the
+published artifacts) or over HTTP (the API).
+
+```
+ac215_F1WhyLap/
+├── frontend/                  FRONTEND  React 19 + Vite, served by nginx (Dockerfile, nginx.conf)
+│   ├── src/pages/             one file per screen (PreRace, SimulatedLive = Replay, Live, Agent, Evaluation, Settings)
+│   ├── src/components/        charts, track map, Why panel (Explanations.jsx), chat (RaceChat.jsx), commentary
+│   ├── src/data/api.js        the only file that calls the API
+│   ├── src/data/*.test.js     unit tests (Vitest)
+│   └── e2e/                   browser tests (Playwright)
+├── src/api-service/           BACKEND  FastAPI: main.py (routes), agent.py (Race Agent and its tools),
+│   │                          checks.py (start-up data and model checks), monitoring.py (JSON logs, /api/metrics)
+│   └── tests/                 unit, integration and system tests (pytest markers)
+├── src/data-collector/        DATA SCIENCE  FastF1 / OpenF1 collection, live session tables
+├── src/data-processor/        DATA SCIENCE  features per race (pre-race) and per lap (in-race)
+├── src/model-trainer/         DATA SCIENCE  training, expanding-window backtest, sweeps, W&B tracking,
+│   └── explain/               SHAP explanations (scores.py per model, shap_view.py factors and sentences)
+├── research/                  DATA SCIENCE  experiments not in the served path (sequence model)
+├── data/artifacts/            CONTRACT  published model outputs: .dvc pointers in git, files in GCS
+├── scripts/                   PIPELINE JOBS  weekly retrain, live runner and planner, publish, explain, make up
+├── docker-compose.yml         LOCAL  artifacts -> api -> frontend; pipeline steps under the `pipeline` profile
+├── Dockerfile                 DEPLOY  one image: API + built frontend (Cloud Run and GKE)
+├── cloudbuild*.yaml           DEPLOY  Cloud Build: app image and deploy, retrain image, k8s up
+├── k8s/, deploy/pulumi/       DEPLOY  Kubernetes manifests and the Pulumi program that applies them
+├── deploy/                    DEPLOY  Vertex AI job specs, live automation setup, local artifacts image
+├── .github/workflows/         CI  lint, image builds, tests with coverage, end-to-end
+└── docs/                      design, testing, deployment, monitoring, evidence
+```
+
+| Rule | How it is kept |
+|---|---|
+| The frontend never computes or invents a prediction | it only calls `src/data/api.js`; the data contract is [frontend-data-contract.md](frontend-data-contract.md) |
+| The backend does no training and imports no training code | the API reads published files; the two trainer modules it needs at request time (`explain/render.py`, `explain/shap_view.py`, standard library only) and `driver_profile.py` (pandas) are loaded by path, not installed with the trainer's dependencies |
+| Data science code does not know about HTTP | the pipeline writes versioned files (`raw/`, `processed/`, `models/`); `make publish` turns a model version into an artifact the API can serve |
+| Each Python package is its own uv project | `pyproject.toml` + `uv.lock` per folder under `src/`, one Dockerfile each; no shared virtual environment |
+| One place for secrets | environment variables (`.env` locally, never committed; Cloud Run env and a Kubernetes Secret in the cloud) |
