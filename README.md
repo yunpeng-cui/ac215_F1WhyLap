@@ -22,7 +22,7 @@ Each step is its own Docker container (`src/<name>/`). The app serves frozen, DV
 |---|---|
 | [Run it locally: one command](#run-it-locally-one-command) | `make up` on a fresh clone: prerequisites, what it does, stopping, problems |
 | [Milestone 4](#milestone-4) | the deliverables and where each one is |
-| [Application design](docs/APPLICATION_DESIGN.md) | screens, solution and technical architecture, data flow, sequence diagrams, API contract |
+| [Application design](docs/APPLICATION_DESIGN.md) | screens, wireframe, user flows, architecture, data flow, sequence diagrams, API contract, code organization |
 | [How to run the ML pipeline](#how-to-run-the-ml-pipeline) | collect → process → train → explain → publish, locally and on Vertex AI |
 | [How to reproduce training runs](#how-to-reproduce-training-runs) | W&B experiment tracking and the Vertex AI job configuration |
 | [How to deploy the service](#how-to-deploy-the-service) | Cloud Build → Cloud Run configuration and commands |
@@ -82,7 +82,7 @@ If something goes wrong:
 
 | Deliverable | What was built | Read | Evidence |
 |---|---|---|---|
-| Application design | screens, solution and technical architecture, data flow, five sequence diagrams, API contract, design decisions | [docs/APPLICATION_DESIGN.md](docs/APPLICATION_DESIGN.md) | [screenshots of the local app](docs/evidence/ms4-integration/screenshots/) |
+| Application design | screens and wireframe, five primary user flows, solution and technical architecture, data flow, sequence diagrams, API contract, code organization (frontend / backend / data science), design decisions | [docs/APPLICATION_DESIGN.md](docs/APPLICATION_DESIGN.md) | [screenshots of the local app](docs/evidence/ms4-integration/screenshots/) |
 | Frontend and API | the React app (Overview, Pre-Race, Replay, Live, Race Agent, Evaluation, Settings) over 25 read-only routes and the agent's question route | [frontend/README.md](frontend/README.md), [How to access the API](#how-to-access-the-api), [docs/frontend-data-contract.md](docs/frontend-data-contract.md) | [ms4-integration](docs/evidence/ms4-integration/README.md) |
 | Continuous integration | GitHub Actions on every push and PR: ruff + ESLint, every Docker image builds, every test suite with a 50% coverage floor, Playwright in Chromium; Cloud Build deploys `main` | [.github/workflows/tests.yml](.github/workflows/tests.yml), [docs/CI_CHANGELOG.md](docs/CI_CHANGELOG.md) | [ms4-testing/06_ci_runs.log](docs/evidence/ms4-testing/06_ci_runs.log) |
 | Automated testing | unit, integration and system tests by pytest marker, frontend unit tests (Vitest), end-to-end in a browser (Playwright), coverage per package | [docs/TESTING.md](docs/TESTING.md) | [ms4-testing](docs/evidence/ms4-testing/README.md) |
