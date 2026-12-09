@@ -34,6 +34,15 @@ breakdown those fields used to imply.
 
     python scripts/publish_backtest.py --model condlogit \\
         --from gs://ac215-f1whylap-data/backtests/test/condlogit
+
+**Adding races to a period that is already served** (``--only-new``): the weekly loop keeps
+collecting, so a rerun of the test period covers every race the bundle has plus the new ones. The
+served races are kept exactly as they are and only the races the bundle lacks are appended. Not
+replaced, because their explanation packs were verified against the served probabilities to 1e-6
+and the conditional logit's optimiser does not reproduce itself bit for bit (it lands within
+0.025 of the served values on 2025-2026, which is not 1e-6). Before appending, every race in both
+files is compared and the largest difference is printed, so a rerun that disagrees badly with what
+is served is visible rather than silently ignored.
 """
 
 from __future__ import annotations
@@ -74,6 +83,10 @@ def main() -> int:
     parser.add_argument("--from", dest="source", required=True, help="gs:// prefix from backtest_job")
     parser.add_argument("--processed", default=str(REPO / "data" / "processed" / "v0.4"))
     parser.add_argument("--dry-run", action="store_true")
+    parser.add_argument(
+        "--only-new", action="store_true",
+        help="append only races the served bundle does not have; keep served races unchanged",
+    )
     args = parser.parse_args()
 
     model_id = ARTIFACT_NAME.format(model=args.model)
@@ -103,6 +116,18 @@ def main() -> int:
         before = set(map(tuple, served[RACE_KEY].drop_duplicates().to_numpy()))
         after = set(map(tuple, incoming[RACE_KEY].drop_duplicates().to_numpy()))
         overlap = sorted(before & after)
+        if overlap and args.only_new:
+            key = RACE_KEY + ["LapNumber", "DriverId"]
+            both = incoming.merge(served[key + ["win_prob"]], on=key, suffixes=("", "_served"))
+            drift = (both["win_prob"] - both["win_prob_served"]).abs()
+            print(f"  {len(overlap)} races already served: kept as served "
+                  f"(rerun differs by at most {drift.max():.2e}, median {drift.median():.2e})")  # fmt: skip
+            incoming = incoming[[tuple(k) not in before for k in incoming[RACE_KEY].to_numpy()]]
+            after = set(map(tuple, incoming[RACE_KEY].drop_duplicates().to_numpy()))
+            if not after:
+                print("  nothing new to add")
+                return 0
+            overlap = []
         if overlap:
             raise SystemExit(
                 f"{len(overlap)} races are in both files, first {overlap[:3]}. One of them is not "
@@ -143,8 +168,9 @@ def main() -> int:
             }]
         periods.append({
             "period": period,
-            "races": len(after),
-            "rows": int(len(incoming)),
+            # Counted from the merged file: with --only-new the period holds served races too
+            "races": int(merged.loc[merged["split"] == period, RACE_KEY].drop_duplicates().shape[0]),
+            "rows": int((merged["split"] == period).sum()),
             "seconds": run.get("seconds"),
             "fits": run.get("fits"),
             "codeCommit": run.get("code_commit"),

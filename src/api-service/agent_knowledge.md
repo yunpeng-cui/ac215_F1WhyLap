@@ -42,17 +42,23 @@ Source: the FastF1 Python library (official F1 timing data), 2018-2025 seasons.
 - Pre-race data: 3,435 driver-race rows from 172 races; 3 entries excluded; pit-lane starts placed at the back.
 
 ## prerace-model
-Owner: Leo Li. Version prerace-v0.2. Two variants:
-- original (default): features GridPosition, QualiPosition, DriverForm3 (average finish of the driver's previous
-  3 races this season).
-- expanded (experiment): original plus QualiGapPct, DriverPodiumRate3, TeamForm3, PitLaneStart, PriorRaceCount,
-  QualiPositionMissing, Q1Missing.
-Each variant has two scikit-learn pipelines (median imputation, standard scaling): a linear regression for the
-finishing position and a multinomial logistic regression over {win, other podium, no podium}; win probability
-is P(win) and podium probability is P(win) + P(other podium).
-Protocol: fit only on 2018-2022, validate on 2023, test the frozen models on 2024-2025 (48 races).
-Driver and team histories use only earlier completed races and reset every season. No test-based model selection.
-Baselines: grid order, and historical win/podium rates per grid slot (training years only, Beta(1,1) prior).
+Version prerace-v0.4 (built 2026-12-09). Every race from 2018 to 2026 (196 races) has a forecast made by
+models refitted before that race on every earlier race (expanding window; 2017 is a warm-up season used only
+for training). Five models:
+- ensemble (default): the average of the conditional logit and LightGBM.
+- condlogit: one softmax over the race's drivers on 12 pre-race inputs (grid, qualifying position and gap,
+  gap to teammate, team's qualifying pace, pit-lane start, recent and longer-run form, podium and DNF rates,
+  team form). Win chances add up to 100% and podium chances to 3 places.
+- lightgbm: gradient-boosted trees on the same 12 inputs, normalised within the race.
+- original: grid, qualifying position and recent form; 3-class logistic regression (the v0.2 model).
+- expanded: the original plus seven inputs (the v0.2 expanded model).
+Settings were chosen on 2018-2024 (validation); 2025-2026 is the test period. On validation the ensemble is
+best (win Brier 0.0305 vs 0.0332 for original and 0.0347 for the grid-slot baseline). On 2025-2026 no model
+beats the simple ones by a margin that holds race by race (ensemble 0.0274, LightGBM 0.0254, original 0.0277,
+grid-slot baseline 0.0270); the conditional logit is worse there (0.0309), hurt by the 2026 regulation reset.
+After a race, /api/races/{id}/prerace/scores gives each model's win and podium Brier, the winner's
+probability and rank, podium picks and finish error for that race, with season averages.
+Baselines: grid order, and historical win/podium rates per grid slot (earlier races only, Beta(1,1) prior).
 
 ## inrace-model
 Current release: data/model version v0.4, feature families F0+F1, with three candidates:

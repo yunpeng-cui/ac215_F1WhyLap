@@ -119,6 +119,15 @@ def published_brier(task: str, metrics: dict, model_id: str) -> tuple[float | No
     return brier.get("model"), brier.get("baseline", brier.get("leader_baseline"))
 
 
+PRERACE_BASELINES = {"grid", "historical_grid"}
+
+
+def prerace_models(df: pd.DataFrame) -> list[str]:
+    """Every model with a win probability column in a pre-race artifact; baselines are not models."""
+    suffix = "_WinProbability"
+    return [c[: -len(suffix)] for c in df.columns if c.endswith(suffix) and c[: -len(suffix)] not in PRERACE_BASELINES]
+
+
 # ---------- data checks ----------
 
 
@@ -141,9 +150,9 @@ def data_check(name: str, source: dict, df: pd.DataFrame) -> dict:
             problems.append("sha256 differs from manifest")
 
     if task == "preRace":
-        key_columns = ["GridPosition", "FinishPosition", "original_WinProbability", "expanded_WinProbability"]
-        prob_pairs = [("original_WinProbability", "original_PodiumProbability"),
-                      ("expanded_WinProbability", "expanded_PodiumProbability")]  # fmt: skip
+        models = prerace_models(df)
+        key_columns = ["GridPosition", "FinishPosition", *(f"{m}_WinProbability" for m in models)]
+        prob_pairs = [(f"{m}_WinProbability", f"{m}_PodiumProbability") for m in models]
     else:
         key_columns = ["Position", "win_prob", "podium_prob", "LapNumber"]
         prob_pairs = [("win_prob", "podium_prob")]
@@ -208,7 +217,7 @@ def model_check(name: str, source: dict, df: pd.DataFrame) -> list[dict]:
     if task == "preRace":
         held = df[df["Split"].astype(str).str.lower() == "test"]
         won = (held["FinishPosition"] == 1).astype(float)
-        variants = [("original", "original_WinProbability"), ("expanded", "expanded_WinProbability")]
+        variants = [(m, f"{m}_WinProbability") for m in prerace_models(df)]
         baseline_prob = (held["GridPosition"] == 1).astype(float)  # pole position wins
     else:
         split = df["split"].astype(str).str.lower()

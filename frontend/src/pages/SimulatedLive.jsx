@@ -47,7 +47,7 @@ const LOOKAHEAD_S = 180
  */
 export default function SimulatedLive() {
   const {
-    races, raceId, changeRace, inRaceModelId, setInRaceModelId, playbackSpeed, setPlaybackSpeed,
+    races, raceId, changeRace, preRaceModelId, inRaceModelId, setInRaceModelId, playbackSpeed, setPlaybackSpeed,
   } = useApp()
   const [advanced] = useAdvanced()
   const [models, setModels] = useState([])
@@ -115,11 +115,11 @@ export default function SimulatedLive() {
     setPreRace(null)
     if (!raceId) return undefined
     const controller = new AbortController()
-    api.prerace(raceId, 'expanded', { signal: controller.signal })
+    api.prerace(raceId, preRaceModelId || 'expanded', { signal: controller.signal })
       .then(setPreRace)
       .catch((e) => { if (e.name !== 'AbortError') setPreRace(null) })
     return () => controller.abort()
-  }, [raceId])
+  }, [raceId, preRaceModelId])
 
   // Which laps this race has predictions for. Also the end of the session.
   useEffect(() => {

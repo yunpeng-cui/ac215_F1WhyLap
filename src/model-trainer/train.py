@@ -1,6 +1,11 @@
 """Repository-compatible pre-race training entry point.
 
 MODEL_VERSION takes precedence over the legacy PRERACE_MODEL_VERSION variable.
+
+PRERACE_TRAINER picks the protocol:
+  expanding (default)  train_prerace_expanding.py: every model refitted before every race on all
+                       earlier races; five models; per-race scores (prerace-v0.4 onwards)
+  frozen               train_prerace.py: fit once on seasons through 2022 (prerace-v0.2)
 """
 
 from __future__ import annotations
@@ -28,8 +33,35 @@ def _git(command: list[str]) -> str:
     return subprocess.check_output(["git", *command], text=True).strip()
 
 
+def _trainer() -> str:
+    value = os.getenv("PRERACE_TRAINER", "expanding")
+    if value not in {"expanding", "frozen"}:
+        raise ValueError(f"PRERACE_TRAINER must be 'expanding' or 'frozen', not {value!r}")
+    return value
+
+
+def _train_expanding(input_path: str, output: str, model_version: str) -> None:
+    """Run the expanding-window trainer locally, then copy its outputs to `output` (which may be gs://)."""
+    import tempfile
+
+    import train_prerace_expanding
+
+    with tempfile.TemporaryDirectory() as tmp:
+        local_input = Path(tmp) / "prerace.parquet"
+        with fsspec.open(input_path, "rb") as source:
+            local_input.write_bytes(source.read())
+        local_output = Path(tmp) / "out"
+        train_prerace_expanding.main(
+            ["--data", str(local_input), "--out", str(local_output), "--version", model_version]
+        )
+        output_fs, output_ref = fsspec.core.url_to_fs(output)
+        output_fs.makedirs(output_ref, exist_ok=True)
+        for path in sorted(local_output.iterdir()):
+            output_fs.put(str(path), f"{output_ref.rstrip('/')}/{path.name}")
+
+
 def _version() -> str:
-    return os.getenv("MODEL_VERSION") or os.getenv("PRERACE_MODEL_VERSION", "prerace-v0.2")
+    return os.getenv("MODEL_VERSION") or os.getenv("PRERACE_MODEL_VERSION", "prerace-v0.4")
 
 
 def _dvc_identity(repo: Path) -> dict:
@@ -47,7 +79,8 @@ def _dvc_identity(repo: Path) -> dict:
 
 
 def _provenance(repo: Path, input_path: str, output: str, data_version: str, model_version: str) -> dict:
-    sources = [Path(__file__), Path(__file__).with_name("train_prerace.py")]
+    sources = [Path(__file__), Path(__file__).with_name("train_prerace.py"),
+               Path(__file__).with_name("train_prerace_expanding.py")]  # fmt: skip
     git_status = _git(["status", "--short"])
     input_local = Path(input_path) if not input_path.startswith("gs://") else None
     return {
@@ -90,6 +123,15 @@ def main() -> None:
         raise FileNotFoundError(f"pre-race input not found: {input_path}")
 
     os.environ["PRERACE_MODEL_VERSION"] = model_version
+    if _trainer() == "expanding":
+        _train_expanding(input_path, output, model_version)
+        provenance = _provenance(repo, input_path, output, data_version, model_version)
+        provenance["trainer"] = "train_prerace_expanding.py"
+        with fsspec.open(f"{output.rstrip('/')}/provenance.json", "w") as stream:
+            stream.write(json.dumps(provenance, indent=2) + "\n")
+        print(f"done: pre-race release saved to {output}")
+        return
+
     from train_prerace import FEATURES, train
 
     raw = pd.read_parquet(input_path)

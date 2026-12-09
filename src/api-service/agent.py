@@ -118,8 +118,8 @@ Rules:
   to. Pre-race forecasts carry SHAP too (each driver's `shap`, against an average entry).
 - Speak to a general audience: no "logit", "margin", "SHAP value", "feature" or "coefficient" unless the
   viewer is familiar with machine learning (see the app context). For viewers who are not, call the in-race
-  models Simple (conditional logit), Complex (EBM) and More complex (LightGBM), and the pre-race models Simple
-  (original) and Complex (expanded).
+  models Simple (conditional logit), Complex (EBM) and More complex (LightGBM), and the pre-race models
+  Recommended (the default, an ensemble) and Simple (original).
 - If a tool returns an error or the data is unavailable, say so plainly.
 - Report a probability change in percentage points, not as a relative percentage: "from 35% to 42%, up 7
   percentage points", never "up 20%".
@@ -258,7 +258,9 @@ def build_tools(endpoints: dict[str, Callable]) -> dict[str, Tool]:
     def prerace(args):
         # A pre-race forecast is made before the lights go out, so it reveals nothing about a race
         # in progress - it is exactly the context a commentator would have.
-        return endpoints["prerace"](args["race_id"], model_id=args.get("model_id", "original"))
+        # No model named: the endpoint's own default, which is the published artifact's
+        chosen = {"model_id": args["model_id"]} if args.get("model_id") else {}
+        return endpoints["prerace"](args["race_id"], **chosen)
 
     def results(args):
         # The one tool that always gives the ending away.
@@ -423,7 +425,7 @@ def build_tools(endpoints: dict[str, Callable]) -> dict[str, Tool]:
 
     def evaluation(args):
         task = args["task"]
-        model_id = args.get("model_id") or ("original" if task == "preRace" else inrace_model())
+        model_id = args.get("model_id") or ("ensemble" if task == "preRace" else inrace_model())
         data = endpoints["evaluation"](task, model_id, split=args.get("split", "test"))
         metrics = data.get("metrics", {})
         if isinstance(metrics, dict):
@@ -440,11 +442,13 @@ def build_tools(endpoints: dict[str, Callable]) -> dict[str, Tool]:
     sections = list(knowledge_sections()) or ["overview"]
     tools = [
         Tool("list_races", "List races with their id, name and whether pre-race forecasts and lap replay exist.",
-             _obj({"season": {"type": "integer", "description": "Optional season filter, 2018-2025"}}, []),
+             _obj({"season": {"type": "integer", "description": "Optional season filter, 2018-2026"}}, []),
              "GET /api/races", list_races),
         Tool("get_prerace_forecast",
              "Pre-race forecast for every driver: grid, predicted finish, win and podium probability.",
-             _obj({"race_id": RACE_ID, "model_id": {"type": "string", "enum": ["original", "expanded"]}}, ["race_id"]),
+             _obj({"race_id": RACE_ID, "model_id": {
+                 "type": "string", "enum": ["ensemble", "condlogit", "lightgbm", "original", "expanded"],
+                 "description": "Omit for the default (ensemble)."}}, ["race_id"]),
              "GET /api/races/{race_id}/prerace", prerace),
         Tool("get_race_results", "Official finishing positions. This reveals the outcome, so it is closed for a "
              "race that is being followed or replayed and for any race after it; an earlier race is open and is "
@@ -485,7 +489,7 @@ def build_tools(endpoints: dict[str, Callable]) -> dict[str, Tool]:
              "podium metrics; in-race also by race stage) against baselines.",
              _obj({"task": {"type": "string", "enum": ["preRace", "inRace"]},
                    "model_id": {"type": "string", "description": (
-                       "Pre-race: original or expanded. In-race release: "
+                       "Pre-race: ensemble (default), condlogit, lightgbm, original or expanded. In-race release: "
                        "inrace-condlogit-f0f1-v0.4, inrace-lightgbm-f0f1-v0.4, or "
                        "inrace-ebm-f0f1-v0.4. Use the model id from app context when present."
                    )},

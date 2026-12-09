@@ -2,12 +2,14 @@ import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { api } from '../data/api.js'
 import { Card, Loading, Notice } from '../components/ui.jsx'
+import { useApp } from '../App.jsx'
 
 // [key in metrics.json, label, lower is better?]
 const METRICS = [
   ['mae', 'Position MAE', true], ['rmse', 'Position RMSE', true], ['r2', 'R²', false],
   ['winner_pick_accuracy', 'Winner pick accuracy', false], ['podium_overlap', 'Podium overlap', false],
   ['win_brier', 'Win Brier', true], ['podium_brier', 'Podium Brier', true],
+  ['winner_log_loss', 'Winner log loss', true], ['win_auc', 'Win AUC', false],
 ]
 
 // Metric display: 4 decimals, or a percentage
@@ -50,8 +52,10 @@ function InRaceEvaluation({ data }) {
 
 // Developer page: held-out metrics for the pre-race or in-race model, from GET /api/evaluation
 export default function Evaluation() {
+  const { preRaceModels = [] } = useApp()
+  const preRaceDefault = preRaceModels.find((model) => model.default)?.id || 'original'
   const [task, setTask] = useState('preRace')
-  const [modelId, setModelId] = useState('original')
+  const [modelId, setModelId] = useState('')
   const [split, setSplit] = useState('test')
   const [data, setData] = useState(null)
   const [error, setError] = useState('')
@@ -61,9 +65,15 @@ export default function Evaluation() {
     api.models('inRace').then((rows) => setInRaceModels(rows.filter((row) => row.release && row.available))).catch(() => {})
   }, [])
 
+  // The pre-race default comes from the published artifact, which answers after the page mounts
+  useEffect(() => {
+    if (task === 'preRace' && !modelId && preRaceModels.length) setModelId(preRaceDefault)
+  }, [task, modelId, preRaceModels, preRaceDefault])
+
   // Reload whenever task, model or split changes
   useEffect(() => {
     setData(null); setError('')
+    if (!modelId) return
     const controller = new AbortController()
     api.evaluation(task, modelId, split, { signal: controller.signal })
       .then(setData)
@@ -74,7 +84,7 @@ export default function Evaluation() {
   // Changing task resets model and split to that task's defaults
   const switchTask = (next) => {
     setTask(next)
-    setModelId(next === 'preRace' ? 'original' : 'inrace-condlogit-f0f1-v0.4')
+    setModelId(next === 'preRace' ? preRaceDefault : 'inrace-condlogit-f0f1-v0.4')
     setSplit(next === 'preRace' ? 'test' : 'validation')
   }
   // Pre-race baseline: historical grid rates if present, else plain grid order
@@ -84,14 +94,14 @@ export default function Evaluation() {
     <div className="page-head"><div><div className="eyebrow">Developer Center · frozen exports</div><h1>Model Evaluation</h1></div><div className="row gap"><div className="seg"><button className={task === 'preRace' ? 'on' : ''} onClick={() => switchTask('preRace')}>Pre-Race</button><button className={task === 'inRace' ? 'on' : ''} onClick={() => switchTask('inRace')}>In-Race</button></div><Link className="btn" to="/about">Data &amp; pipeline</Link></div></div>
     <div className="control-row">
       <label>Model <select value={modelId} onChange={(event) => setModelId(event.target.value)}>
-        {task === 'preRace' ? <><option value="original">Original</option><option value="expanded">Expanded</option></>
+        {task === 'preRace' ? preRaceModels.map((model) => <option value={model.id} key={model.id}>{model.name}{model.default ? ' · default' : ''}</option>)
           : inRaceModels.map((model) => <option value={model.id} key={model.id}>{model.name}</option>)}
       </select></label>
       <label>Split <select value={split} onChange={(event) => setSplit(event.target.value)}>
         {task === 'inRace' && <option value="validation">2024 expanding-window validation · default</option>}
         <option value="test">Test</option>
         {task === 'preRace' && <option value="validation">Validation</option>}
-        <option value="train">Train · in-sample</option>
+        {task === 'inRace' && <option value="train">Train · in-sample</option>}
       </select></label>
     </div>
     {error && <Notice kind={task === 'inRace' ? 'warning' : 'error'}>{error}{task === 'inRace' && <> The downloaded branch did not include the exported metrics artifact. Validation is N/A by design for this model.</>}</Notice>}

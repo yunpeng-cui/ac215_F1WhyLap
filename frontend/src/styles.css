@@ -882,6 +882,8 @@ select, input[type='text'], .chat-input input { font: inherit; font-size: 13px; 
 .info-tip { position: absolute; top: calc(100% + 7px); left: -8px; z-index: 30; width: max-content; max-width: min(280px, 72vw); padding: 8px 10px; border-radius: 8px; background: var(--ink); color: #fff; font-size: 12px; font-weight: 400; line-height: 1.45; letter-spacing: 0; text-transform: none; white-space: normal; text-align: left; box-shadow: 0 6px 20px rgba(0, 0, 0, .18); opacity: 0; visibility: hidden; pointer-events: none; transition: opacity .12s ease; }
 .info.right .info-tip { left: auto; right: -8px; }
 .info:hover .info-tip, .info:focus .info-tip { opacity: 1; visibility: visible; }
+/* A hidden tip still has a box, and near the right edge that box widened the page on phones */
+.info:not(:hover):not(:focus) .info-tip { display: none; }
 
 .row-actions { display: flex; gap: 10px; flex-wrap: wrap; }
 .live-placeholder .row-actions { margin-bottom: 16px; }

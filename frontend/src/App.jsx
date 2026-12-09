@@ -47,7 +47,9 @@ export default function App() {
   const [races, setRaces] = useState([])
   const [catalogError, setCatalogError] = useState('')
   const [raceId, setRaceId] = useState('')
-  const [preRaceModelId, setPreRaceModelId] = useState('original')
+  // Empty until /api/models answers: the default pre-race model is the published artifact's, not the page's
+  const [preRaceModelId, setPreRaceModelId] = useState('')
+  const [preRaceModels, setPreRaceModels] = useState([])
   // One of the three release candidates, not a logistic baseline: those stay available in the
   // Developer Center for comparison but are not what the product offers.
   const [inRaceModelId, setInRaceModelId] = useState('inrace-condlogit-f0f1-v0.4')
@@ -73,6 +75,17 @@ export default function App() {
     return () => controller.abort()
   }, [])
 
+  useEffect(() => {
+    const controller = new AbortController()
+    api.models('preRace', { signal: controller.signal })
+      .then((items) => {
+        setPreRaceModels(items)
+        setPreRaceModelId((current) => (current && items.some((m) => m.id === current) ? current : (items.find((m) => m.default) || items[0])?.id || ''))
+      })
+      .catch(() => {})
+    return () => controller.abort()
+  }, [])
+
   // Selected race object, recomputed only when races or raceId change
   const race = useMemo(() => races.find((item) => item.raceId === raceId) || null, [races, raceId])
   // Switching race resets driver and lap, so pages never show a stale selection
@@ -83,7 +96,7 @@ export default function App() {
   }
   // Everything pages can read or change through useApp()
   const ctx = {
-    races, race, raceId, changeRace, preRaceModelId, setPreRaceModelId, inRaceModelId, setInRaceModelId,
+    races, race, raceId, changeRace, preRaceModelId, setPreRaceModelId, preRaceModels, inRaceModelId, setInRaceModelId,
     driverId, setDriverId, lap, setLap, catalogError,
     playbackSpeed, setPlaybackSpeed,
   }

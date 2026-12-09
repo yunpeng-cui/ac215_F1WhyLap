@@ -1,0 +1,5 @@
+outs:
+- md5: c59bc499c9c2d5fe6807648d3859ad35
+  size: 90264
+  hash: md5
+  path: race_metrics.parquet

@@ -44,6 +44,9 @@ export const api = {
     request(`/races/${encodeURIComponent(raceId)}/prerace?model_id=${encodeURIComponent(modelId)}`, options),
   results: (raceId, options) =>
     request(`/races/${encodeURIComponent(raceId)}/results?context=historical-analysis`, options),
+  // How each pre-race forecast scored against the result (Brier, log loss, hits); outcome-revealing
+  preraceScores: (raceId, options) =>
+    request(`/races/${encodeURIComponent(raceId)}/prerace/scores?context=historical-analysis`, options),
   lapManifest: (raceId, modelId, options) =>
     request(`/races/${encodeURIComponent(raceId)}/laps?model_id=${encodeURIComponent(modelId)}`, options),
   lap: (raceId, lap, modelId, options) =>
