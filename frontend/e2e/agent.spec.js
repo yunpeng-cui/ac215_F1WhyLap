@@ -41,13 +41,19 @@ test('the chat sends the lap the page is showing, under a gated mode', async ({ 
   // runner this failed twice with context.lap = 1 while the control bar already said Lap 2.
   // That gap is the safe direction - the agent is told less than the page shows, never more -
   // but asserting across it makes the test depend on a fetch landing between two lines.
+  //
+  // "Two laps" is the race's second scored lap, read from its manifest: a race whose source data
+  // has no lap 1 (2026 Abu Dhabi) steps from the grid to lap 2 and then to lap 3.
+  const manifest = await page.request.get(`/api/races/${raceId}/laps?model_id=inrace-condlogit-f0f1-v0.4`)
+  expect(manifest.ok()).toBeTruthy()
+  const second = (await manifest.json()).availableLaps[1]
   const lapTwoArrived = page.waitForResponse(
-    (response) => /\/api\/races\/[^/]+\/laps\/2(\?|$)/.test(response.url()) && response.ok(),
+    (response) => new RegExp(`/api/races/[^/]+/laps/${second}(\\?|$)`).test(response.url()) && response.ok(),
   )
   const nextLap = page.getByRole('button', { name: 'Next lap' })
   await nextLap.click()
   await nextLap.click()
-  await expect(page.locator('.sim-controls')).toContainText(/Lap\s*2\b/)
+  await expect(page.locator('.sim-controls')).toContainText(new RegExp(`Lap\\s*${second}\\b`))
   await lapTwoArrived
 
   const QUESTION = 'Who is winning?'
@@ -65,7 +71,7 @@ test('the chat sends the lap the page is showing, under a gated mode', async ({ 
   expect(mine, 'exactly one request carried the typed question').toHaveLength(1)
 
   const { context } = mine[0]
-  expect(context.lap).toBe(2)
+  expect(context.lap).toBe(second)
   expect(context.raceId).toBe(raceId)
   // `analysis` is the one ungated mode, for a race openly being studied after the fact. The
   // replay must never claim it: that single string is the difference between an agent that
@@ -78,7 +84,7 @@ test('the chat sends the lap the page is showing, under a gated mode', async ({ 
   // asserting now that CI has shown the feed's requests land in the middle of this test.
   for (const request of sent) {
     expect(request.context.mode, `mode on: ${request.question.slice(0, 40)}`).toBe('simulatedLive')
-    expect(request.context.lap, `lap on: ${request.question.slice(0, 40)}`).toBeLessThanOrEqual(2)
+    expect(request.context.lap, `lap on: ${request.question.slice(0, 40)}`).toBeLessThanOrEqual(second)
   }
 })
 

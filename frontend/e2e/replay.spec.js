@@ -14,6 +14,16 @@ const replay = async (page) => {
   return page.locator('.sim-controls')
 }
 
+// The laps the selected race has predictions for. Not assumed to start at 1: 2026 Abu Dhabi has no
+// lap-1 timing for half the field in the source data, so its first scored lap is 2, and the page
+// correctly steps from the grid straight to it.
+const scoredLaps = async (page) => {
+  const raceId = await page.locator('.sim-controls select').inputValue()
+  const response = await page.request.get(`/api/races/${raceId}/laps?model_id=inrace-condlogit-f0f1-v0.4`)
+  expect(response.ok()).toBeTruthy()
+  return (await response.json()).availableLaps
+}
+
 test('a replay starts before the race, not partway through it', async ({ page }) => {
   const controls = await replay(page)
   // The page may only ever know what it would have known at this lap. Opening on a lap would
@@ -24,10 +34,11 @@ test('a replay starts before the race, not partway through it', async ({ page })
 
 test('stepping a lap brings the field, the tower and the reasons with it', async ({ page }) => {
   const controls = await replay(page)
+  const [first] = await scoredLaps(page)
   await page.getByRole('button', { name: 'Next lap' }).click()
 
   // The lap counter is the thing the agent is gated on, so it reading correctly is not cosmetic.
-  await expect(controls).toContainText(/Lap\s*1\b/)
+  await expect(controls).toContainText(new RegExp(`Lap\\s*${first}\\b`))
 
   // Five cars in the rail: the running order is served from the lap snapshot, which is a
   // different request from the one that produced the counter above.
