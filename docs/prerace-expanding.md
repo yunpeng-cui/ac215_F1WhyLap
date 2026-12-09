@@ -1,6 +1,52 @@
-# Pre-race v0.4: expanding window, five models, per-race scores
+# Pre-race v0.4 / v0.5: expanding window, five models, per-race scores, calibration
 
-Built 2026-12-09, after the 2026 season ended (Abu Dhabi, round 23, 6 December).
+Built 2026-12-09, after the 2026 season ended (Abu Dhabi, round 23, 6 December). **v0.5 is served**; it is v0.4 plus calibration, and v0.4 stays published for comparison. The v0.5 section is first; everything after it describes v0.4 and still holds for v0.5 except where v0.5 says otherwise.
+
+## v0.5: what was tried after v0.4, and what was kept
+
+v0.4's weak spot was 2025-2026, and especially the 2026 regulation reset, where the conditional logit's cross-season inputs carried 2025 into new cars. Three remedies, each an expanding-window run on 2018-2024 only (the same hyperparameters as v0.4, `--base-settings`), chosen by win + podium Brier:
+
+| remedy | options | validation result | kept |
+|---|---|---|---|
+| **era reset** at a regulation change (2022, 2026) | none / clear team history / clear team and driver history | none 0.0305 + 0.0671, team 0.0305 + 0.0672, all 0.0308 + 0.0673 (ensemble win + podium Brier) | no |
+| **recency weighting** (sample weight halving every *h* races) | none / *h* = 40 / *h* = 100, per model | *h* = 40 lowers each model's win Brier by ~0.0003 and raises its podium Brier by about the same | no |
+| **calibration** (temperature) | off / on | ensemble 0.03049 -> **0.02972** win, 0.06706 -> 0.06734 podium | **yes** |
+
+Validation has one regulation change (2022), so the era reset was judged on a single event and its verdict is weak in both directions; 2026, the change that motivated it, is in the test period and was not looked at to decide.
+
+**Calibration.** Before each race, each of the conditional logit and LightGBM gets an exponent *a* fitted on its own earlier forecasts only (minimum win Brier over *a* in 0.5-2.0; *a* = 1 until 20 races have been forecast): win = P^a / sum P^a, podium recomputed from the same Plackett-Luce strengths (conditional logit) or as normalised P_podium^a (LightGBM). The ensemble averages the calibrated two. SHAP explains the calibrated, served probability. The fitted exponents say what was wrong: the conditional logit settles at **1.7-1.8** (its L2 penalty made it too cautious; sharpening it is most of the gain), LightGBM at 0.8-1.1.
+
+v0.5 results (validation 2018-2024, 149 races / test 2025-2026, 47 races):
+
+| model | win Brier | podium Brier | winner log loss | win AUC | top pick won | podium picks | finish MAE |
+|---|---|---|---|---|---|---|---|
+| ensemble (default), validation | **0.02972** | **0.06734** | **1.283** | 0.956 | 55.7% | 2.02/3 | 3.16 |
+| condlogit, validation | 0.02970 | 0.06999 | 1.303 | 0.954 | 57.7% | 2.03/3 | 3.16 |
+| lightgbm, validation | 0.03125 | 0.06904 | 1.363 | 0.949 | 52.3% | 2.05/3 | 3.32 |
+| original, validation | 0.03317 | 0.06871 | 1.552 | 0.942 | 53.7% | 2.04/3 | 3.39 |
+| grid-slot history, validation | 0.03471 | 0.07123 | 1.461 | 0.907 | 49.7% | 2.05/3 | 3.53 |
+| ensemble (default), test | 0.02588 | 0.06324 | 1.030 | 0.977 | 66.0% | 2.02/3 | 3.16 |
+| condlogit, test | 0.02814 | 0.06724 | 1.143 | 0.968 | 48.9% | 2.00/3 | 3.17 |
+| lightgbm, test | **0.02524** | **0.06302** | **1.027** | 0.977 | 61.7% | 2.02/3 | 3.32 |
+| original, test | 0.02770 | 0.06368 | 1.186 | 0.969 | 63.8% | 2.02/3 | 3.33 |
+| grid-slot history, test | 0.02704 | 0.06406 | 1.182 | 0.942 | 66.0% | 2.02/3 | 3.54 |
+
+Paired by race, ensemble v0.5 minus ensemble v0.4 (bootstrap, 95% interval):
+
+| | validation | test |
+|---|---|---|
+| win Brier | -0.0008 [-0.0014, -0.0002], better in 88/149 | **-0.0014 [-0.0025, -0.0003], better in 31/47** |
+| podium Brier | +0.0003 [-0.0005, +0.0011] | +0.0002 [-0.0016, +0.0021] |
+| winner log loss | -0.032 [-0.059, -0.000] | **-0.112 [-0.142, -0.078], better in 40/47** |
+
+So calibration is an improvement that was chosen on validation and holds on the untouched test races. Against the simple references on test it narrows the gap rather than closing the question: ensemble minus original -0.0018 [-0.0043, +0.0007], minus grid-slot history -0.0010 [-0.0045, +0.0025] (win Brier).
+
+```bash
+python train_prerace_expanding.py --data <prerace.parquet> --out <models/prerace-v0.5> --version prerace-v0.5 \
+  --base-settings '{"condlogit": {"l2": 0.3}, "lightgbm": {"num_leaves": 4, "min_child_samples": 80}}'   # ~35 min
+```
+
+Without `--base-settings` the hyperparameter grid runs first. `metrics.json` records every candidate under `selection.robustness`, and `race_metrics.parquet` the exponent used for every race (`temperature`).
 
 ## What changed
 

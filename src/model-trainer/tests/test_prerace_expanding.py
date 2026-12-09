@@ -125,3 +125,61 @@ def test_race_scores():
     assert s["win_brier"] == pytest.approx(((0.3) ** 2 + 0.2**2 + 0.05**2 * 2) / 4)
     assert s["winner_log_loss"] == pytest.approx(-np.log(0.7))
     assert s["position_mae"] == 0
+
+
+def test_era_reset_forgets_team_history_at_a_regulation_change():
+    raw = championship(seasons=(2021, 2022))
+    kept = t.build_features(raw, "none")
+    team = t.build_features(raw, "team")
+    everything = t.build_features(raw, "all")
+    first = (kept["Season"] == 2022) & (kept["Round"] == 1)
+    assert kept.loc[first, "TeamFormLong"].notna().all()
+    assert team.loc[first, "TeamFormLong"].isna().all() and team.loc[first, "TeamQualiGap3"].isna().all()
+    assert team.loc[first, "DriverFormLong"].notna().all()  # "team" keeps the drivers' record
+    assert everything.loc[first, "DriverFormLong"].isna().all()
+    # before the change nothing differs
+    before = kept["Season"] == 2021
+    pd.testing.assert_frame_equal(kept.loc[before, t.RICH], everything.loc[before, t.RICH])
+    with pytest.raises(ValueError):
+        t.build_features(raw, "some")
+
+
+def test_recency_weights_halve_every_half_life(features):
+    train = features[features["Season"] == 2017]
+    w = t.recency_weights(train, 2)
+    newest, two_back = train["RaceIndex"].max(), train["RaceIndex"].max() - 2
+    assert w[(train["RaceIndex"] == newest).to_numpy()][0] == pytest.approx(1.0)
+    assert w[(train["RaceIndex"] == two_back).to_numpy()][0] == pytest.approx(0.5)
+    assert (t.recency_weights(train, None) == 1).all()
+
+
+def test_temperature_sharpens_a_timid_forecast():
+    # the favourite always wins but is given only 40%: the fitted exponent should sharpen (a > 1)
+    history = [(np.array([0.4, 0.3, 0.2, 0.1]), np.array([1, 0, 0, 0]))] * 30
+    a = t.fit_temperature(history)
+    assert a > 1.5
+    assert t.fit_temperature(history[:5]) == 1.0  # too few earlier races: unchanged
+    win, podium = t.temper("condlogit", np.array([0.4, 0.3, 0.2, 0.1]), None, a)
+    assert win.sum() == pytest.approx(1.0) and podium.sum() == pytest.approx(3.0) and win[0] > 0.4
+
+
+@pytest.mark.parametrize("name", ["condlogit", "lightgbm"])
+def test_shap_adds_up_to_the_calibrated_probability(features, name):
+    train = features[features["Season"] == 2017]
+    race = features[(features["Season"] == 2018) & (features["Round"] == 1)]
+    settings = {"lightgbm": {"n_estimators": 30, "min_child_samples": 5}}.get(name, {})
+    model = t.make(name, settings).fit(train)
+    win, podium, _ = model.predict_race(race, np.random.default_rng(0))
+    served, _ = t.temper(name, win, podium, 1.4)
+    phi, reference, probability = t.race_shap(model, race, 1.4)
+    np.testing.assert_allclose(probability, served, atol=1e-9)
+    np.testing.assert_allclose(reference + phi.sum(axis=1), served, atol=1e-9)
+
+
+def test_calibrated_run_fits_each_temperature_on_earlier_races_only(features):
+    settings = {"calibrate": True, "lightgbm": {"n_estimators": 20, "min_child_samples": 5}}
+    _, scored, _ = t.run(features, settings, models=("condlogit", "lightgbm"), shap=False, log=lambda *_: None)
+    # 6 predicted races < CALIBRATION_MIN_RACES: nothing has enough history to be tempered yet
+    assert (scored["temperature"] == 1.0).all()
+    for name in ("condlogit", "lightgbm", "ensemble"):
+        np.testing.assert_allclose(scored.loc[scored["model"] == name, "win_sum"], 1.0, atol=1e-9)

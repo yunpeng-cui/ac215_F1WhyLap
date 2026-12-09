@@ -4,7 +4,7 @@ MODEL_VERSION takes precedence over the legacy PRERACE_MODEL_VERSION variable.
 
 PRERACE_TRAINER picks the protocol:
   expanding (default)  train_prerace_expanding.py: every model refitted before every race on all
-                       earlier races; five models; per-race scores (prerace-v0.4 onwards)
+                       earlier races; five models; per-race scores, calibration (prerace-v0.4 onwards)
   frozen               train_prerace.py: fit once on seasons through 2022 (prerace-v0.2)
 """
 
@@ -61,7 +61,7 @@ def _train_expanding(input_path: str, output: str, model_version: str) -> None:
 
 
 def _version() -> str:
-    return os.getenv("MODEL_VERSION") or os.getenv("PRERACE_MODEL_VERSION", "prerace-v0.4")
+    return os.getenv("MODEL_VERSION") or os.getenv("PRERACE_MODEL_VERSION", "prerace-v0.5")
 
 
 def _dvc_identity(repo: Path) -> dict:

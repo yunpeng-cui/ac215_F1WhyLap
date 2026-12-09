@@ -65,15 +65,26 @@ MODEL_FEATURES = {"original": BASE, "expanded": FEATURES, "condlogit": RICH, "li
 MODELS = ["original", "expanded", "condlogit", "lightgbm", "ensemble"]
 BASELINES = ["grid", "historical_grid"]
 FINISHED = ("Finished", "Lapped")
+# Seasons that open a new technical-regulation era: last season's car order says less there
+REGULATION_SEASONS = (2022, 2026)
+ERA_RESETS = ("none", "team", "all")
+CALIBRATION_GRID = np.round(np.linspace(0.5, 2.0, 31), 3)
+CALIBRATION_MIN_RACES = 20  # earlier forecasts needed before a temperature is fitted at all
 
 
 # === Features =====================================================================================
-def long_history(df: pd.DataFrame) -> pd.DataFrame:
+def long_history(df: pd.DataFrame, era_reset: str = "none") -> pd.DataFrame:
     """Cross-season driver / team history and qualifying pace, each from strictly earlier races.
 
     `engineer` resets every history at the start of a season, which throws away who was fast last
     year exactly when the forecast knows least. These carry the last LONG races across seasons.
+
+    `era_reset` forgets them where the cars were redesigned (REGULATION_SEASONS): "team" clears the
+    team histories (form and qualifying pace), "all" the drivers' as well, "none" neither. 2026 is
+    the case this is for: carrying 2025 team form into the 2026 cars is what hurt the forecast.
     """
+    if era_reset not in ERA_RESETS:
+        raise ValueError(f"era_reset must be one of {ERA_RESETS}, not {era_reset!r}")
     df = df.copy()
     status = df["Status"].astype("string").fillna("")
     df["DNF"] = ~(status.isin(FINISHED) | status.str.startswith("+"))
@@ -84,7 +95,11 @@ def long_history(df: pd.DataFrame) -> pd.DataFrame:
     for column in ["DriverFormLong", "DriverPodiumRateLong", "DriverDNFRateLong", "TeamFormLong", "TeamQualiGap3"]:
         df[column] = np.nan
     driver, team, team_pace = {}, {}, {}
-    for _, race in df.groupby(RACE, sort=True):
+    for (season, rnd), race in df.groupby(RACE, sort=True):
+        if season in REGULATION_SEASONS and rnd == race_first_round(df, season) and era_reset != "none":
+            team, team_pace = {}, {}
+            if era_reset == "all":
+                driver = {}
         index = race.index
         hist = [driver.get(d, [])[-LONG:] for d in race["DriverId"]]
         df.loc[index, "DriverFormLong"] = [np.mean([h[0] for h in x]) if x else np.nan for x in hist]
@@ -106,8 +121,16 @@ def long_history(df: pd.DataFrame) -> pd.DataFrame:
     return df.drop(columns="DNF")
 
 
-def build_features(raw: pd.DataFrame) -> pd.DataFrame:
-    df = long_history(engineer(raw))
+def race_first_round(df: pd.DataFrame, season: int) -> int:
+    return int(df.loc[df["Season"] == season, "Round"].min())
+
+
+def build_features(raw: pd.DataFrame, era_reset: str = "none") -> pd.DataFrame:
+    df = long_history(engineer(raw), era_reset)
+    # 0, 1, 2 ... over races in order: what recency weighting counts back from
+    order = df[RACE].drop_duplicates().sort_values(RACE).reset_index(drop=True)
+    order["RaceIndex"] = np.arange(len(order))
+    df = df.merge(order, on=RACE, how="left")
     df["Split"] = np.select(
         [df["Season"] < FIRST_PREDICTED_SEASON, df["Season"] <= VALIDATION_THROUGH], ["warmup", "validation"], "test"
     )
@@ -161,6 +184,47 @@ def expected_rank(scores: np.ndarray, rng: np.random.Generator, draws: int = 200
     return ranks.mean(axis=0)
 
 
+def recency_weights(train: pd.DataFrame, half_life: float | None) -> np.ndarray:
+    """Per-row weight halving every `half_life` races back from the newest training race; ones if None."""
+    if not half_life:
+        return np.ones(len(train))
+    age = train["RaceIndex"].max() - train["RaceIndex"].to_numpy()
+    return 0.5 ** (age / float(half_life))
+
+
+def fit_temperature(history: list[tuple[np.ndarray, np.ndarray]]) -> float:
+    """Exponent a for P_i^a / sum P^a that minimises the win Brier on earlier forecasts.
+
+    `history` holds (win probabilities, winner indicator) for races already forecast, so the race
+    being calibrated never takes part. a > 1 sharpens a model that is too timid, a < 1 softens one
+    that is too sure. 1 (no change) until there are CALIBRATION_MIN_RACES earlier races.
+    """
+    if len(history) < CALIBRATION_MIN_RACES:
+        return 1.0
+    p = np.concatenate([np.clip(h[0], 1e-12, 1) for h in history])
+    y = np.concatenate([h[1] for h in history]).astype(float)
+    starts = np.cumsum([0] + [len(h[0]) for h in history[:-1]])
+    logp = np.log(p)
+    best, best_loss = 1.0, np.inf
+    for a in CALIBRATION_GRID:
+        w = np.exp(a * logp)
+        q = w / np.repeat(np.add.reduceat(w, starts), [len(h[0]) for h in history])
+        loss = float(np.mean((q - y) ** 2))
+        if loss < best_loss - 1e-12:
+            best, best_loss = float(a), loss
+    return best
+
+
+def temper(name: str, win: np.ndarray, podium: np.ndarray, a: float) -> tuple[np.ndarray, np.ndarray]:
+    """A normalised model's win and podium probabilities under exponent a (a = 1 changes nothing)."""
+    if a == 1.0:
+        return win, podium
+    w = np.clip(win, 1e-300, None) ** a
+    if name == "condlogit":  # one set of Plackett-Luce strengths gives both
+        return w / w.sum(), podium_from_strengths(w)
+    return w / w.sum(), normalise_podium(np.clip(podium, 1e-12, 1) ** a)
+
+
 # === Models =======================================================================================
 class Prep:
     """Training-only median imputation and scaling."""
@@ -206,14 +270,16 @@ class CondLogit:
 
     normalised = True
 
-    def __init__(self, features, l2: float = 0.1, stages: int = 3):
-        self.features, self.l2, self.stages = features, l2, stages
+    def __init__(self, features, l2: float = 0.1, stages: int = 3, half_life: float | None = None):
+        self.features, self.l2, self.stages, self.half_life = features, l2, stages, half_life
 
     def fit(self, train):
         self.prep = Prep(self.features).fit(train)
         x = self.prep(train)
         finish = train["FinishPosition"].to_numpy()
+        row_weight = recency_weights(train, self.half_life)
         groups = list(train.reset_index(drop=True).groupby(RACE, sort=False).indices.values())
+        race_weight = np.array([row_weight[g[0]] for g in groups])
         width = max(len(g) for g in groups)
         k = x.shape[1]
         # Races padded to one block, drivers in finishing order: (races, drivers, inputs)
@@ -226,7 +292,7 @@ class CondLogit:
         # stage s chooses position s among the drivers still unplaced (positions >= s)
         avail = [valid & (np.arange(width) >= s)[None, :] for s in stages]
         live = [valid[:, s] & (valid.sum(axis=1) > s + 1) for s in stages]
-        scale = len(groups)
+        scale = race_weight.sum()
 
         def loss(beta):
             u = block @ beta
@@ -235,8 +301,9 @@ class CondLogit:
                 masked = np.where(a, u, -np.inf)
                 lse = logsumexp(masked, axis=1)
                 p = np.where(a, np.exp(masked - lse[:, None]), 0.0)
-                value += float(((lse - u[:, s]) * ok).sum())
-                grad += ((np.einsum("rn,rnk->rk", p, block) - block[:, s]) * ok[:, None]).sum(axis=0)
+                weight = ok * race_weight
+                value += float(((lse - u[:, s]) * weight).sum())
+                grad += ((np.einsum("rn,rnk->rk", p, block) - block[:, s]) * weight[:, None]).sum(axis=0)
             return value, grad
 
         self.beta = minimize(loss, np.zeros(k), jac=True, method="L-BFGS-B").x
@@ -256,8 +323,9 @@ class GBM:
 
     normalised = True
 
-    def __init__(self, features, num_leaves=7, min_child_samples=50, n_estimators=300, learning_rate=0.03):
-        self.features = features
+    def __init__(self, features, num_leaves=7, min_child_samples=50, n_estimators=300, learning_rate=0.03,
+                 half_life: float | None = None):  # fmt: skip
+        self.features, self.half_life = features, half_life
         self.params = dict(
             num_leaves=num_leaves, min_child_samples=min_child_samples, n_estimators=n_estimators,
             learning_rate=learning_rate, subsample=0.8, subsample_freq=1, colsample_bytree=0.8,
@@ -269,8 +337,11 @@ class GBM:
         # the model sees exactly what SHAP perturbs: training-median imputed inputs
         self.prep = Prep(self.features).fit(train)
         x = self.unscale(self.prep(train))
-        self.events = lgb.LGBMClassifier(objective="multiclass", **self.params).fit(x, labels(train))
-        self.position = lgb.LGBMRegressor(**self.params).fit(x, train["FinishPosition"])
+        weight = recency_weights(train, self.half_life)
+        self.events = lgb.LGBMClassifier(objective="multiclass", **self.params).fit(
+            x, labels(train), sample_weight=weight
+        )
+        self.position = lgb.LGBMRegressor(**self.params).fit(x, train["FinishPosition"], sample_weight=weight)
         return self
 
     def unscale(self, x_scaled):
@@ -298,21 +369,22 @@ def make(name: str, settings: dict):
 
 
 # === Exact Shapley values of the win probability ===================================================
-def race_shap(model, race: pd.DataFrame) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+def race_shap(model, race: pd.DataFrame, exponent: float = 1.0) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
     """(phi, reference, probability) for every driver in one race.
 
     For driver i, an input outside the coalition is set to its training mean (zero after scaling);
     the other drivers keep their real inputs. For a per-race normalised model that is the honest
     question - "what if this driver had been average here" - and P_i = w_i / (w_i + sum of the
-    others), so only driver i's strength has to be recomputed.
+    others), so only driver i's strength has to be recomputed. `exponent` is the calibration
+    temperature: the explained probability is the served, calibrated one, w^a / sum w^a.
     """
     x = model.prep(race)
     n, k = x.shape
     masks = np.array([[(m >> j) & 1 for j in range(k)] for m in range(1 << k)], dtype=bool)
     mixed = np.where(masks[:, None, :], x[None, :, :], 0.0).reshape(-1, k)  # (2^k * n, k)
     if model.normalised:
-        w_all = model.strength_scaled(x)
-        w_mixed = model.strength_scaled(mixed).reshape(1 << k, n)
+        w_all = model.strength_scaled(x) ** exponent
+        w_mixed = model.strength_scaled(mixed).reshape(1 << k, n) ** exponent
         others = w_all.sum() - w_all
         value = w_mixed / (w_mixed + others[None, :])
     else:
@@ -383,9 +455,16 @@ def grid_rates(train: pd.DataFrame, race: pd.DataFrame):
 
 def run(df: pd.DataFrame, settings: dict, models=("original", "expanded", "condlogit", "lightgbm"),
         shap: bool = True, log=print):  # fmt: skip
-    """Refit every model before every race from 2018; return predictions, per-race scores and SHAP."""
+    """Refit every model before every race from 2018; return predictions, per-race scores and SHAP.
+
+    With settings["calibrate"], the two normalised models are tempered before each race with an
+    exponent fitted on their own earlier forecasts (fit_temperature), and the ensemble averages the
+    tempered forecasts.
+    """
     races = df[RACE].drop_duplicates().sort_values(RACE).itertuples(index=False)
     predicted, scored, shap_rows = [], [], []
+    calibrate = bool(settings.get("calibrate"))
+    history = {"condlogit": [], "lightgbm": []}  # earlier races' untempered win forecasts
     rng = np.random.default_rng(0)
     started = time.perf_counter()
     for season, rnd in races:
@@ -393,12 +472,19 @@ def run(df: pd.DataFrame, settings: dict, models=("original", "expanded", "condl
             continue
         before = (df["Season"] < season) | ((df["Season"] == season) & (df["Round"] < rnd))
         train, race = df[before], df[(df["Season"] == season) & (df["Round"] == rnd)].copy()
-        outputs = {}
+        outputs, exponents = {}, {}
+        y_win = (race["FinishPosition"] == 1).to_numpy()
         for name in models:
             model = make(name, settings.get(name, {})).fit(train)
             outputs[name] = model.predict_race(race, rng)
+            exponents[name] = 1.0
+            if calibrate and name in history:
+                exponents[name] = fit_temperature(history[name])
+                history[name].append((outputs[name][0], y_win))  # after the fit: this race is not in it
+                win, podium = temper(name, outputs[name][0], outputs[name][1], exponents[name])
+                outputs[name] = (win, podium, outputs[name][2])
             if shap:
-                phi, reference, probability = race_shap(model, race)
+                phi, reference, probability = race_shap(model, race, exponents[name])
                 np.testing.assert_allclose(probability, outputs[name][0], atol=1e-9)
                 frame = race[KEY].copy()
                 frame["model"], frame["referenceProbability"], frame["winProbability"] = name, reference, probability
@@ -427,7 +513,8 @@ def run(df: pd.DataFrame, settings: dict, models=("original", "expanded", "condl
             )  # fmt: skip
             scored.append({
                 "Season": season, "Round": rnd, "Split": race["Split"].iloc[0], "model": name,
-                "trainRaces": n_train, **race_scores(race, win, podium, position),
+                "trainRaces": n_train, "temperature": exponents.get(name, 1.0),
+                **race_scores(race, win, podium, position),
             })  # fmt: skip
         predicted.append(race)
         if rnd == 1:
@@ -459,6 +546,69 @@ def select(df: pd.DataFrame, log=print) -> tuple[dict, dict]:
         best = min(results, key=lambda r: r["win_brier"] + r["podium_brier"])
         chosen[name], trials[name] = best["settings"], results
     return chosen, trials
+
+
+HALF_LIVES = (None, 40, 100)  # races; None = every earlier race counts the same
+
+
+def validation_score(predictions: pd.DataFrame, names: tuple[str, ...]) -> dict:
+    """Validation metrics of one model, or of the mean of several, from run()'s predictions."""
+    rows = predictions[predictions["Split"] == "validation"]
+    scores = []
+    for _, race in rows.groupby(RACE, sort=False):
+        mean = [np.mean([race[f"{n}_{c}"].to_numpy() for n in names], axis=0)
+                for c in ("WinProbability", "PodiumProbability", "Position")]  # fmt: skip
+        scores.append(race_scores(race, *mean))
+    period = summarise(pd.DataFrame(scores))
+    return {k: period[k] for k in ("win_brier", "podium_brier", "winner_log_loss", "mae")}
+
+
+def select_robustness(raw: pd.DataFrame, base: dict, log=print) -> tuple[dict, list]:
+    """Era reset, recency half-life and calibration, chosen on 2018-2024 only.
+
+    For each era reset, each model gets the half-life with the lowest win + podium Brier; the era
+    reset is the one whose ensemble of those two scores lowest; calibration is then kept only if
+    it lowers the ensemble's score further. Every candidate is an expanding-window run, so this is
+    the same protocol as the served forecasts, just without SHAP.
+    """
+    quiet = lambda *_: None  # noqa: E731
+    trials, best = [], None
+    for era in ERA_RESETS:
+        df = build_features(raw, era)
+        validation = df[df["Season"] <= VALIDATION_THROUGH]
+        chosen, runs = {}, {}
+        for name in ("condlogit", "lightgbm"):
+            options = []
+            for half_life in HALF_LIVES:
+                option = {**base[name], "half_life": half_life}
+                predictions, _, _ = run(validation, {name: option}, models=(name,), shap=False, log=quiet)
+                score = validation_score(predictions, (name,))
+                trials.append({"era_reset": era, "model": name, "half_life": half_life, **score})
+                options.append((score["win_brier"] + score["podium_brier"], option, predictions))
+                log(f"  era={era:<4} {name:<9} half_life={half_life}: win {score['win_brier']:.5f} "
+                    f"podium {score['podium_brier']:.5f}")  # fmt: skip
+            _, chosen[name], runs[name] = min(options, key=lambda o: o[0])
+        both = runs["condlogit"].merge(
+            runs["lightgbm"][KEY + [c for c in runs["lightgbm"] if c.startswith("lightgbm_")]], on=KEY
+        )
+        score = validation_score(both, ("condlogit", "lightgbm"))
+        trials.append({"era_reset": era, "model": "ensemble", "settings": chosen, **score})
+        log(f"  era={era:<4} ensemble: win {score['win_brier']:.5f} podium {score['podium_brier']:.5f}")
+        total = score["win_brier"] + score["podium_brier"]
+        if best is None or total < best[0]:
+            best = (total, {"era_reset": era, **chosen}, both)
+
+    total, settings, _ = best
+    df = build_features(raw, settings["era_reset"])
+    validation = df[df["Season"] <= VALIDATION_THROUGH]
+    calibrated = {"calibrate": True, **settings}
+    predictions, _, _ = run(validation, calibrated, models=("condlogit", "lightgbm"), shap=False, log=quiet)
+    score = validation_score(predictions, ("condlogit", "lightgbm"))
+    trials.append({"era_reset": settings["era_reset"], "model": "ensemble", "calibrate": True, **score})
+    log(f"  calibrated ensemble: win {score['win_brier']:.5f} podium {score['podium_brier']:.5f} "
+        f"(uncalibrated {total:.5f} summed)")  # fmt: skip
+    settings["calibrate"] = score["win_brier"] + score["podium_brier"] < total
+    return settings, trials
 
 
 def calibration(y: np.ndarray, p: np.ndarray) -> list[dict]:
@@ -493,27 +643,39 @@ def main(argv: list[str] | None = None) -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("--data", required=True, type=Path, help="prerace.parquet")
     parser.add_argument("--out", required=True, type=Path)
-    parser.add_argument("--version", default="prerace-v0.4")
+    parser.add_argument("--version", default="prerace-v0.5")
     parser.add_argument("--settings", default="", help="JSON settings per model; skips selection")
+    parser.add_argument(
+        "--base-settings",
+        default="",
+        help="JSON hyperparameters per model; skips that grid and selects only era reset, half-life and calibration",
+    )
     parser.add_argument("--report-only", action="store_true", help="rebuild metrics.json from existing outputs")
     args = parser.parse_args(argv)
 
     raw = pd.read_parquet(args.data)
-    df = build_features(raw)
-    races = df[RACE].drop_duplicates().shape[0]
-    print(f"{len(df)} rows, {races} races, seasons {df['Season'].min()}-{df['Season'].max()}")
+    print(f"{len(raw)} rows, {raw[RACE].drop_duplicates().shape[0]} races, "
+          f"seasons {raw['Season'].min()}-{raw['Season'].max()}")  # fmt: skip
     if args.report_only:
         previous = json.loads((args.out / "metrics.json").read_text(encoding="utf-8"))
         settings, trials = previous["settings"], previous.get("selection", {})
+        df = build_features(raw, settings.get("era_reset", "none"))
         predictions = pd.read_parquet(args.out / "features_and_predictions.parquet")
         per_race = pd.read_parquet(args.out / "race_metrics.parquet")
         return report(args, raw, df, predictions, per_race, None, settings, trials)
     if args.settings:
         settings, trials = json.loads(args.settings), {}
     else:
-        print("selecting settings on 2018-2024:")
-        settings, trials = select(df)
+        if args.base_settings:
+            base, trials = json.loads(args.base_settings), {}
+        else:
+            print("selecting hyperparameters on 2018-2024:")
+            base, trials = select(build_features(raw))
+        print("selecting era reset, recency weighting and calibration on 2018-2024:")
+        settings, robustness = select_robustness(raw, base)
+        trials = {"hyperparameters": trials, "robustness": robustness}
     print(f"settings: {settings}")
+    df = build_features(raw, settings.get("era_reset", "none"))
     predictions, per_race, shap = run(df, settings)
     return report(args, raw, df, predictions, per_race, shap, settings, trials)
 
@@ -522,6 +684,7 @@ def report(args, raw, df, predictions, per_race, shap, settings, trials) -> None
     """metrics.json, manifest.json and (unless only the report is rebuilt) every other output."""
     metrics = {"model_version": args.version, "protocol": (
         "Expanding window: before every race from 2018, every model is refitted on all races strictly before it "
+        "(and, when calibrated, tempered with an exponent fitted on its own earlier forecasts) "
         "(2017 is a warm-up season used only for training). Driver and team histories use earlier races only. "
         f"Settings chosen on 2018-{VALIDATION_THROUGH} (validation); 2025-2026 (test) reported, never used for choice."
     ), "features": {k: list(v) for k, v in MODEL_FEATURES.items()}, "settings": settings, "selection": trials,

@@ -52,7 +52,7 @@ The race catalog's `capabilities.explainedModels` lists which models have a pack
 
 driverId, code, team, grid, predictedFinish, winProbability, and podiumProbability; plus `shap` when `<PRERACE_MODEL_VERSION>/shap.parquet` is installed: `{referenceProbability, factors: [{feature, label, points}], plain}`, exact SHAP values of the win probability against an average entry (reference + sum of points = winProbability).
 
-predictedFinish is a continuous score and remains a decimal. Probability values are not normalized in the browser: for `condlogit`, `lightgbm` and `ensemble` (prerace-v0.4) they already sum to 1 (win) and 3 (podium) per race; for `original` and `expanded` they are driver-level marginals. The model list and default come from `GET /api/models?task=preRace`.
+predictedFinish is a continuous score and remains a decimal. Probability values are not normalized in the browser: for `condlogit`, `lightgbm` and `ensemble` (prerace-v0.4 onwards) they already sum to 1 (win) and 3 (podium) per race; for `original` and `expanded` they are driver-level marginals. The model list and default come from `GET /api/models?task=preRace`.
 
 ## Pre-race scores (outcome-revealing)
 

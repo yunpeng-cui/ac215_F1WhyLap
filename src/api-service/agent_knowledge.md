@@ -42,7 +42,7 @@ Source: the FastF1 Python library (official F1 timing data), 2018-2025 seasons.
 - Pre-race data: 3,435 driver-race rows from 172 races; 3 entries excluded; pit-lane starts placed at the back.
 
 ## prerace-model
-Version prerace-v0.4 (built 2026-12-09). Every race from 2018 to 2026 (196 races) has a forecast made by
+Version prerace-v0.5 (built 2026-12-09). Every race from 2018 to 2026 (196 races) has a forecast made by
 models refitted before that race on every earlier race (expanding window; 2017 is a warm-up season used only
 for training). Five models:
 - ensemble (default): the average of the conditional logit and LightGBM.
@@ -52,10 +52,14 @@ for training). Five models:
 - lightgbm: gradient-boosted trees on the same 12 inputs, normalised within the race.
 - original: grid, qualifying position and recent form; 3-class logistic regression (the v0.2 model).
 - expanded: the original plus seven inputs (the v0.2 expanded model).
-Settings were chosen on 2018-2024 (validation); 2025-2026 is the test period. On validation the ensemble is
-best (win Brier 0.0305 vs 0.0332 for original and 0.0347 for the grid-slot baseline). On 2025-2026 no model
-beats the simple ones by a margin that holds race by race (ensemble 0.0274, LightGBM 0.0254, original 0.0277,
-grid-slot baseline 0.0270); the conditional logit is worse there (0.0309), hurt by the 2026 regulation reset.
+Before every race the conditional logit and LightGBM are calibrated on their own earlier forecasts (a
+temperature: the conditional logit was too cautious and is sharpened, by about 1.7). Settings were chosen on
+2018-2024 (validation); 2025-2026 is the test period. Calibration is what v0.5 adds over v0.4, and it helped
+on both periods: ensemble win Brier 0.0305 -> 0.0297 on validation and 0.0274 -> 0.0259 on test (better in 31
+of 47 test races), winner log loss 1.14 -> 1.03 on test. Resetting team or driver history at regulation
+changes (2022, 2026) and weighting recent races more were tried and did not help on validation.
+On 2025-2026 the ensemble (0.0259) is ahead of the original model (0.0277) and the grid-slot baseline (0.0270)
+but not by a margin that holds race by race.
 After a race, /api/races/{id}/prerace/scores gives each model's win and podium Brier, the winner's
 probability and rank, podium picks and finish error for that race, with season averages.
 Baselines: grid order, and historical win/podium rates per grid slot (earlier races only, Beta(1,1) prior).

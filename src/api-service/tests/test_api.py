@@ -88,7 +88,7 @@ def test_prerace_model_allowlist_and_evaluation():
     response = client.get("/api/evaluation?task=preRace&model_id=original&split=test")
     assert response.status_code == 200
     assert response.json()["counts"]["races"] == 47
-    assert response.json()["modelVersion"] == "prerace-v0.4"
+    assert response.json()["modelVersion"] == "prerace-v0.5"
 
 
 # The registry comes from the artifact: every model in its manifest, one default

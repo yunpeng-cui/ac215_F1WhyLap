@@ -70,7 +70,7 @@ ARTIFACT_ROOT = Path(os.getenv("WHYLAP_ARTIFACT_ROOT", REPO_ROOT / "data" / "art
 # megabytes for one race and one model - so they are versioned with the data, not the code.
 EXPLANATION_ROOT = Path(os.getenv("WHYLAP_EXPLANATION_ROOT", REPO_ROOT.parent / "whylap-data" / "explanations"))
 # Folder names match the model versions written by the trainers and published with `make publish`
-PRERACE_DIR = ARTIFACT_ROOT / os.getenv("PRERACE_MODEL_VERSION", "prerace-v0.4")
+PRERACE_DIR = ARTIFACT_ROOT / os.getenv("PRERACE_MODEL_VERSION", "prerace-v0.5")
 INRACE_DIR = ARTIFACT_ROOT / os.getenv("INRACE_MODEL_VERSION", "inrace-logreg-v0.2")
 TRACK_ROOT = ARTIFACT_ROOT / "replay-tracks"
 # Where the cloud live runner publishes its growing session files. Kept separately configurable
@@ -178,6 +178,8 @@ PRERACE_DESCRIPTIONS = {
         "One softmax over the race's drivers (Plackett-Luce); probabilities add up to one winner and three podiums.",
     ),
     "lightgbm": ("LightGBM", "Gradient-boosted trees on twelve inputs, normalised within the race."),
+    # prerace-v0.5 onwards: both of the above are calibrated before every race on their own earlier
+    # forecasts (a temperature), which is what lifted the ensemble; see docs/prerace-expanding.md
     "ensemble": ("Ensemble", "Average of the conditional logit and LightGBM."),
 }
 LEGACY_PRERACE_FEATURES = {
