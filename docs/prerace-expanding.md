@@ -48,6 +48,30 @@ python train_prerace_expanding.py --data <prerace.parquet> --out <models/prerace
 
 Without `--base-settings` the hyperparameter grid runs first. `metrics.json` records every candidate under `selection.robustness`, and `race_metrics.parquet` the exponent used for every race (`temperature`).
 
+## Neural conditional logit: tried, not adopted
+
+`NNLogit` (in `train_prerace_expanding.py`) is the conditional logit's linear utility plus a one-hidden-layer MLP, `u = x.beta + w2.tanh(W1'x + b1)`, fitted with the same Plackett-Luce top-three likelihood (hand-derived gradients, L-BFGS, five starting points averaged; the training image needs no deep-learning framework). With the MLP at zero it *is* the conditional logit, so anything it adds is what the hidden layer learned. It was refitted before every race and calibrated exactly like the served models, five configurations in parallel (`run_prerace_nn_experiment.py`, ~10-35 min each), chosen on 2018-2024 only:
+
+| hidden units, L2 | network alone (win / podium Brier, validation) | network + conditional logit + LightGBM | network + LightGBM |
+|---|---|---|---|
+| 8, 0.3 | 0.02979 / 0.06990 | 0.02958 / 0.06773 | **0.02979 / 0.06736** |
+| 8, 0.03 | 0.03374 / 0.07175 | 0.03045 / 0.06787 | 0.03178 / 0.06925 |
+| 8, 0.003 | 0.03766 / 0.07808 | 0.03103 / 0.06852 | 0.03304 / 0.07102 |
+| 16, 0.03 | 0.03386 / 0.07118 | 0.03044 / 0.06767 | 0.03181 / 0.06898 |
+| 16, 0.003 | 0.03882 / 0.08224 | 0.03093 / 0.06914 | 0.03304 / 0.07202 |
+| served v0.5 ensemble (conditional logit + LightGBM) | | **0.02972 / 0.06734** | |
+
+The pattern is the answer: wherever the penalty lets the hidden layer do anything, the forecast gets worse (overfitting ~150 races of ~20 drivers), and where it does not, the network is the conditional logit again (0.02979 against 0.02970). The best candidate, network + LightGBM, is +0.00007 win Brier against the served ensemble on validation ([+0.00001, +0.00013], 64/149 races better) and identical on test (+0.00001 [-0.00003, +0.00005]). Not adopted. The bottleneck is what is known before the start, not the shape of the function fitted to it. Evidence: `docs/evidence/prerace-nn/`.
+
+```bash
+python run_prerace_nn_experiment.py --data <prerace.parquet> --served data/artifacts/prerace-v0.5 --out <dir>
+```
+
+## The weekly loop's pointers
+
+The weekly cloud job reads `gs://ac215-f1whylap-data/pointers/{raw,processed}.dvc`, not git. They were updated on 2026-12-09 to the pointers in this branch (raw adds `raw/ergast`; processed adds `processed/v0.4/prerace.parquet`, `_meta_prerace.json`, `prerace_excluded.json`). The previous ones are at `pointers/history/2026-12-07-before-prerace-*.dvc`. The job's merge step rewrites only the in-race files, so the pre-race table survives its runs; it does not *refresh* it - after a new race, rerun `process_prerace.py` and `train_prerace_expanding.py` by hand.
+
+
 ## What changed
 
 | | prerace-v0.2 (before) | prerace-v0.4 (now) |

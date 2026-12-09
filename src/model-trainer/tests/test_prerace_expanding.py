@@ -183,3 +183,31 @@ def test_calibrated_run_fits_each_temperature_on_earlier_races_only(features):
     assert (scored["temperature"] == 1.0).all()
     for name in ("condlogit", "lightgbm", "ensemble"):
         np.testing.assert_allclose(scored.loc[scored["model"] == name, "win_sum"], 1.0, atol=1e-9)
+
+
+def test_neural_logit_gradient_matches_finite_differences(features, monkeypatch):
+    from scipy.optimize import check_grad
+
+    captured = {}
+    real = t.minimize
+
+    def spy(fun, x0, **kwargs):
+        captured["fun"], captured["x0"] = fun, x0
+        return real(fun, x0, **kwargs)
+
+    monkeypatch.setattr(t, "minimize", spy)
+    t.NNLogit(t.RICH, hidden=3, l2=0.1, seeds=1, maxiter=5).fit(features[features["Season"] == 2017])
+    fun, x0 = captured["fun"], captured["x0"] + 0.05
+    error = check_grad(lambda th: fun(th)[0], lambda th: fun(th)[1], x0)
+    assert error < 1e-4 * max(1.0, np.linalg.norm(fun(x0)[1]))
+
+
+def test_neural_logit_is_a_race_distribution_with_exact_shap(features):
+    train = features[features["Season"] == 2017]
+    race = features[(features["Season"] == 2018) & (features["Round"] == 1)]
+    model = t.make("nnlogit", {"hidden": 4, "l2": 0.01, "seeds": 2, "maxiter": 50}).fit(train)
+    win, podium, position = model.predict_race(race, np.random.default_rng(0))
+    assert win.sum() == pytest.approx(1.0) and podium.sum() == pytest.approx(3.0)
+    served, _ = t.temper("nnlogit", win, podium, 1.3)
+    phi, reference, probability = t.race_shap(model, race, 1.3)
+    np.testing.assert_allclose(reference + phi.sum(axis=1), served, atol=1e-9)

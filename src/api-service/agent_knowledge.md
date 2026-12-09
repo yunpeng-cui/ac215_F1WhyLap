@@ -58,6 +58,8 @@ temperature: the conditional logit was too cautious and is sharpened, by about 1
 on both periods: ensemble win Brier 0.0305 -> 0.0297 on validation and 0.0274 -> 0.0259 on test (better in 31
 of 47 test races), winner log loss 1.14 -> 1.03 on test. Resetting team or driver history at regulation
 changes (2022, 2026) and weighting recent races more were tried and did not help on validation.
+A neural conditional logit (the conditional logit plus a small hidden layer) was also tried: with enough
+regularisation it reduces to the conditional logit, with less it overfits; it was not adopted.
 On 2025-2026 the ensemble (0.0259) is ahead of the original model (0.0277) and the grid-slot baseline (0.0270)
 but not by a margin that holds race by race.
 After a race, /api/races/{id}/prerace/scores gives each model's win and podium Brier, the winner's

@@ -1,0 +1,17 @@
+{'hidden': 8, 'l2': 0.3}: nnlogit 0.02979/0.06990  ensemble+nnlogit 0.02958/0.06773  lightgbm+nnlogit 0.02979/0.06736
+{'hidden': 8, 'l2': 0.03}: nnlogit 0.03374/0.07175  ensemble+nnlogit 0.03045/0.06787  lightgbm+nnlogit 0.03178/0.06925
+{'hidden': 8, 'l2': 0.003}: nnlogit 0.03766/0.07808  ensemble+nnlogit 0.03103/0.06852  lightgbm+nnlogit 0.03304/0.07102
+{'hidden': 16, 'l2': 0.03}: nnlogit 0.03386/0.07118  ensemble+nnlogit 0.03044/0.06767  lightgbm+nnlogit 0.03181/0.06898
+{'hidden': 16, 'l2': 0.003}: nnlogit 0.03882/0.08224  ensemble+nnlogit 0.03093/0.06914  lightgbm+nnlogit 0.03304/0.07202
+{
+  "chosen": {
+    "candidate": "lightgbm+nnlogit",
+    "config": {
+      "hidden": 8,
+      "l2": 0.3
+    }
+  },
+  "beats_served_on_validation": false
+}
+validation: lightgbm+nnlogit win 0.02979 podium 0.06736 logloss 1.285 | served win 0.02972 podium 0.06734 logloss 1.283 | win diff +0.00007 [+0.00001,+0.00013]
+test: lightgbm+nnlogit win 0.02589 podium 0.06322 logloss 1.030 | served win 0.02588 podium 0.06324 logloss 1.030 | win diff +0.00001 [-0.00003,+0.00005]

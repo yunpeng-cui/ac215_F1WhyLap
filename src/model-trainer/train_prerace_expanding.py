@@ -220,7 +220,7 @@ def temper(name: str, win: np.ndarray, podium: np.ndarray, a: float) -> tuple[np
     if a == 1.0:
         return win, podium
     w = np.clip(win, 1e-300, None) ** a
-    if name == "condlogit":  # one set of Plackett-Luce strengths gives both
+    if name in ("condlogit", "nnlogit"):  # one set of Plackett-Luce strengths gives both
         return w / w.sum(), podium_from_strengths(w)
     return w / w.sum(), normalise_podium(np.clip(podium, 1e-12, 1) ** a)
 
@@ -318,6 +318,107 @@ class CondLogit:
         return w / w.sum(), podium_from_strengths(w), expected_rank(s, rng)
 
 
+class NNLogit(CondLogit):
+    """Neural conditional logit: the conditional logit's linear utility plus a one-hidden-layer MLP.
+
+    u_i = x_i . beta + w2 . tanh(W1' x_i + b1), one softmax over the race's drivers, fitted with the
+    same Plackett-Luce top-three likelihood. With w2 = 0 it is the conditional logit exactly, so the
+    hidden layer only has to earn what it adds. Written in NumPy with hand-derived gradients and
+    fitted with L-BFGS, like CondLogit, so the training image needs no deep-learning framework for a
+    network of a few hundred weights. `seeds` networks from different starting points are fitted and
+    their utilities averaged, which keeps the Plackett-Luce form (and so exact podiums and SHAP).
+    """
+
+    normalised = True
+
+    def __init__(self, features, hidden: int = 8, l2: float = 1.0, seeds: int = 5, maxiter: int = 300,
+                 half_life: float | None = None):  # fmt: skip
+        super().__init__(features, l2=l2, half_life=half_life)
+        self.hidden, self.seeds, self.maxiter = hidden, seeds, maxiter
+
+    def _blocks(self, train):
+        self.prep = Prep(self.features).fit(train)
+        x = self.prep(train)
+        finish = train["FinishPosition"].to_numpy()
+        row_weight = recency_weights(train, self.half_life)
+        groups = list(train.reset_index(drop=True).groupby(RACE, sort=False).indices.values())
+        width = max(len(g) for g in groups)
+        block = np.zeros((len(groups), width, x.shape[1]))
+        valid = np.zeros((len(groups), width), dtype=bool)
+        for r, g in enumerate(groups):
+            g = g[np.argsort(finish[g], kind="stable")]
+            block[r, : len(g)], valid[r, : len(g)] = x[g], True
+        race_weight = np.array([row_weight[g[0]] for g in groups])
+        return block, valid, race_weight
+
+    def _unpack(self, theta, k):
+        h = self.hidden
+        w1 = theta[: k * h].reshape(k, h)
+        b1 = theta[k * h : k * h + h]
+        w2 = theta[k * h + h : k * h + 2 * h]
+        beta = theta[k * h + 2 * h :]
+        return w1, b1, w2, beta
+
+    def _utility(self, theta, x):
+        w1, b1, w2, beta = self._unpack(theta, x.shape[-1])
+        return np.tanh(x @ w1 + b1) @ w2 + x @ beta
+
+    def fit(self, train):
+        block, valid, race_weight = self._blocks(train)
+        races, width, k = block.shape
+        stages = range(self.stages)
+        avail = [valid & (np.arange(width) >= s)[None, :] for s in stages]
+        live = [valid[:, s] & (valid.sum(axis=1) > s + 1) for s in stages]
+        scale = race_weight.sum()
+
+        def loss(theta):
+            w1, b1, w2, beta = self._unpack(theta, k)
+            hidden = np.tanh(block @ w1 + b1)  # (races, drivers, hidden)
+            u = hidden @ w2 + block @ beta
+            penal = np.concatenate([w1.ravel(), w2, beta])
+            value = 0.5 * self.l2 * scale * penal @ penal
+            g_u = np.zeros_like(u)
+            for s, a, ok in zip(stages, avail, live, strict=True):
+                masked = np.where(a, u, -np.inf)
+                lse = logsumexp(masked, axis=1)
+                p = np.where(a, np.exp(masked - lse[:, None]), 0.0)
+                weight = ok * race_weight
+                value += float(((lse - u[:, s]) * weight).sum())
+                g = p * weight[:, None]
+                g[:, s] -= weight
+                g_u += g
+            d_beta = np.einsum("rn,rnk->k", g_u, block)
+            d_w2 = np.einsum("rn,rnh->h", g_u, hidden)
+            d_z = g_u[:, :, None] * w2[None, None, :] * (1 - hidden**2)
+            d_w1 = np.einsum("rnk,rnh->kh", block, d_z)
+            d_b1 = d_z.sum(axis=(0, 1))
+            grad = np.concatenate([
+                d_w1.ravel() + self.l2 * scale * w1.ravel(), d_b1,
+                d_w2 + self.l2 * scale * w2, d_beta + self.l2 * scale * beta,
+            ])  # fmt: skip
+            return value, grad
+
+        self.thetas = []
+        for seed in range(self.seeds):
+            rng = np.random.default_rng(seed)
+            h = self.hidden
+            start = np.concatenate([rng.normal(0, 0.3, k * h), np.zeros(h), rng.normal(0, 0.1, h), np.zeros(k)])
+            fitted = minimize(loss, start, jac=True, method="L-BFGS-B", options={"maxiter": self.maxiter})
+            self.thetas.append(fitted.x)
+        return self
+
+    def utility_scaled(self, x):
+        return np.mean([self._utility(theta, x) for theta in self.thetas], axis=0)
+
+    def strength_scaled(self, x):
+        return np.exp(np.clip(self.utility_scaled(x), -50, 50))
+
+    def predict_race(self, race, rng):
+        s = self.utility_scaled(self.prep(race))
+        w = np.exp(s - s.max())
+        return w / w.sum(), podium_from_strengths(w), expected_rank(s, rng)
+
+
 class GBM:
     """LightGBM 3-class + LightGBM regression for position; win and podium normalised per race."""
 
@@ -365,6 +466,8 @@ def make(name: str, settings: dict):
         return CondLogit(RICH, **settings)
     if name == "lightgbm":
         return GBM(RICH, **settings)
+    if name == "nnlogit":
+        return NNLogit(RICH, **settings)
     raise KeyError(name)
 
 
@@ -464,7 +567,7 @@ def run(df: pd.DataFrame, settings: dict, models=("original", "expanded", "condl
     races = df[RACE].drop_duplicates().sort_values(RACE).itertuples(index=False)
     predicted, scored, shap_rows = [], [], []
     calibrate = bool(settings.get("calibrate"))
-    history = {"condlogit": [], "lightgbm": []}  # earlier races' untempered win forecasts
+    history = {"condlogit": [], "lightgbm": [], "nnlogit": []}  # earlier races' untempered win forecasts
     rng = np.random.default_rng(0)
     started = time.perf_counter()
     for season, rnd in races:
