@@ -17,7 +17,7 @@ import { Info } from './ui.jsx'
  * Nothing here ranks, rewrites or summarises the reasons: an explanation the page edited would no
  * longer be an explanation of the model.
  */
-export default function Explanations({ explanations, models, active, driverCode, lap, note, raceLap, onBack, colour }) {
+export default function Explanations({ explanations, models, active, driverCode, lap, note, raceLap, onBack, colour, loading, fallback }) {
   const [familiarity] = useMlFamiliarity()
   const familiar = familiarity === 'familiar'
   const candidates = models?.length ? models : Object.keys(explanations || {})
@@ -34,9 +34,40 @@ export default function Explanations({ explanations, models, active, driverCode,
   )
 
   if (!selected) {
-    // `note` is what the server said, passed down by the caller. A plausible wrong reason costs
-    // more than no reason, because it stops the reader looking - so the plain view says only that
-    // there is none, and the advanced view says why.
+    if (loading) {
+      return (
+        <div className="why single-col">
+          <div>{kicker}<div className="empty"><span className="spinner" aria-hidden="true" />Reading the model’s reasons…</div></div>
+        </div>
+      )
+    }
+    // No published reasons for this car and lap. Rather than an empty panel, say what the timing
+    // shows changed - labelled as exactly that, so it is never mistaken for the model's account.
+    // `note` is what the server said about the missing pack, for the advanced view.
+    if (fallback) {
+      const change = fallback.before != null && fallback.now != null ? fallback.now - fallback.before : null
+      return (
+        <section className="why single-col explain-card" aria-label={`What changed for ${fallback.name} at lap ${lap}`}>
+          <div className="why-text">
+            {kicker}
+            <h2 className="why-headline" style={{ '--team': colour }}>
+              <span className="why-bar" aria-hidden="true" />
+              {change == null
+                ? `${fallback.name} is on ${(fallback.now * 100).toFixed(1)}%`
+                : headline(fallback.name, { before: fallback.before, now: fallback.now, change })}
+              {change != null && Math.abs(change) >= 0.0005 && (
+                <span className={`why-d ${change >= 0 ? 'up' : 'down'}`}>{points(change)} pts</span>
+              )}
+            </h2>
+            <p className="why-deck">The model’s own reasons aren’t published for this lap. What the timing shows changed:</p>
+            {fallback.facts.length > 0
+              ? <ul className="explain-plain">{fallback.facts.map((line) => <li key={line}>{line}</li>)}</ul>
+              : <p className="small muted" style={{ paddingLeft: 14 }}>Nothing in the timing changed for this car since the lap before.</p>}
+            {familiar && note && <p className="small muted track-caption" style={{ paddingLeft: 14 }}>{note}</p>}
+          </div>
+        </section>
+      )
+    }
     return (
       <div className="why single-col">
         <div>{kicker}<div className="empty">{(familiar && note) || 'No explanation for this lap.'}</div></div>

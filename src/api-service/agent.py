@@ -531,6 +531,55 @@ def chat(messages: list[dict], tools: list[dict] | None, api_key: str) -> dict:
     raise AgentUpstreamError(last_error)
 
 
+# ---------- DeepSeek's in-text tool calls ----------
+#
+# DeepSeek is meant to return tool calls in the structured `tool_calls` field. Sometimes it writes
+# them into `content` instead, in its own markup:
+#
+#   <｜DSML｜function_calls> <｜DSML｜invoke name="get_prerace_forecast">
+#   <｜DSML｜parameter name="race_id" string="true">2026_23</｜DSML｜parameter> ...
+#
+# Read as an answer, that markup went straight to the chat window. These turn it back into the
+# tool calls it describes, or strip it where no tool may be called. The bar characters vary (ASCII
+# `|`, full-width `｜`, doubled), so only the `DSML` token and the tag names are relied on.
+
+_DSML_START = re.compile(r"[<＜]\s*[|｜]+\s*DSML", re.IGNORECASE)
+_DSML_INVOKE = re.compile(r'invoke\s+name\s*=\s*"([^"]+)"(.*?)(?=invoke\s+name\s*=|\Z)', re.DOTALL)
+_DSML_PARAM = re.compile(r'parameter\s+name\s*=\s*"([^"]+)"([^>]*)>(.*?)[<＜]', re.DOTALL)
+
+
+def dsml_tool_calls(text: str | None, round_number: int) -> list[dict]:
+    """Tool calls written as DSML markup in the message text, in the `tool_calls` shape."""
+    if not text or not _DSML_START.search(text):
+        return []
+    calls = []
+    for index, invoke in enumerate(_DSML_INVOKE.finditer(text)):
+        name, body = invoke.group(1).strip(), invoke.group(2)
+        args: dict[str, Any] = {}
+        for param in _DSML_PARAM.finditer(body):
+            key, attrs, raw = param.group(1).strip(), param.group(2), param.group(3).strip()
+            if 'string="true"' in attrs.replace(" ", ""):
+                args[key] = raw
+            else:
+                try:
+                    args[key] = json.loads(raw)
+                except json.JSONDecodeError:
+                    args[key] = raw
+        calls.append({
+            "id": f"dsml_{round_number}_{index}", "type": "function",
+            "function": {"name": name, "arguments": json.dumps(args)},
+        })  # fmt: skip
+    return calls
+
+
+def strip_dsml(text: str | None) -> str:
+    """The message text with any DSML block removed: the markup is never an answer."""
+    if not text:
+        return ""
+    match = _DSML_START.search(text)
+    return (text[: match.start()] if match else text).strip()
+
+
 # ---------- agent loop ----------
 
 
@@ -801,6 +850,12 @@ class RaceAgent:
             for k in usage:
                 usage[k] += int((response.get("usage") or {}).get(k, 0))
             calls = message.get("tool_calls") or []
+            # Tool calls written into the text are still tool calls, when tools were on offer.
+            if not calls and not (final_round or force_text):
+                written = dsml_tool_calls(message.get("content"), round_number)
+                if written:
+                    calls = written
+                    message = {**message, "content": strip_dsml(message.get("content")), "tool_calls": written}
             steps.append({
                 "kind": "llm", "title": f"Plan (round {round_number})",
                 "summary": (f"Calling {', '.join(c['function']['name'] for c in calls)}" if calls
@@ -810,7 +865,9 @@ class RaceAgent:
 
             # No tool calls means the LLM wrote its final answer
             if not calls:
-                answer = (message.get("content") or "").strip()
+                # Markup for a tool that could not be called here is dropped, never shown; if it was
+                # all there was, this becomes the empty-completion case below.
+                answer = strip_dsml(message.get("content"))
                 if not answer:
                     # Some reasoning endpoints occasionally exhaust the first completion without
                     # emitting visible `content`. Retry once as a short, tool-free answer instead

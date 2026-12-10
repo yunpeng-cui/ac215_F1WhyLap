@@ -68,7 +68,18 @@ ARTIFACT_ROOT = Path(os.getenv("WHYLAP_ARTIFACT_ROOT", REPO_ROOT / "data" / "art
 # Per-lap, per-driver explanation packs, one file per race and model. They sit beside the data
 # rather than under `data/artifacts` because they are generated from it and are large - ten
 # megabytes for one race and one model - so they are versioned with the data, not the code.
-EXPLANATION_ROOT = Path(os.getenv("WHYLAP_EXPLANATION_ROOT", REPO_ROOT.parent / "whylap-data" / "explanations"))
+#
+# Without the variable, the packs in this checkout are used when they are there - every deployment
+# (Dockerfile, docker-compose, Cloud Build, k8s, CI) already points at that directory. The old
+# sibling `whylap-data` folder is only the fallback: a local server defaulting to it served one
+# race's packs and left every other race with an empty reasons panel.
+_IN_REPO_EXPLANATIONS = REPO_ROOT / "data" / "artifacts" / "explanations"
+EXPLANATION_ROOT = Path(
+    os.getenv(
+        "WHYLAP_EXPLANATION_ROOT",
+        _IN_REPO_EXPLANATIONS if _IN_REPO_EXPLANATIONS.exists() else REPO_ROOT.parent / "whylap-data" / "explanations",
+    )
+)
 # Folder names match the model versions written by the trainers and published with `make publish`
 PRERACE_DIR = ARTIFACT_ROOT / os.getenv("PRERACE_MODEL_VERSION", "prerace-v0.5")
 INRACE_DIR = ARTIFACT_ROOT / os.getenv("INRACE_MODEL_VERSION", "inrace-logreg-v0.2")

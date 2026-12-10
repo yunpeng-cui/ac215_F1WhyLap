@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { api } from '../data/api.js'
+import { useAgentConfigured } from '../data/agentStatus.js'
 import { agentContext } from '../data/agentContext.js'
 import { detectEvents } from '../data/events.js'
 import { scrollToEnd } from '../data/scroll.js'
@@ -80,6 +81,8 @@ export default function RaceCommentary({
 }) {
   const [feed, setFeed] = useState([])
   const [enrich, setEnrich] = useState(true)
+  // Only embellish with the agent when the server has one: unknown (null) and absent both mean no.
+  const agentReady = useAgentConfigured() === true
   const [advanced] = useAdvanced()
   const previous = useRef(null)
   const lastLap = useRef(null)
@@ -187,7 +190,7 @@ export default function RaceCommentary({
 
     // Do not spend an LLM call inventing colour for a lap with no measured event. The state line
     // is already the complete, grounded account of that lap.
-    if (!events.length || !enrich || cached) return undefined
+    if (!events.length || !enrich || !agentReady || cached) return undefined
     const job = { id, key, lap: snapshot.lap, events, snapshot }
     if (why?.lap === snapshot.lap && why.lines?.length) {
       writeUp(job, why)
@@ -203,7 +206,7 @@ export default function RaceCommentary({
     return () => clearTimeout(timer)
     // Keyed on the lap, not on the snapshot object: the object is new on every poll, the lap is
     // what actually changed.
-  }, [snapshot?.sessionKey, snapshot?.lap, enabled, enrich, activeModel])  // eslint-disable-line react-hooks/exhaustive-deps
+  }, [snapshot?.sessionKey, snapshot?.lap, enabled, enrich, agentReady, activeModel])  // eslint-disable-line react-hooks/exhaustive-deps
 
   // The lap's SHAP explanation arrived: release a write-up that was waiting for it. It is not
   // printed under the line - the Why panel is where the explanation lives.
