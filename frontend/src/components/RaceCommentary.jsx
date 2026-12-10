@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { api } from '../data/api.js'
 import { useAgentConfigured } from '../data/agentStatus.js'
 import { agentContext } from '../data/agentContext.js'
-import { detectEvents } from '../data/events.js'
+import { detectEvents, outlookLine } from '../data/events.js'
 import { scrollToEnd } from '../data/scroll.js'
 import { useAdvanced } from '../data/mlFamiliarity.js'
 import Markdown from './Markdown.jsx'
@@ -182,7 +182,9 @@ export default function RaceCommentary({
     // A live feed should advance every completed lap. Eventful laps get the measured delta;
     // quiet laps get a compact state line instead of leaving L1 on screen for half a race.
     // One line, the lap's biggest change only: a feed that explains is a feed nobody reads.
-    const plain = events.length ? `${headline(mostImportant(events))}.` : steadySummary(snapshot)
+    // A quiet lap gets the most confident next-lap outlook if there is one (forecast, labelled so),
+    // otherwise the state line. Eventful laps are never displaced by a forecast.
+    const plain = events.length ? `${headline(mostImportant(events))}.` : (outlookLine(snapshot) || steadySummary(snapshot))
     setFeed((current) => [
       ...current,
       { id, lap: snapshot.lap, text: cached || plain, events: events.length ? [mostImportant(events)] : [], source: cached ? 'cached' : 'measured' },

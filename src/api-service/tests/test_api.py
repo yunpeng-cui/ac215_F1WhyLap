@@ -59,7 +59,7 @@ def test_catalog_uses_real_prerace_artifact():
     # than about the scored artifact, and both are false for far more races than are scored - the
     # page needs them separate so it can offer a race it can replay but cannot explain.
     assert set(body[0]["capabilities"]) == {
-        "preRace", "replay", "track", "explanations", "explainedModels",
+        "preRace", "replay", "track", "explanations", "explainedModels", "dynamics",
     }  # fmt: skip
     # The pre-race artifact is genuinely merged in, which is what this test is named for. Asserted
     # of the list and not of the newest race: the in-race models now reach further than the
@@ -421,3 +421,46 @@ def test_model_check_flags_a_model_that_lost_its_skill(capsys):
     severity = {ln["model_id"]: ln["severity"] for ln in lines}
     assert severity.pop("original") == "ERROR"
     assert set(severity.values()) == {"INFO"} and "ensemble" in severity
+
+
+# Race dynamics (next-lap forecasts): a forecast never carries its own outcome; the previous lap's
+# forecasts come back with what happened, and only once the requested lap has reached it.
+def test_dynamics_forecast_hides_outcome_until_reached():
+    if not main.dynamics_races():
+        pytest.skip("race-dynamics artifact not installed")
+    race = sorted(main.dynamics_races())[0]
+    body = client.get(f"/api/races/{race}/laps/10/dynamics")
+    assert body.status_code == 200
+    data = body.json()
+    assert data["status"] == "retrospective-lap-aligned"
+    assert data["trainedThrough"] == int(race[:4]) - 1  # out of sample: earlier seasons only
+    for driver in data["drivers"]:
+        assert driver["fromLap"] == 10 and driver["forLap"] == 11
+        assert "pitActual" not in driver
+        for target in ("lapTime", "gapToLeader", "gapToCarAhead"):
+            assert "actual" not in driver[target]
+    for driver in data["checked"]:
+        assert driver["fromLap"] == 9 and driver["forLap"] == 10
+        assert "actual" in driver["gapToLeader"]
+    assert {d["gapToCarAheadTrend"] for d in data["drivers"]} <= {None, "closing", "opening"}
+
+
+def test_dynamics_unknown_lap_and_unvalidated_intervals():
+    if not main.dynamics_races():
+        pytest.skip("race-dynamics artifact not installed")
+    race = sorted(main.dynamics_races())[0]
+    assert client.get(f"/api/races/{race}/laps/999/dynamics").status_code == 404
+    # Every replayable race is covered, but a season whose intervals were never validated (2026,
+    # inference only) must not send a range: no "low"/"high" and the interval label is null.
+    unvalidated = [r for r in main.dynamics_races() if r.startswith("2026_")]
+    if unvalidated:
+        data = client.get(f"/api/races/{unvalidated[0]}/laps/5/dynamics").json()
+        assert all(v is None for v in data["intervals"].values())
+        assert all("low" not in d["lapTime"] for d in data["drivers"])
+
+
+def test_dynamics_covers_every_replayable_race():
+    if not main.dynamics_races():
+        pytest.skip("race-dynamics artifact not installed")
+    replayable = {r["raceId"] for r in client.get("/api/races?task=inRace&model_id=inrace-condlogit-f0f1-v0.4").json()}
+    assert replayable <= main.dynamics_races()

@@ -498,6 +498,18 @@ input[type='checkbox'] { accent-color: var(--signal); }
 .dc-stats, .dc-probs { display: flex; flex-wrap: wrap; gap: 4px 12px; font-size: 11.5px; margin-top: 5px; color: var(--ink-2); }
 .dc-probs b, .dc-stats b { font-family: var(--mono); color: var(--ink); font-weight: 600; }
 .dc-down { color: var(--down); font-weight: 600; }
+/* Next-lap outlook (race dynamics): one quiet line under the probabilities */
+.dc-outlook { display: flex; flex-wrap: wrap; gap: 3px 10px; font-size: 11px; margin-top: 6px; padding-top: 5px; border-top: 1px solid var(--line); color: var(--ink-2); }
+.dc-outlook b { font-family: var(--mono); color: var(--ink); font-weight: 600; }
+.dc-outlook small { color: var(--ink-3); font-family: var(--mono); }
+.dc-ol-label { color: var(--ink-3); text-transform: uppercase; letter-spacing: .08em; font-size: 10px; }
+.dc-check { font-size: 10.5px; color: var(--ink-3); margin-top: 3px; }
+.dc-check b { font-family: var(--mono); color: var(--ink-2); }
+.dc-check .ok { color: var(--up); }
+.dc-check .miss { color: var(--warn); }
+.tw-trend { font-style: normal; font-size: 8px; margin-right: 4px; vertical-align: 1px; }
+.tw-trend.closing { color: var(--up); }
+.tw-trend.opening { color: var(--down); }
 .dc-tyre { color: var(--ink-3); }
 
 /* the older animated top-five list (still used by the unrouted Replay.jsx) */

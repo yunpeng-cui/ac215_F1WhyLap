@@ -1,0 +1,14 @@
+{
+ "lgbm": {
+  "lookback": 10,
+  "hidden": 64,
+  "dropout": 0.1,
+  "layers": 1,
+  "lr": 0.001,
+  "wd": 0.0001,
+  "tree": {
+   "num_leaves": 63,
+   "min_child_samples": 50
+  }
+ }
+}

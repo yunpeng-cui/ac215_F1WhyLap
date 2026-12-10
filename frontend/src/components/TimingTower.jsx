@@ -8,13 +8,23 @@ import { Card, DriverTag, pct } from './ui.jsx'
  * change when a lap completes, but it is twenty rows of seven cells, so re-rendering it with the
  * clock was costing about 90 ms several times a second and starving the animation.
  */
-function TimingTower({ drivers, lap, selectedId, onSelect }) {
+const lapTime = (s) => (s == null ? '—' : `${Math.floor(s / 60)}:${(s % 60).toFixed(1).padStart(4, '0')}`)
+// Gap to the car ahead now: + still behind it, − in front of it
+const sec = (v) => (v == null ? '—' : `${v < 0 ? '−' : '+'}${Math.abs(v).toFixed(1)}s`)
+
+function TimingTower({ drivers, lap, selectedId, onSelect, showOutlook = false }) {
   return (
     <Card title="Timing tower" right={<span className="small muted">Lap {lap} snapshot</span>}>
       <div className="table-scroll">
         <table className="table tight replay-table">
           <thead>
-            <tr><th>P</th><th title="Where the car started">Grid</th><th>Driver</th><th>Gap</th><th>Tyre</th><th>Stops</th><th>Win</th><th>Podium</th></tr>
+            <tr><th>P</th><th title="Where the car started">Grid</th><th>Driver</th><th>Gap</th><th>Tyre</th><th>Stops</th><th>Win</th><th>Podium</th>
+              {showOutlook && <>
+                <th title="Forecast lap time for the next lap (replay backtest, not live)">Next lap</th>
+                <th title="Forecast gap to the car ahead now, after the next lap; 80% range">To car ahead</th>
+                <th title="Chance of entering the pits next lap (weak signal)">Pit</th>
+              </>}
+            </tr>
           </thead>
           <tbody>
             {drivers.map((driver) => (
@@ -43,6 +53,15 @@ function TimingTower({ drivers, lap, selectedId, onSelect }) {
                 <td>{driver.stops ?? '—'}</td>
                 <td className="prob-value">{pct(driver.winProbability)}</td>
                 <td className="prob-value">{pct(driver.podiumProbability)}</td>
+                {showOutlook && (driver.outlook && !driver.outlook.neutral ? <>
+                  <td className="prob-value">{lapTime(driver.outlook.lapTime?.value)}</td>
+                  <td className="prob-value">
+                    {driver.outlook.aheadCode ? `${sec(driver.outlook.gapToCarAhead?.value)}` : '—'}
+                    {driver.outlook.gapToCarAhead?.low != null && driver.outlook.aheadCode
+                      ? <span className="small muted"> {sec(driver.outlook.gapToCarAhead.low)} to {sec(driver.outlook.gapToCarAhead.high)}</span> : null}
+                  </td>
+                  <td className="prob-value">{driver.outlook.pitNextLap == null ? '—' : pct(driver.outlook.pitNextLap)}</td>
+                </> : <><td>—</td><td>—</td><td>—</td></>)}
               </tr>
             ))}
           </tbody>

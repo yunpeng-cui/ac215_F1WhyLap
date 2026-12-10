@@ -1,0 +1,101 @@
+{
+ "name": "trackB-2025-confirmatory",
+ "written_at": "2026-12-10T00:17:16.961312+00:00",
+ "written_before_any_2025_read": true,
+ "authorised_by": "user, chat 2026-12-09 ('\u6253\u5f002025\u6d4btrackB')",
+ "code_sha256_at_freeze": "beca00c3fdb5648fbd4516f4144d79e5cb107935c33a3812f01f993afaf24dc6",
+ "git_at_freeze": {
+  "commit": "d16e354777779f2fa222eaba56add451401b8808",
+  "branch": "sia/prerace-expanding-backfill",
+  "dirty_files": 23
+ },
+ "opened_seasons": [
+  2025
+ ],
+ "still_sealed": [
+  2026
+ ],
+ "training": {
+  "races": "all 2018-2024 races in the dev copy (147)",
+  "inner_val": "last 8 races of 2024 (early stopping only)",
+  "preprocessing": "fit on inner-train races only",
+  "origin": "fixed: one fit, no 2025 information used for training or tuning"
+ },
+ "primary_model": {
+  "family": "lgbm",
+  "code_path": "wla.dynamics.run_lgbm",
+  "objective": "l1",
+  "params": {
+   "n_estimators": 1500,
+   "learning_rate": 0.05,
+   "num_leaves": 63,
+   "min_child_samples": 50,
+   "subsample": 0.7,
+   "subsample_freq": 1,
+   "colsample_bytree": 0.5,
+   "reg_lambda": 1.0,
+   "max_bin": 63,
+   "early_stopping": 50,
+   "lags": 3,
+   "seed": 17
+  },
+  "source": "configs/dynamics_selected.json (dev2023 selection)",
+  "selected_cfg": {
+   "lookback": 10,
+   "hidden": 64,
+   "dropout": 0.1,
+   "layers": 1,
+   "lr": 0.001,
+   "wd": 0.0001,
+   "tree": {
+    "num_leaves": 63,
+    "min_child_samples": 50
+   }
+  }
+ },
+ "baselines": [
+  "persistence",
+  "constant trend",
+  "ARX (wla.dynamics.run_arx, ridge alpha chosen on inner val)"
+ ],
+ "not_run": "LSTM/GRU/TFT/Kalman (lost to LightGBM on 2024 validation; not part of the confirmatory question)",
+ "targets": {
+  "primary_h1": [
+   "LapTimeRel",
+   "LapTimeSec",
+   "PaceRel3",
+   "GapToLeader",
+   "GapPairFixed"
+  ],
+  "diagnostic_h1": [
+   "GapToAhead"
+  ],
+  "secondary_horizons": [
+   3,
+   5
+  ],
+  "secondary_events_h1": [
+   "pit_entry (LightGBM vs prevalence)",
+   "pos_class (LightGBM vs prior)"
+  ]
+ },
+ "primary_hypothesis": "For each of the 5 primary targets at H=1, LightGBM per-race MAE is lower than persistence: paired race-bootstrap (5,000 draws) mean difference < 0 with the 99% CI (Bonferroni over 5 targets) entirely below 0.",
+ "success_rule": "Confirmed if all 5 primary targets meet the hypothesis; partially confirmed otherwise (report each target).",
+ "secondary": [
+  "LightGBM vs ARX per target (95% CI)",
+  "H=3/H=5 skill vs persistence",
+  "regime breakdown green/pit/neutral",
+  "80% interval coverage of the q0.1/q0.9 artifact trained on the same races (target |coverage-0.8| <= 0.05)",
+  "event metrics vs prevalence/prior"
+ ],
+ "validation_expectation_2024": {
+  "LapTimeRel": 0.195,
+  "LapTimeSec": 0.296,
+  "PaceRel3": 0.305,
+  "GapToLeader": 0.461,
+  "GapPairFixed": 0.255,
+  "GapToAhead": 0.142
+ },
+ "no_changes_after_unblinding": "No retuning, feature change or target redefinition after 2025 is read; anything extra is labelled exploratory.",
+ "snapshot_semantics": "retrospective lap-aligned (same as validation); not a live claim"
+}

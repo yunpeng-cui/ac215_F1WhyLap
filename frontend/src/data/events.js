@@ -159,3 +159,30 @@ export function summarise(events, snapshot) {
   if (!events.length) return `Lap ${snapshot.lap}: no change worth reporting.`
   return `Lap ${snapshot.lap}: ${events.map((e) => e.text).join('; ')}.`
 }
+
+// How close a battle has to be for its forecast to be worth a line (seconds to the car ahead now).
+const OUTLOOK_GAP = 3
+
+/**
+ * A forward-looking line for a quiet lap: the biggest confident closing forecast in a close fight.
+ *
+ * Deterministic, from the stored race-dynamics forecast only. "Confident" means the 80% range of
+ * the change excluded zero and no SC/VSC/red was out - the same rule as the tower arrow, which was
+ * right about the direction 93-95% of the time on 2025. Returns '' when nothing qualifies, so the
+ * caller keeps its ordinary state line.
+ */
+export function outlookLine(snapshot) {
+  const sec = (v) => `${Number(v).toFixed(1)}s`
+  const fights = (snapshot?.drivers || [])
+    .filter((d) => d.outlook && !d.outlook.neutral && d.outlook.gapToCarAheadTrend === 'closing' && d.outlook.aheadCode)
+    .map((d) => ({ d, g: d.outlook.gapToCarAhead }))
+    .filter(({ g }) => g?.now != null && g?.value != null && g.now <= OUTLOOK_GAP)
+  if (!fights.length) return ''
+  const { d, g } = fights.sort((a, b) => (a.g.value - a.g.now) - (b.g.value - b.g.now))[0]
+  const ahead = d.outlook.aheadCode
+  if (g.value < 0) {
+    return `Outlook: ${d.code} could get past ${ahead} next lap — the gap of ${sec(g.now)} is forecast to close completely.`
+  }
+  const range = g.low != null && g.high != null && g.low >= 0 ? ` (likely ${sec(g.low)}–${sec(g.high)})` : ''
+  return `Outlook: ${d.code} is forecast to close on ${ahead}, ${sec(g.now)} → ${sec(g.value)} next lap${range}.`
+}

@@ -659,7 +659,9 @@ def races(
     # true of 23 of the 24 offered here, and the page needs to be able to say so.
     explained = explained_races()
     by_model = explained_models()
+    dynamic = dynamics_races()
     for key, value in catalog.items():
+        value["capabilities"]["dynamics"] = key in dynamic
         value["capabilities"]["track"] = track_dir(key).exists()
         value["capabilities"]["explanations"] = key in explained
         value["capabilities"]["explainedModels"] = by_model.get(key, [])
@@ -897,6 +899,94 @@ def lap_snapshot(selected_race_id: str, lap: int, model_id: str = DEFAULT_INRACE
     top = max(drivers, key=lambda d: d["winProbability"] or 0)
     monitoring.log_prediction("inRace", model_id, selected_race_id, str(snapshot.iloc[0]["split"]), [top], lap=lap)
     return {"raceId": selected_race_id, "lap": lap, "modelId": model_id, "drivers": drivers}
+
+
+# === Race dynamics: next-lap forecasts (Track B, research/inrace-advanced) ===
+# Stored predictions only, like every other model here. Each season is forecast by a model
+# trained on earlier seasons. Forecasts issued at lap L describe lap L+1; the realised value of a
+# forecast is only returned once the requested lap has reached the lap it was about.
+DYNAMICS_DIR = ARTIFACT_ROOT / os.getenv("DYNAMICS_MODEL_VERSION", "dynamics-lgbm-v0.1")
+DYNAMICS_TARGETS = ("lapTime", "gapToLeader", "gapToCarAhead")
+
+
+@lru_cache(maxsize=1)
+def load_dynamics() -> tuple[pd.DataFrame, dict]:
+    path = DYNAMICS_DIR / "predictions.parquet"
+    if not path.exists():
+        raise HTTPException(503, "race-dynamics forecasts are not installed")
+    required = {"Season", "Round", "LapNumber", "DriverId", "Driver", "aheadDriverId", "neutralNow",
+                "pitNextLap", "gapToCarAheadTrend"} | {f"{t}{s}" for t in DYNAMICS_TARGETS
+                                                      for s in ("Now", "Pred", "Low", "High", "Actual")}  # fmt: skip
+    df = require_columns(pd.read_parquet(path), required, "race-dynamics")
+    if df.duplicated(["Season", "Round", "LapNumber", "DriverId"]).any():
+        raise HTTPException(503, "race-dynamics artifact contains duplicate race-lap-driver keys")
+    manifest_path = DYNAMICS_DIR / "manifest.json"
+    manifest = json.loads(manifest_path.read_text()) if manifest_path.exists() else {}
+    return df, manifest
+
+
+def dynamics_races() -> set[str]:
+    try:
+        df, _ = load_dynamics()
+    except HTTPException:
+        return set()
+    return {race_id(s, r) for s, r in df[["Season", "Round"]].drop_duplicates().itertuples(index=False)}
+
+
+def _forecast(row, target: str, show_interval: bool, with_actual: bool) -> dict:
+    item = {"now": clean(getattr(row, f"{target}Now")), "value": clean(getattr(row, f"{target}Pred"))}
+    if show_interval:
+        item["low"] = clean(getattr(row, f"{target}Low"))
+        item["high"] = clean(getattr(row, f"{target}High"))
+    if with_actual:
+        item["actual"] = clean(getattr(row, f"{target}Actual"))
+    return item
+
+
+# Next-lap forecasts issued at the end of one lap, plus how the previous lap's forecasts turned out
+@app.get("/api/races/{selected_race_id}/laps/{lap}/dynamics")
+def lap_dynamics(selected_race_id: str, lap: int):
+    df, manifest = load_dynamics()
+    rows = race_rows(df, selected_race_id)
+    season = int(rows["Season"].iloc[0])
+    validated = manifest.get("intervals", {}).get(str(season), {})
+    shown = {t: bool(validated.get(t, {}).get("shown")) for t in DYNAMICS_TARGETS}
+
+    def drivers_at(source_lap: int, with_actual: bool) -> list[dict]:
+        out = []
+        for row in rows[rows["LapNumber"] == source_lap].itertuples(index=False):
+            item = {
+                "driverId": str(row.DriverId),
+                "code": str(row.Driver),
+                "fromLap": source_lap,
+                "forLap": source_lap + 1,
+                # Safety car, VSC or red flag at the forecast lap: the model has almost no skill there
+                "neutral": bool(row.neutralNow),
+                "aheadDriverId": clean(row.aheadDriverId),
+                "gapToCarAheadTrend": clean(row.gapToCarAheadTrend),
+                "pitNextLap": clean(row.pitNextLap),
+            }
+            item.update({t: _forecast(row, t, shown[t], with_actual) for t in DYNAMICS_TARGETS})
+            if with_actual:
+                item["pitActual"] = clean(row.pitActual) if hasattr(row, "pitActual") else None
+            out.append(item)
+        return out
+
+    current = drivers_at(lap, with_actual=False)  # about lap+1: nothing realised is returned
+    if not current:
+        raise HTTPException(404, f"lap {lap} has no dynamics forecast for {selected_race_id}")
+    return {
+        "raceId": selected_race_id,
+        "lap": lap,
+        "modelId": manifest.get("modelId", DYNAMICS_DIR.name),
+        "status": manifest.get("status", "retrospective-lap-aligned"),
+        "trainedThrough": season - 1,
+        "units": manifest.get("targets", {}),
+        "intervals": {t: ("80%" if shown[t] else None) for t in DYNAMICS_TARGETS},
+        "drivers": current,
+        # forecasts issued at lap-1 about this lap, with what actually happened (both <= lap)
+        "checked": drivers_at(lap - 1, with_actual=True) if lap > 1 else [],
+    }
 
 
 def race_key(race_id: str) -> tuple[int, int]:

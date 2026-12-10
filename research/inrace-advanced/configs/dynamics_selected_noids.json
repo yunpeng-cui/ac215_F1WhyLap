@@ -1,0 +1,29 @@
+{
+ "gru": {
+  "lookback": 10,
+  "hidden": 64,
+  "dropout": 0.2,
+  "layers": 1,
+  "lr": 0.001,
+  "wd": 0.0001,
+  "use_ids": false
+ },
+ "lstm": {
+  "lookback": 10,
+  "hidden": 64,
+  "dropout": 0.2,
+  "layers": 1,
+  "lr": 0.001,
+  "wd": 0.0001,
+  "use_ids": false
+ },
+ "tft": {
+  "lookback": 10,
+  "hidden": 64,
+  "dropout": 0.2,
+  "layers": 1,
+  "lr": 0.001,
+  "wd": 0.0001,
+  "use_ids": false
+ }
+}

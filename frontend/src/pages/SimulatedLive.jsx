@@ -245,20 +245,32 @@ export default function SimulatedLive() {
     })
   }, [uiTick, crossings, maxLap, playing, track, firstAvailableLap])
 
+  const hasDynamics = Boolean(race?.capabilities?.dynamics)
+
   // One lap, from every release model, assembled into the shape the live page's components read.
   // Each model is a separate request because each has its own exported predictions; they are the
   // same lap of the same race, so merging them is a join on driver id and nothing more.
   useEffect(() => {
     if (!raceId || !lap || !comparable.length) return undefined
     const controller = new AbortController()
-    Promise.all(comparable.map((id) => api.lap(raceId, lap, id, { signal: controller.signal })
+    // Next-lap outlook (race dynamics), fetched with the lap so the tower, the card and the
+    // commentary all describe the same moment. Optional: a race without it simply shows none.
+    const outlookRequest = hasDynamics
+      ? api.dynamics(raceId, lap, { signal: controller.signal })
+        .catch((e) => { if (e.name === 'AbortError') throw e; return null })
+      : Promise.resolve(null)
+    Promise.all([Promise.all(comparable.map((id) => api.lap(raceId, lap, id, { signal: controller.signal })
       .then((value) => [id, value])
-      .catch((e) => { if (e.name === 'AbortError') throw e; return [id, null] })))
-      .then((pairs) => {
+      .catch((e) => { if (e.name === 'AbortError') throw e; return [id, null] }))), outlookRequest])
+      .then(([pairs, outlook]) => {
         const found = pairs.filter(([, v]) => v)
         if (!found.length) return
         const primary = found.find(([id]) => id === inRaceModelId) || found[0]
         const byModel = new Map(found.map(([id, v]) => [id, new Map(v.drivers.map((d) => [d.driverId, d]))]))
+        const codeOf = new Map(primary[1].drivers.map((d) => [d.driverId, d.code]))
+        const withAhead = (f) => (f ? { ...f, aheadCode: codeOf.get(f.aheadDriverId) || null, trainedThrough: outlook.trainedThrough } : null)
+        const outlookBy = new Map((outlook?.drivers || []).map((f) => [f.driverId, withAhead(f)]))
+        const checkedBy = new Map((outlook?.checked || []).map((f) => [f.driverId, withAhead(f)]))
         const drivers = primary[1].drivers
           .slice()
           .sort((a, b) => (a.position ?? 99) - (b.position ?? 99))
@@ -267,6 +279,8 @@ export default function SimulatedLive() {
             order: index + 1,
             lap,
             lapsDown: 0,
+            outlook: outlookBy.get(d.driverId) || null,
+            checked: checkedBy.get(d.driverId) || null,
             winProbabilityBy: Object.fromEntries(
               found.map(([id]) => [shortName(id), byModel.get(id)?.get(d.driverId)?.winProbability]).filter(([, v]) => v != null),
             ),
@@ -295,7 +309,7 @@ export default function SimulatedLive() {
       })
       .catch(() => { /* superseded by the next lap */ })
     return () => controller.abort()
-  }, [raceId, lap, comparable, inRaceModelId, race?.name, maxLap])
+  }, [raceId, lap, comparable, inRaceModelId, race?.name, maxLap, hasDynamics])
 
   const activeShort = shortName(inRaceModelId)
   // The lap the reasons are about: the race lap, or an earlier one being read back.
@@ -469,6 +483,11 @@ export default function SimulatedLive() {
           pitted: Boolean(earlier && row.stops > earlier.stops),
           winProbability: row.winProbability ?? null,
           winDelta: row.winProbability != null && earlier?.winProbability != null ? row.winProbability - earlier.winProbability : null,
+          // Shown only when the model is confident (80% range excludes no change) and no SC/VSC/red
+          gapTrend: row.outlook?.gapToCarAheadTrend || null,
+          gapOutlook: row.outlook?.gapToCarAheadTrend
+            ? { ...row.outlook.gapToCarAhead, aheadCode: row.outlook.aheadCode }
+            : null,
         }
       })
     }
@@ -573,6 +592,7 @@ export default function SimulatedLive() {
           moverId={mover?.driverId} lap={lap}
           note={lap
             ? `Order, gaps, tyres and win chance from lap ${lap} timing. Δ is the change since lap ${laps.at(-2)?.lap ?? '—'}, in points.`
+              + (hasDynamics ? ' ▲/▼: next-lap forecast of closing on / losing ground to the car ahead, shown only when the model is confident.' : '')
             : 'Grid order. Win chances are the pre-race forecast until the first lap is scored.'} />
       </aside>
 
@@ -746,7 +766,8 @@ export default function SimulatedLive() {
             onPick={(driverId, picked) => { setSelected(driverId); setInspect(picked === lap ? null : picked); setDrawer(null) }} />
         )}
         {drawer === 'timing' && (snapshot
-          ? <TimingTower drivers={snapshot.drivers} lap={lap} selectedId={selected} onSelect={setSelected} />
+          ? <TimingTower drivers={snapshot.drivers} lap={lap} selectedId={selected} onSelect={setSelected}
+              showOutlook={advanced && hasDynamics} />
           : <div className="empty">Timing starts with the first completed lap.</div>)}
       </div>
     )}

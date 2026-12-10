@@ -11,6 +11,17 @@ export const COMPOUND = {
 
 const winText = (p) => (p == null ? '—' : p < 0.001 ? '<0.1' : p > 0.999 && p < 1 ? '>99.9' : (p * 100).toFixed(1))
 const deltaText = (d) => `${d >= 0 ? '+' : '−'}${Math.abs(d * 100).toFixed(1)}`
+// + still behind the car ahead, − in front of it
+const sec = (v) => (v == null ? '—' : `${v < 0 ? '−' : '+'}${Math.abs(v).toFixed(1)}s`)
+// The next-lap outlook behind a tower arrow, in one sentence. Forecast, not a promise.
+const trendTitle = (r) => {
+  const g = r.gapOutlook
+  const who = g?.aheadCode || 'the car ahead'
+  const verb = r.gapTrend === 'closing' ? 'closing on' : 'losing ground to'
+  if (!g) return `Next lap: ${verb} ${who}`
+  const range = g.low != null && g.high != null ? ` (likely ${sec(g.low)} to ${sec(g.high)}; − means in front)` : ''
+  return `Next-lap forecast: ${verb} ${who}, gap ${sec(g.now)} → ${sec(g.value)}${range}`
+}
 
 /**
  * The whole field in one list: running order and the model's win chance side by side.
@@ -53,7 +64,14 @@ function FieldTower({ rows, selectedId, onSelect, moverId, lap, note, label = 'R
                   {r.tyreLife == null ? '' : Math.round(r.tyreLife)}
                   {r.pitted && <em>PIT</em>}
                 </span>
-                <span className="tw-gap">{r.position === 1 ? '—' : r.gapToLeader == null ? '' : `+${Number(r.gapToLeader).toFixed(1)}`}</span>
+                <span className="tw-gap">
+                  {r.gapTrend && (
+                    <i className={`tw-trend ${r.gapTrend}`}
+                      title={trendTitle(r)}
+                      aria-label={trendTitle(r)}>{r.gapTrend === 'closing' ? '▲' : '▼'}</i>
+                  )}
+                  {r.position === 1 ? '—' : r.gapToLeader == null ? '' : `+${Number(r.gapToLeader).toFixed(1)}`}
+                </span>
                 <span className="tw-win">
                   <span className="tw-winbar" style={{ width: `${((r.winProbability ?? 0) / max) * 100}%`, background: r.colour || '#888' }} />
                   <span className="tw-winnum">{winText(r.winProbability)}</span>
