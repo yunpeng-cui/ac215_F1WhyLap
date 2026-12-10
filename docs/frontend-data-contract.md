@@ -19,6 +19,7 @@ The React app consumes only the read-only HTTP API. It never imports Parquet, mo
 | GET /api/races/{raceId}/results?context=historical-analysis | Explicit historical outcome request | Called only after the actual-results switch |
 | GET /api/races/{raceId}/laps | Available lap numbers | No future track state or outcome |
 | GET /api/races/{raceId}/laps/{lap} | One allowlisted timing/probability snapshot | No target or final-result fields |
+| GET /api/races/{raceId}/laps/{lap}/dynamics | Next-lap forecasts issued at `lap` (lap time s, gap to leader s, gap to the car ahead s with 80% range when validated, pit-entry probability, confident closing/opening trend) and `checked`: the forecasts issued at `lap-1` with their realised values | Forecasts for `lap+1` never carry realised values; realised values only for laps ≤ `lap`. Stored predictions from `data/artifacts/dynamics-lgbm-v0.1`, each season forecast by a model trained on earlier seasons; status `retrospective-lap-aligned` (replay only, not live). Races without the artifact: 404 and `capabilities.dynamics = false` |
 | GET /api/races/{raceId}/drivers/{driverId}/probs?through_lap=N | One driver's revealed probability history | through_lap is required; rows are <= N |
 | GET /api/races/{raceId}/explanation?lap=N&driver_id=...&model_id=... | Why one driver's win probability is what it is at lap N: `plain` sentences, SHAP `factors`, the `shap` summary, and the technical `lines` | Built from laps N-1 and N only |
 | GET /api/evaluation?... | Aggregate exported metrics | No race outcomes enter replay state |

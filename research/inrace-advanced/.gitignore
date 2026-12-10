@@ -1,0 +1,9 @@
+.venv/
+results/**/predictions/
+results/**/checkpoints/
+results/**/*.parquet
+artifacts/**/*.pt
+artifacts/**/*.parquet
+scratch_*.py
+/results
+/artifacts

@@ -1,0 +1,56 @@
+{
+ "gnn": {
+  "lookback": 10,
+  "hidden": 64,
+  "dropout": 0.2,
+  "layers": 1,
+  "lr": 0.001,
+  "wd": 0.0001,
+  "use_ids": false
+ },
+ "gru": {
+  "lookback": 5,
+  "hidden": 64,
+  "dropout": 0.1,
+  "layers": 1,
+  "lr": 0.001,
+  "wd": 0.0001,
+  "use_ids": false
+ },
+ "lstm": {
+  "lookback": 10,
+  "hidden": 64,
+  "dropout": 0.1,
+  "layers": 1,
+  "lr": 0.0003,
+  "wd": 0.0001,
+  "use_ids": false
+ },
+ "mlp_current": {
+  "lookback": 10,
+  "hidden": 64,
+  "dropout": 0.2,
+  "layers": 1,
+  "lr": 0.001,
+  "wd": 0.0001,
+  "use_ids": false
+ },
+ "mlp_flat": {
+  "lookback": 5,
+  "hidden": 32,
+  "dropout": 0.1,
+  "layers": 1,
+  "lr": 0.001,
+  "wd": 0.0001,
+  "use_ids": false
+ },
+ "transformer": {
+  "lookback": 5,
+  "hidden": 32,
+  "dropout": 0.1,
+  "layers": 1,
+  "lr": 0.001,
+  "wd": 0.0001,
+  "use_ids": false
+ }
+}

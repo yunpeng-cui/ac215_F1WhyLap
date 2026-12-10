@@ -51,6 +51,10 @@ export const api = {
     request(`/races/${encodeURIComponent(raceId)}/laps?model_id=${encodeURIComponent(modelId)}`, options),
   lap: (raceId, lap, modelId, options) =>
     request(`/races/${encodeURIComponent(raceId)}/laps/${lap}?model_id=${encodeURIComponent(modelId)}`, options),
+  // Next-lap forecasts issued at the end of `lap` (race dynamics), plus last lap's forecasts with
+  // what happened. Retrospective replay only; races without the capability answer 404.
+  dynamics: (raceId, lap, options) =>
+    request(`/races/${encodeURIComponent(raceId)}/laps/${lap}/dynamics`, options),
   history: (raceId, driverId, throughLap, modelId, options) =>
     request(
       `/races/${encodeURIComponent(raceId)}/drivers/${encodeURIComponent(driverId)}/probs` +

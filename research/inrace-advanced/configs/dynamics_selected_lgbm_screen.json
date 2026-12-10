@@ -1,0 +1,64 @@
+{
+ "source_run": "results/B-dev2023-lgbm",
+ "criterion": "lower is better",
+ "table": {
+  "lgbm": [
+   {
+    "cfg": "tree_num_leaves63_min_child_samples50",
+    "mean": 0.7076231147360474,
+    "sd": 0.003798910283678736,
+    "n_jobs": 2,
+    "complete": true
+   },
+   {
+    "cfg": "tree_num_leaves31_min_child_samples50",
+    "mean": 0.708096200119291,
+    "sd": 0.004808994695001012,
+    "n_jobs": 2,
+    "complete": true
+   },
+   {
+    "cfg": "tree_num_leaves15_min_child_samples50",
+    "mean": 0.7093799604664515,
+    "sd": 0.0056975914653346615,
+    "n_jobs": 2,
+    "complete": true
+   },
+   {
+    "cfg": "tree_num_leaves31_min_child_samples100_learning_rate0.02",
+    "mean": 0.710747203425506,
+    "sd": 0.0038573618671559617,
+    "n_jobs": 2,
+    "complete": true
+   },
+   {
+    "cfg": "tree_num_leaves31_min_child_samples100_tree_lags6",
+    "mean": 0.7116904374505573,
+    "sd": 0.005354778919135328,
+    "n_jobs": 2,
+    "complete": true
+   },
+   {
+    "cfg": "tree_num_leaves63_min_child_samples200",
+    "mean": 0.7129891849919548,
+    "sd": 0.003571149499169035,
+    "n_jobs": 2,
+    "complete": true
+   },
+   {
+    "cfg": "tree_num_leaves31_min_child_samples200",
+    "mean": 0.7149960024067414,
+    "sd": 0.004769100338386734,
+    "n_jobs": 2,
+    "complete": true
+   },
+   {
+    "cfg": "tree_num_leaves15_min_child_samples200",
+    "mean": 0.715940675525056,
+    "sd": 0.005096565519196128,
+    "n_jobs": 2,
+    "complete": true
+   }
+  ]
+ }
+}

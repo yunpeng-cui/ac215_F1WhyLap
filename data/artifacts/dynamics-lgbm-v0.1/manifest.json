@@ -1,0 +1,98 @@
+{
+ "modelId": "dynamics-lgbm-v0.1",
+ "builtAt": "2026-12-10T01:43:03.611507+00:00",
+ "task": "raceDynamics",
+ "horizonLaps": 1,
+ "status": "retrospective-lap-aligned",
+ "model": "LightGBM per target (L1 point + q0.1/q0.9), LightGBM pit-entry classifier",
+ "trainedThrough": {
+  "2024": 2023,
+  "2025": 2024,
+  "2026": 2025
+ },
+ "seasons": [
+  2024,
+  2025,
+  2026
+ ],
+ "evaluatedSeasons": [
+  2024,
+  2025
+ ],
+ "inferenceOnlySeasons": [
+  2026
+ ],
+ "dataSource": [
+  "data\\processed\\v0.2\\inrace.parquet",
+  "data\\processed\\v0.3\\inrace.parquet"
+ ],
+ "targets": {
+  "lapTime": "seconds (raw FastF1 LapTime)",
+  "gapToLeader": "seconds behind the leader at the line (capped at 180 in processing)",
+  "gapToCarAhead": "seconds to the car that is directly ahead at lap t, measured at t+h",
+  "pitNextLap": "probability"
+ },
+ "intervals": {
+  "2024": {
+   "lapTime": {
+    "coverage_80": 0.7768559962957247,
+    "shown": true
+   },
+   "gapToLeader": {
+    "coverage_80": 0.8039615384615385,
+    "shown": true
+   },
+   "gapToCarAhead": {
+    "coverage_80": 0.7820528480110744,
+    "shown": true
+   }
+  },
+  "2025": {
+   "lapTime": {
+    "coverage_80": 0.8346861471861472,
+    "shown": true
+   },
+   "gapToLeader": {
+    "coverage_80": 0.8145730958230958,
+    "shown": true
+   },
+   "gapToCarAhead": {
+    "coverage_80": 0.7993822142741017,
+    "shown": true
+   }
+  },
+  "2026": {
+   "lapTime": {
+    "coverage_80": null,
+    "shown": false,
+    "note": "inference only; unvalidated"
+   },
+   "gapToLeader": {
+    "coverage_80": null,
+    "shown": false,
+    "note": "inference only; unvalidated"
+   },
+   "gapToCarAhead": {
+    "coverage_80": null,
+    "shown": false,
+    "note": "inference only; unvalidated"
+   }
+  }
+ },
+ "trendRule": "gapToCarAheadTrend set only when the 80% interval of the change excludes 0 and no SC/VSC/red is active",
+ "rows": 79921,
+ "races": 71,
+ "sha256": "034fb6c17462c800c928de62b200ce287fa1021d0261619c050ea068eec406db",
+ "source": {
+  "research": "research/inrace-advanced",
+  "code_sha256": "713202d10a89c76cd21c6ebbddb146b76e1820213091b3f459ed90bee39b3f16",
+  "confirmatory_2025": "research/inrace-advanced/results/B-test2025-frozen"
+ },
+ "models": {
+  "2024": "models/trained-through-2023",
+  "2025": "models/trained-through-2024",
+  "2026": "models/trained-through-2025",
+  "format": "LightGBM text boosters per target ({target}__point/q0.1/q0.9.txt) + preprocessor.json + meta.json; load with research/inrace-advanced wla.inference.DynamicsForecaster.load",
+  "pit_classifier": "not stored: refit per season inside export_dynamics.py (its probabilities are in predictions.parquet)"
+ }
+}
