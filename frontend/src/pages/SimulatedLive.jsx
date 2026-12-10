@@ -2,16 +2,18 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { useApp } from '../App.jsx'
 import { api } from '../data/api.js'
-import { AdvancedToggle, Card, Loading, Notice } from '../components/ui.jsx'
+import { AdvancedToggle, Notice, Loading, teamColor } from '../components/ui.jsx'
 import TimingTower from '../components/TimingTower.jsx'
 import ProbabilityChart from '../components/ProbabilityChart.jsx'
-import ModelSwitch, { modelName } from '../components/ModelSwitch.jsx'
+import ModelSwitch from '../components/ModelSwitch.jsx'
 import Explanations from '../components/Explanations.jsx'
 import RaceCommentary from '../components/RaceCommentary.jsx'
 import TrackMap from '../components/TrackMap.jsx'
-import RunningOrder from '../components/RunningOrder.jsx'
 import DriverCard from '../components/DriverCard.jsx'
 import RaceChat from '../components/RaceChat.jsx'
+import FieldTower from '../components/FieldTower.jsx'
+import LapRail, { keyMoments } from '../components/LapRail.jsx'
+import RaceGrid from '../components/RaceGrid.jsx'
 import { ProgressBuffer, lapCrossings, clock } from '../data/replay.js'
 import StartLights from '../components/StartLights.jsx'
 import { explainable, useAdvanced } from '../data/mlFamiliarity.js'
@@ -22,32 +24,26 @@ import { explainable, useAdvanced } from '../data/mlFamiliarity.js'
 const SPEEDS = [1, 2, 4, 8]
 // Seconds of race time to keep fetched ahead of the playhead, so the cars never run out of road.
 const LOOKAHEAD_S = 180
+const CHART_CARS = 5
 
 /**
- * A finished race, played forward one lap at a time, with the live page's commentary and chat.
+ * A finished race, played forward one lap at a time, as one workspace: the field on the left, the
+ * probability curve over the reasons in the middle, the track, commentary and the Race Agent on the
+ * right. What is happening, who is likely to win and why the model moved are all on one screen.
  *
- * It exists because the live path can only be exercised when a session happens to be running,
- * and because the thing worth demonstrating - the models disagreeing, and explaining themselves
- * as a race develops - is easier to see on a race whose shape is already interesting.
+ * What it is NOT is a scrubber. The race clock only runs forward and the page only ever holds what
+ * it would have known at this lap. Two things look backwards, and both stay inside what has already
+ * been revealed: selecting an earlier lap (on the lap rail, the curve or the whole-race grid) reads
+ * that lap's reasons again without moving the clock, and the whole-race grid draws only laps played.
  *
- * What it is NOT is a second replay. There is no scrubber and no jumping: the page only ever
- * knows what it would have known at this lap, and watching it arrive at a lap rather than
- * landing on one is the thing being demonstrated.
- *
- * That is a choice about what this page is, not the mechanism that keeps the agent honest - a
- * scrubber was added here once and taken out again, and the distinction is worth stating so the
- * argument need not be had a third time. The gate is `visible_through_lap()` in the API's tool
- * layer, it is driven by the lap counter below, and `replay` has always been one of the gated
- * modes while having a scrubber of its own. Moving a playhead cannot escape it: what a response
- * may contain is bounded by the lap asked for, which is what ADR-002 is about. The real live
- * session is refused outright by the same layer, because it is a different race and answering
- * from it would be confidently wrong.
- *
- * The components are the live page's. The clock is the only thing this file adds.
+ * That is a choice about what this page is, not the mechanism that keeps the agent honest. The gate
+ * is `visible_through_lap()` in the API's tool layer, driven by the lap counter below, and the
+ * context the agent receives is always the race lap - never a lap being looked back at. What a
+ * response may contain is bounded by the lap asked for, which is what ADR-002 is about.
  */
 export default function SimulatedLive() {
   const {
-    races, raceId, changeRace, inRaceModelId, setInRaceModelId, playbackSpeed, setPlaybackSpeed,
+    races, raceId, changeRace, preRaceModelId, inRaceModelId, setInRaceModelId, playbackSpeed, setPlaybackSpeed,
   } = useApp()
   const [advanced] = useAdvanced()
   const [models, setModels] = useState([])
@@ -67,7 +63,12 @@ export default function SimulatedLive() {
   const [explanations, setExplanations] = useState({})
   const [explainNote, setExplainNote] = useState('')
   const [error, setError] = useState('')
+  const [metric, setMetric] = useState('win')
+  // A lap already played that the viewer is reading back. Never moves the race clock.
+  const [inspect, setInspect] = useState(null)
+  const [drawer, setDrawer] = useState(null)
   const history = useRef([])
+  const chatInput = useRef(null)
 
   useEffect(() => { api.models('inRace').then(setModels).catch(() => {}) }, [])
 
@@ -89,18 +90,15 @@ export default function SimulatedLive() {
         )
         // Predictions from every release model are the requirement; a continuous track artifact
         // is not. Without one a race still has per-lap probabilities, commentary and a gated
-        // agent - it is stepped by lap instead of animated, and the option says so. Requiring a
-        // track here made a missing artifact look like a missing race: 2024 round 22 has
-        // predictions and explanations and simply never had its track built.
+        // agent - it is stepped by lap instead of animated, and the option says so.
         setPlayable((lists[0] || []).filter((item) => shared.has(item.raceId)))
       })
       .catch((e) => e.name !== 'AbortError' && setError(e.message))
     return () => controller.abort()
   }, [comparable])
 
-  // Move to a fully supported session if the app-wide race selector currently names a race that
-  // has no continuous track artifact. Prefer an explanation pack, but do not require one:
-  // deterministic commentary and the gated Agent still work from the lap snapshots.
+  // Move to a fully supported session if the app-wide race selector currently names a race these
+  // models did not score. Prefer an explanation pack, but do not require one.
   useEffect(() => {
     if (!playable.length) return
     if (playable.some((item) => item.raceId === raceId)) return
@@ -115,11 +113,11 @@ export default function SimulatedLive() {
     setPreRace(null)
     if (!raceId) return undefined
     const controller = new AbortController()
-    api.prerace(raceId, 'expanded', { signal: controller.signal })
+    api.prerace(raceId, preRaceModelId || 'expanded', { signal: controller.signal })
       .then(setPreRace)
       .catch((e) => { if (e.name !== 'AbortError') setPreRace(null) })
     return () => controller.abort()
-  }, [raceId])
+  }, [raceId, preRaceModelId])
 
   // Which laps this race has predictions for. Also the end of the session.
   useEffect(() => {
@@ -138,9 +136,9 @@ export default function SimulatedLive() {
     return () => controller.abort()
   }, [raceId, comparable])
 
-  // Changing race restarts the session from lap 1 and throws away everything the old one said.
+  // Changing race restarts the session from the grid and throws away everything the old one said.
   // Carrying a chart or a commentary feed across races would put one race's words beside
-  // another's numbers, which is the same failure the replay panel guards against.
+  // another's numbers.
   useEffect(() => {
     setLap(0)
     setPlaying(false)
@@ -150,15 +148,15 @@ export default function SimulatedLive() {
     setSelected('')
     setHovered(null)
     setOrder([])
+    setInspect(null)
+    setDrawer(null)
     history.current = []
   }, [raceId])
 
   // ---------- the track, and the clock that drives everything ----------
   //
-  // Race time is the primary clock and the lap counter is derived from it, rather than the other
-  // way round. That is how a race actually reads - the cars move continuously and the lap ticks
-  // over when somebody crosses the line - and it is the only ordering that lets the track
-  // animation and the lap number come from one source instead of being kept in step by hand.
+  // Race time is the primary clock and the lap counter is derived from it: the cars move
+  // continuously and the lap ticks over when somebody crosses the line.
 
   const [track, setTrack] = useState(null)
   const [buffered, setBuffered] = useState(0)
@@ -186,14 +184,10 @@ export default function SimulatedLive() {
     return () => { cancelled = true }
   }, [raceId])
 
-  // Keep the road ahead fetched. Only ever up to where the playhead has reached plus a margin,
-  // which is what keeps this honest: the page is never holding positions from later in the race.
+  // Keep the road ahead fetched - only ever up to the playhead plus a margin, so the page is never
+  // holding positions from later in the race.
   useEffect(() => {
     if (!track || !buffer.current) return undefined
-    // `buffered` is read off the buffer on every tick rather than set from the fetch's promise.
-    // The race can change while a fetch is in flight - the page moves itself to a race these
-    // models cover - and then the promise resolves against a buffer that has been replaced, so
-    // the count it reported was for something that no longer existed and the map stayed empty.
     const id = setInterval(() => {
       const current = buffer.current
       if (!current) return
@@ -239,13 +233,11 @@ export default function SimulatedLive() {
   useEffect(() => {
     if (!track || !crossings.length) return
     // `crossings` contains completion times: zero crossings means pre-start/lap 1 in progress,
-    // not a completed lap-1 snapshot. The previous +1 exposed L1 before lights out.
+    // not a completed lap-1 snapshot.
     const reached = crossings.filter((t) => t <= nowRef.current).length
     setLap((current) => {
       const available = reached >= firstAvailableLap ? reached : 0
-      // The lap never goes backwards even if `crossings` briefly shortens: it is recomputed
-      // whenever the buffer grows, and a counter that ticked back down because a fetch was in
-      // flight would be a bug on screen.
+      // The lap never goes backwards even if `crossings` briefly shortens while a fetch is in flight.
       const next = Math.min(Math.max(current, available), maxLap || available)
       if (next >= (maxLap || next) && playing) setPlaying(false)
       return next
@@ -304,47 +296,61 @@ export default function SimulatedLive() {
     return () => controller.abort()
   }, [raceId, lap, comparable, inRaceModelId, race?.name, maxLap])
 
-  // The reasons, for whichever car the selected model currently rates highest.
-  const favourite = snapshot?.drivers?.slice().sort(
-    (a, b) => (b.winProbability ?? 0) - (a.winProbability ?? 0),
-  )[0]
+  const activeShort = shortName(inRaceModelId)
+  // The lap the reasons are about: the race lap, or an earlier one being read back.
+  const whyLap = inspect && inspect < lap ? inspect : lap
+  const whyRows = laps.find((row) => row.lap === whyLap)?.drivers || snapshot?.drivers || []
+  const favouriteAt = (rows) => rows.slice().sort((a, b) => (b.winProbability ?? 0) - (a.winProbability ?? 0))[0]
+  const favourite = favouriteAt(snapshot?.drivers || [])
+  // Whose reasons: the car the viewer picked, or the model's favourite at that lap.
+  const whyDriverId = (selected && whyRows.some((d) => d.driverId === selected) ? selected : favouriteAt(whyRows)?.driverId) || ''
+
+  // Cleared the moment the race, lap, driver or model set changes, before the new text arrives.
+  // Showing the previous lap's reasons beside this lap's numbers is the one failure this panel
+  // must not have: both halves look current and only one of them is.
   useEffect(() => {
     setExplanations({})
     setExplainNote('')
-    if (!raceId || !lap || !favourite?.driverId || !comparable.length) return undefined
+    if (!raceId || !whyLap || !whyDriverId || !comparable.length) return undefined
     const controller = new AbortController()
-    Promise.all(explainable(comparable, race).map((id) => api.raceExplanation(raceId, lap, favourite.driverId, id, { signal: controller.signal })
+    Promise.all(explainable(comparable, race).map((id) => api.raceExplanation(raceId, whyLap, whyDriverId, id, { signal: controller.signal })
       .then((value) => [shortName(id), value, null])
       .catch((e) => { if (e.name === 'AbortError') throw e; return [shortName(id), null, e] })))
       .then((results) => {
         const withLines = results.filter(([, v]) => v?.lines?.length)
         setExplanations(Object.fromEntries(withLines.map(([id, value]) => [id, value])))
-        // Why the panel is empty, kept rather than discarded. Every one of these requests used to
-        // fail into a bare `null`, which left the panel with nothing to say and a hard-coded
-        // guess standing in for the reason.
         setExplainNote(withLines.length ? '' : explainReason(results))
       })
       .catch(() => {})
     return () => controller.abort()
-  }, [raceId, lap, favourite?.driverId, comparable, race])
+  }, [raceId, whyLap, whyDriverId, comparable, race])
 
-  // Who and which lap the explanation on screen is actually about, from the response itself. The
-  // favourite can change between the request and the answer, and a label taken from the current
-  // snapshot then names a different car from the one the sentences describe.
-  const explained = explanations[shortName(inRaceModelId)] || Object.values(explanations)[0]
-  const explainedCode = snapshot?.drivers?.find((d) => d.driverId === explained?.driverId)?.code
+  // Who and which lap the explanation on screen is actually about, from the response itself.
+  const explained = explanations[activeShort] || Object.values(explanations)[0]
+  const explainedCode = whyRows.find((d) => d.driverId === explained?.driverId)?.code
+    || whyRows.find((d) => d.driverId === whyDriverId)?.code
 
+  const colours = useMemo(() => new Map((track?.drivers || []).map((d) => [d.code, d.colour])), [track])
+  const colourOf = useCallback((code, team) => colours.get(code) || teamColor(team), [colours])
+
+  // The leading cars by the highlighted model, plus the selected car even when it is nowhere near
+  // the front - picking a car and then not finding it on the chart is worse than a sixth line.
   const series = useMemo(() => {
     if (!laps.length || !snapshot) return []
     const latest = laps.at(-1).drivers
-    const top = latest.slice().sort((a, b) => (b.winProbability ?? 0) - (a.winProbability ?? 0)).slice(0, 5)
-    return top.map((driver, index) => {
+    const ranked = latest.slice().sort((a, b) => (b.winProbability ?? 0) - (a.winProbability ?? 0))
+    const shown = ranked.slice(0, CHART_CARS)
+    if (selected && !shown.some((d) => d.driverId === selected)) {
+      const extra = ranked.find((d) => d.driverId === selected)
+      if (extra) shown.push(extra)
+    }
+    return shown.map((driver) => {
       const rows = laps.map((row) => ({ lap: row.lap, car: row.drivers.find((d) => d.driverId === driver.driverId) }))
         .filter((row) => row.car)
       return {
         driverId: driver.driverId,
         code: driver.code,
-        colour: FALLBACK_COLOURS[index % FALLBACK_COLOURS.length],
+        colour: colourOf(driver.code, driver.team),
         laps: rows.map((r) => r.lap),
         win: rows.map((r) => r.car.winProbability ?? 0),
         podium: rows.map((r) => r.car.podiumProbability ?? 0),
@@ -352,11 +358,12 @@ export default function SimulatedLive() {
         podiumBy: Object.fromEntries((snapshot.models || []).map((m) => [m, rows.map((r) => r.car.podiumProbabilityBy?.[m] ?? 0)])),
       }
     })
-  }, [laps, snapshot])
+  }, [laps, snapshot, selected, colourOf])
+
+  const moments = useMemo(() => keyMoments(laps), [laps])
 
   // The start sequence runs when the viewer starts the race from its first lap, and at no other
-  // time. Not on load, not when the model changes, not when they step through laps, and once per
-  // race - `startedRace` is the race it has already run for.
+  // time: not on load, not when the model changes, and once per race.
   const [lights, setLights] = useState(false)
   const [startedRace, setStartedRace] = useState('')
   const play = useCallback(() => {
@@ -364,10 +371,7 @@ export default function SimulatedLive() {
     if (starting && lap === 0 && startedRace !== raceId) {
       setStartedRace(raceId)
       setLights(true)
-      // The clock does not start here. It starts when the lights go out, in `onDone` below.
-      // Starting it on the click instead put the race six seconds ahead of its own start
-      // sequence: by the time the fifth light came on the cars had already been running, so
-      // the moment the lights and the tone were marking had nothing to do with the race.
+      // The clock starts when the lights go out, in `onDone` below, not on the click.
       return
     }
     setPlaying(starting)
@@ -377,252 +381,282 @@ export default function SimulatedLive() {
   // the playhead itself in state would re-render the track map four times a second for nothing.
   const elapsed = nowRef.current
   const [order, setOrder] = useState([])
-  const activeShort = shortName(inRaceModelId)
+  // Stepping a lap moves the race clock with it when there is a track, to the moment that lap was
+  // completed - otherwise the counter would say lap 4 while the cars still sat on the grid. Only
+  // ever forward, and only to a crossing already read out of the positions fetched so far.
+  //
+  // The target is computed inside the updater from the latest lap, not from the lap this render
+  // saw: two quick clicks must be two laps. Moving the clock there is safe because it is
+  // idempotent - running the updater twice sets the same time twice.
   const step = useCallback((by) => setLap((current) => {
     if (!maxLap) return current
-    return Math.min(Math.max(firstAvailableLap, current + by), maxLap)
-  }), [maxLap, firstAvailableLap])
+    const target = Math.min(Math.max(firstAvailableLap, current + by), maxLap)
+    // Half-way into the following lap rather than on the line: at the instant the leader crosses,
+    // every car behind is still on the previous lap and the map would mark the whole field as
+    // lapped. The counter is unaffected - it changes only at the next crossing.
+    const crossed = crossings[target - 1]
+    const nextCrossing = crossings[target]
+    const into = nextCrossing != null ? (nextCrossing - crossed) / 2 : 40
+    if (track && crossed != null && crossed + into > nowRef.current) {
+      nowRef.current = Math.min(crossed + into, buffer.current?.loadedS ?? crossed + into)
+    }
+    return Math.max(current, target)
+  }), [maxLap, firstAvailableLap, crossings, track])
   const selectByCar = useCallback((car) => {
     const row = snapshot?.drivers.find((driver) => driver.code === car.code)
+      || preRace?.drivers?.find((driver) => driver.code === car.code)
     if (row) setSelected(row.driverId)
-  }, [snapshot])
-  const selectedNumber = track && snapshot
-    ? track.drivers.find((driver) => driver.code === snapshot.drivers.find((row) => row.driverId === selected)?.code)?.driverNumber
+  }, [snapshot, preRace])
+  const selectedCode = snapshot?.drivers.find((row) => row.driverId === selected)?.code
+    || preRace?.drivers?.find((row) => row.driverId === selected)?.code
+  const selectedNumber = track && selectedCode
+    ? track.drivers.find((driver) => driver.code === selectedCode)?.driverNumber
     : null
   const shownDriver = hovered
     || (track && selectedNumber ? track.drivers.find((driver) => driver.driverNumber === selectedNumber) : null)
   const shownRow = snapshot?.drivers.find((driver) => driver.code === shownDriver?.code) || null
   const shownOrder = order.find((car) => car.driverNumber === shownDriver?.driverNumber) || null
   const leaderOnTrack = order[0] || null
-  const displayOrder = useMemo(() => {
-    const current = new Map((snapshot?.drivers || []).map((driver) => [driver.code, driver]))
-    const previous = new Map((history.current.at(-2)?.drivers || []).map((driver) => [driver.code, driver]))
-    const before = new Map((preRace?.drivers || []).map((driver) => [driver.code, driver]))
-    return order.map((car) => {
-      const now = current.get(car.code)
-      const earlier = previous.get(car.code)
-      const forecast = before.get(car.code)
-      const probability = now?.winProbability ?? (!lap ? forecast?.winProbability : null)
-      return {
-        ...car,
-        winProbability: probability ?? null,
-        winDelta: now?.winProbability != null && earlier?.winProbability != null
-          ? now.winProbability - earlier.winProbability
-          : null,
-      }
-    })
-  }, [order, snapshot, preRace, lap])
+  const mapInStep = !lap || (leaderOnTrack?.lap ?? 0) > lap
+
+  // The field, for the tower: the lap's own classification, so order, gaps, tyres and the change
+  // all describe the same moment. (The map beside it is the live picture between timing lines.)
+  // Before lap one it is the grid, with the pre-race forecast as the win chance.
+  const towerRows = useMemo(() => {
+    const before = new Map((laps.at(-2)?.drivers || []).map((d) => [d.code, d]))
+    if (snapshot) {
+      return snapshot.drivers.map((row) => {
+        const earlier = before.get(row.code)
+        return {
+          driverId: row.driverId,
+          code: row.code,
+          team: row.team,
+          colour: colourOf(row.code, row.team),
+          position: row.position,
+          gapToLeader: row.gapToLeader ?? null,
+          compound: row.compound,
+          tyreLife: row.tyreLife,
+          pitted: Boolean(earlier && row.stops > earlier.stops),
+          winProbability: row.winProbability ?? null,
+          winDelta: row.winProbability != null && earlier?.winProbability != null ? row.winProbability - earlier.winProbability : null,
+        }
+      })
+    }
+    return (preRace?.drivers || []).slice().sort((a, b) => a.grid - b.grid).map((d) => ({
+      driverId: d.driverId, code: d.code, team: d.team, colour: colourOf(d.code, d.team),
+      position: d.grid, winProbability: d.winProbability ?? null, winDelta: null,
+    }))
+  }, [snapshot, laps, preRace, colourOf])
+  const mover = useMemo(() => towerRows.reduce((best, r) => (
+    r.winDelta != null && Math.abs(r.winDelta) > Math.abs(best?.winDelta ?? 0) ? r : best), null), [towerRows])
+
+  // Escape closes a drawer; nothing else on this page listens to the keyboard globally.
+  useEffect(() => {
+    if (!drawer) return undefined
+    const onKey = (event) => { if (event.key === 'Escape') setDrawer(null) }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [drawer])
 
   if (!races.length) return <Loading label="Loading races…" />
 
-  // The rail's top five. With a track the order is read off the animation - distance actually
-  // travelled, the only thing that can order cars between timing lines. Without one there is no
-  // animation to read, so the lap snapshot's own classification stands in.
-  const railOrder = displayOrder.length ? displayOrder : (snapshot?.drivers || []).slice()
-    .sort((a, b) => (a.position ?? 99) - (b.position ?? 99))
-    .slice(0, 5)
-    .map((driver, index) => ({
-      driverNumber: driver.driverNumber ?? driver.number ?? driver.driverId,
-      position: driver.position ?? index + 1,
-      code: driver.code,
-      team: driver.team,
-      colour: driver.colour || FALLBACK_COLOURS[index % FALLBACK_COLOURS.length],
-      winProbability: driver.winProbability ?? null,
-      winDelta: null,
-      lap,
-    }))
-
   // The plain view draws one line per car; the advanced view adds the other models as faint lines.
   const chartModels = advanced || !snapshot?.models?.includes(activeShort) ? snapshot?.models : [activeShort]
+  const leaderRow = snapshot?.drivers?.[0]
+  const poleRow = (preRace?.drivers || []).slice().sort((a, b) => a.grid - b.grid)[0]
+  const leaderCode = leaderRow?.code || poleRow?.code
+  const secondRow = snapshot?.drivers?.[1]
+  const favCode = favourite?.code
+  const suggestions = snapshot ? [
+    `Why did ${favCode}'s chance change on lap ${lap}?`,
+    'Who can still win, and what would it take?',
+    'How are the tyre strategies playing out?',
+  ] : []
 
-  return <div className="stack live-page replay-page">
-    <div className="page-head">
-      <h1>Race Replay</h1>
-      <AdvancedToggle />
-    </div>
-
-    {advanced && (
-      <Notice kind="warning">
-        <b>This is a recording of {race?.name || raceId}, not a live session.</b> It plays forward
-        only — no scrubbing — so the page and the agent know exactly what they would have known
-        at this lap, and nothing after it. What is on screen is {lap
-          ? <>the state at lap {lap} and the models' beliefs at that lap</>
-          : <>the starting field before any completed-lap prediction is revealed</>}. The
-        {' '}<Link to="/live">Live page</Link> follows the session that is running now.
-      </Notice>
-    )}
-
-    <Card>
-      <div className="sim-controls">
-        <label>
-          <span className="small muted">Race</span>
-          {/* Season and round, as the Replay selector already shows them. Without them this is
-              two dozen Grands Prix with no way to tell the years apart, and the same circuit
-              appears once per season under one name. */}
-          <select value={raceId} onChange={(event) => changeRace(event.target.value)}>
-            {playable.map((item) => (
-              <option key={item.raceId} value={item.raceId}>
-                {item.season} R{item.round} · {item.name}
-                {item.capabilities?.track ? '' : ' · no track map'}
-              </option>
-            ))}
-          </select>
-        </label>
-        {/* Disabled through the start sequence: the race has not begun yet, so there is nothing
-            to pause, and a second click would restart the lights on top of themselves. */}
-        <button className="btn primary" onClick={play} disabled={!maxLap || lights}>
+  return <div className="ws live-page replay-page">
+    <section className="ws-status sim-controls" aria-label="Race status and playback">
+      <div className="ws-title">
+        <h1>Race Replay</h1>
+        {/* Season and round: the same circuit appears once per season under one name. */}
+        <select value={raceId} onChange={(event) => changeRace(event.target.value)} aria-label="Race">
+          {playable.map((item) => (
+            <option key={item.raceId} value={item.raceId}>
+              {item.season} R{item.round} · {item.name}
+              {item.capabilities?.track ? '' : ' · no track map'}
+            </option>
+          ))}
+        </select>
+      </div>
+      <div className="ws-lap" aria-live="polite">
+        {lap
+          ? <><span className="k">Lap</span><span className="ws-lapnum">{lap}</span><span className="ws-lapof">/{maxLap}</span></>
+          : <span className="ws-prestart">Before the start</span>}
+      </div>
+      {leaderCode && (
+        <div className="ws-leader">
+          <span className="k">{lap ? 'Leader' : 'Pole'}</span>
+          <span className="ws-code" style={{ '--team': colourOf(leaderCode, leaderRow?.team || poleRow?.team) }}>{leaderCode}</span>
+          <span className="ws-sub">
+            {lap && secondRow?.gapToLeader != null ? `+${Number(secondRow.gapToLeader).toFixed(1)}s to ${secondRow.code}` : ''}
+            {track && elapsed > 0 ? `${lap && secondRow ? ' · ' : ''}${clock(Math.round(elapsed))}` : ''}
+          </span>
+        </div>
+      )}
+      <LapRail total={maxLap} lap={lap} viewLap={whyLap} moments={moments} onPick={setInspect} />
+      <div className="ws-transport">
+        {/* Disabled through the start sequence: the race has not begun, so there is nothing to
+            pause, and a second click would restart the lights on top of themselves. */}
+        <button className="btn primary" onClick={play} disabled={!maxLap || lights || lap >= maxLap}>
           {lights ? 'Lights…' : playing ? 'Pause' : 'Play'}
         </button>
         <button className="btn" onClick={() => step(1)} disabled={!maxLap || lap >= maxLap}>Next lap</button>
-        <div className="seg small" aria-label="Playback speed">
+        <div className="ws-speeds" role="group" aria-label="Playback speed">
           {SPEEDS.map((value) => (
-            <button key={value} className={speed === value ? 'on' : ''} onClick={() => setSpeed(value)}>{value}×</button>
+            <button key={value} className={speed === value ? 'on' : ''} aria-pressed={speed === value}
+              onClick={() => setSpeed(value)}>{value}×</button>
           ))}
         </div>
-        <span className="small muted">
-          {lap ? <>Lap <b>{lap}</b>{maxLap ? ` / ${maxLap}` : ''}</> : <b>Before the start</b>}
-          {track ? <> · {clock(Math.round(elapsed))}</> : null}
-          {advanced && (track ? ` into the race at ${speed}× real time` : ' · stepped by lap (no track artifact)')}
-        </span>
       </div>
-      {comparable.length > 1 && (
-        <div className="chart-controls">
-          <ModelSwitch models={comparable} active={inRaceModelId} onSelect={setInRaceModelId} />
-          {advanced && <span className="small muted">highlighted: {modelName(inRaceModelId)}</span>}
-        </div>
+      <button className="btn ws-ask" type="button" onClick={() => chatInput.current?.focus()} disabled={!snapshot}
+        title={snapshot ? 'Ask about this race so far' : 'Available after the first lap'}>
+        <span className="nav-agent-dot" aria-hidden="true" />Ask the agent
+      </button>
+    </section>
+
+    <div className="ws-notices">
+      {advanced && (
+        <Notice kind="warning">
+          <b>This is a recording of {race?.name || raceId}, not a live session.</b> The race clock only runs
+          forward, so the page and the agent know exactly what they would have known at this lap and nothing
+          after it. Earlier laps can be read back; later ones are never fetched.
+          {' '}{track ? `Running at ${speed}× real time.` : 'Stepped by lap: this race has no track artifact.'}
+          {' '}The <Link to="/live">Live page</Link> follows the session that is running now.
+        </Notice>
       )}
       {error && <Notice kind="error">{error}</Notice>}
       <StartLights run={lights} onDone={() => { setLights(false); setPlaying(true) }} />
-    </Card>
+    </div>
 
-    {/* Two columns. What is read in sequence - the track, the curve, the reasons, the tower -
-        scrolls on the left; the three panels consulted *while* reading it stay put on the right.
-        They used to sit under the track, so following a race meant scrolling away from the
-        running order to reach the agent and back again. */}
-    <div className="replay-shell">
-      <div className="replay-main">
-        {track && buffer.current && (
-            <div className="track-wrap">
-              <div className="track-head">
-                <b>On track</b>
-                <span className="small muted mono">{track.circuit} · {clock(Math.round(elapsed))}</span>
-              </div>
-              <div className="track-overlay">
-                {leaderOnTrack && (
-                  <div className="race-status">
-                    <span className="rs-label">Leader</span>
-                    <span className="rs-leader" style={{ '--team': leaderOnTrack.colour }}>
-                      {leaderOnTrack.code}
-                    </span>
-                    <span className="rs-sep" />
-                    <span className="rs-label">Lap</span>
-                    <b>{lap ? `${lap} / ${maxLap}` : 'Formation'}</b>
-                    <span className="rs-sep" />
-                    <span className="rs-label">Running</span>
-                    <b>{order.length}</b>
-                  </div>
-                )}
-                <DriverCard
-                  driver={shownDriver}
-                  row={shownRow}
-                  position={shownOrder?.position}
-                  lap={shownOrder?.lap}
-                  lapsDown={leaderOnTrack && shownOrder ? Math.max(0, leaderOnTrack.lap - shownOrder.lap) : 0}
-                />
-              </div>
-              <TrackMap
-                manifest={track}
-                bufferRef={buffer}
-                nowRef={nowRef}
-                selectedNumber={selectedNumber}
-                onSelect={selectByCar}
-                onOrder={setOrder}
-                pitFlashes={null}
-                onHover={setHovered}
-              />
-              {advanced && (
-                <p className="small muted track-caption">
-                  Position along the track is measured. Which side a car is drawn on is not: the
-                  feed does not report it. The page holds positions only up to the moment the
-                  playhead has reached, so nothing later in the race is on this machine to leak.
-                </p>
-              )}
-            </div>
-        )}
+    <div className="ws-grid replay-shell">
+      <aside className="ws-tower" aria-label="The field">
+        <FieldTower rows={towerRows} selectedId={selected} onSelect={setSelected}
+          moverId={mover?.driverId} lap={lap}
+          note={lap
+            ? `Order, gaps, tyres and win chance from lap ${lap} timing. Δ is the change since lap ${laps.at(-2)?.lap ?? '—'}, in points.`
+            : 'Grid order. Win chances are the pre-race forecast until the first lap is scored.'} />
+      </aside>
 
+      <section className="ws-centre replay-main" aria-label="Probability and explanation">
         {!snapshot ? (
-      <Card title="Pre-race outlook" right={advanced ? <span className="small muted">Expanded pre-race model</span> : null}>
-        {preRace?.drivers?.length ? (
-          <div className="prestart-grid">
-            {preRace.drivers.slice(0, 5).map((driver) => (
-              <div key={driver.driverId} className="prestart-driver">
-                <b>{driver.code}</b><span>Grid P{driver.grid}</span>
-                <strong>{(driver.winProbability * 100).toFixed(1)}%</strong><small>win</small>
+          <div className="ws-pre">
+            <div className="ws-head" style={{ padding: '14px 0 10px' }}>
+              <h2>Pre-race outlook</h2>
+              {advanced && <span className="ws-hint">Pre-race model · produced before lights out</span>}
+            </div>
+            {preRace?.drivers?.length ? (
+              <div className="prestart-grid">
+                {preRace.drivers.slice(0, 5).map((driver) => (
+                  <div key={driver.driverId} className="prestart-driver">
+                    <b>{driver.code}</b><span>Grid P{driver.grid}</span>
+                    <strong>{(driver.winProbability * 100).toFixed(1)}%</strong><small>win</small>
+                  </div>
+                ))}
               </div>
-            ))}
-          </div>
-        ) : <div className="empty">Loading…</div>}
-        {advanced && (
-          <p className="small muted track-caption">
-            These values were produced before lights out. The in-race models take over after the
-            first completed lap, so the two stages are not presented as one continuous model.
-          </p>
-        )}
-      </Card>
-    ) : (
-      <>
-
-        <Card title="Win probability" info={advanced ? null : 'One step per completed lap. Click a line to follow that car.'}>
-          <ProbabilityChart
-            series={series}
-            metric="win"
-            models={chartModels}
-            activeModel={activeShort}
-            byModel={false}
-            totalLaps={maxLap}
-            throughLap={lap}
-            selectedId={selected}
-            onSelect={setSelected}
-          />
-          {advanced && (
+            ) : <div className="empty">Loading…</div>}
             <p className="small muted track-caption">
-              Only the laps this session has played are drawn. The axis is the full race distance,
-              so the shape does not rescale as it goes.
+              Press Play to start the race. These values were produced before lights out; the in-race models take
+              over after the first completed lap, so the two stages are not presented as one continuous model.
             </p>
-          )}
-        </Card>
-
-        <Card title={`Why, at lap ${lap}`}>
-          <Explanations
-            explanations={explanations}
-            models={snapshot.models}
-            active={activeShort}
-            driverCode={explainedCode || favourite?.code}
-            lap={lap}
-            note={explainNote}
-          />
-        </Card>
-
-        <TimingTower drivers={snapshot.drivers} lap={lap} selectedId={selected} onSelect={setSelected} />
-      </>
-    )}
-      </div>
-
-      <aside className="replay-rail">
-        <div className="rail-section">
-          <div className="track-head">
-            <b>Running order</b>
-            {!track && <span className="small muted">lap {lap || '—'}</span>}
           </div>
-          <RunningOrder order={railOrder} count={5} selectedNumber={selectedNumber}
-            onSelect={selectByCar} lap={lap} />
-        </div>
+        ) : (
+          <>
+            <div className="ws-head">
+              <h2>{metric === 'win' ? 'Win' : 'Podium'} probability</h2>
+              <div className="seg small" role="group" aria-label="Select probability chart">
+                <button className={metric === 'win' ? 'on' : ''} aria-pressed={metric === 'win'} onClick={() => setMetric('win')}>Win</button>
+                <button className={metric === 'podium' ? 'on' : ''} aria-pressed={metric === 'podium'} onClick={() => setMetric('podium')}>Podium</button>
+              </div>
+              {comparable.length > 1 && <ModelSwitch models={comparable} active={inRaceModelId} onSelect={setInRaceModelId} />}
+              <button className="ws-link ws-hint" type="button" onClick={() => setDrawer('race')}
+                title="Every car, every lap played: select a cell to read that driver at that lap">Whole race ⤢</button>
+            </div>
+            <div className="ws-chart">
+              <ProbabilityChart
+                series={series}
+                metric={metric}
+                models={chartModels}
+                activeModel={activeShort}
+                byModel={false}
+                totalLaps={maxLap}
+                throughLap={lap}
+                selectedId={selected}
+                onSelect={setSelected}
+                inspectLap={whyLap !== lap ? whyLap : null}
+                onLapClick={setInspect}
+                moments={metric === 'win' ? moments : []}
+              />
+            </div>
+            <div className="ws-why">
+              {metric === 'podium' && (
+                <p className="small muted" style={{ margin: '0 0 10px' }}>Reasons are given for the win chance; the podium curve above has no decomposition.</p>
+              )}
+              <Explanations
+                explanations={explanations}
+                models={snapshot.models}
+                active={activeShort}
+                driverCode={explainedCode}
+                lap={whyLap}
+                raceLap={lap}
+                onBack={() => setInspect(null)}
+                note={explainNote}
+                colour={colourOf(explainedCode, whyRows.find((d) => d.code === explainedCode)?.team)}
+              />
+            </div>
+          </>
+        )}
+      </section>
+
+      <aside className="ws-rail replay-rail" aria-label="Track, commentary and the Race Agent">
+        {track && buffer.current && (
+          <div className="rail-section rail-track">
+            <div className="track-head">
+              <b>{track.circuit} · on track</b>
+              <span className="small muted mono">{order.length ? `${order.length} running` : ''}</span>
+            </div>
+            <TrackMap
+              manifest={track}
+              bufferRef={buffer}
+              nowRef={nowRef}
+              selectedNumber={selectedNumber}
+              onSelect={selectByCar}
+              onOrder={setOrder}
+              pitFlashes={null}
+              onHover={setHovered}
+              compact
+            />
+            {/* Where the car is on the map, only while the map is level with the lap counter: a
+                stepped race whose positions have not caught up would otherwise give two places. */}
+            <DriverCard
+              driver={shownDriver}
+              row={shownRow}
+              position={mapInStep ? shownOrder?.position : null}
+              lap={mapInStep ? shownOrder?.lap : null}
+              lapsDown={mapInStep && leaderOnTrack && shownOrder ? Math.max(0, leaderOnTrack.lap - shownOrder.lap) : 0}
+            />
+            {advanced && (
+              <p className="small muted track-caption">
+                Position along the track is measured; which side a car is drawn on is not. Positions are held only
+                up to the playhead, so nothing later in the race is on this machine.
+              </p>
+            )}
+          </div>
+        )}
 
         <div className="rail-section">
           {snapshot ? (
             <RaceCommentary snapshot={snapshot} activeModel={inRaceModelId}
               mode="simulatedLive" raceId={raceId} layout="paged"
-              why={explained?.plain?.length
+              why={whyLap === lap && explained?.plain?.length
                 ? { lap: explained.lap, driver: explainedCode, lines: explained.plain }
                 : null} />
           ) : (
@@ -638,32 +672,62 @@ export default function SimulatedLive() {
           )}
         </div>
 
-        <div className="rail-section rail-chat">
-          <div className="track-head">
-            <b>Race Agent</b>
-            {advanced && <span className="small muted">through lap {lap || '—'}</span>}
+        <section className="rail-section rail-chat" aria-label="Race Agent">
+          <div className="agent-panel-head">
+            <span className="agent-glyph" aria-hidden="true">AI</span>
+            <b>Ask the Race Agent</b>
+            <span>{snapshot ? `Answers from laps ${firstAvailableLap}–${lap} only — never past the playhead` : 'Opens after the first lap'}</span>
           </div>
-          {snapshot ? (
-            <RaceChat snapshot={snapshot} activeModel={inRaceModelId}
-              mode="simulatedLive" raceId={raceId} />
-          ) : (
-            <p className="small muted">Available after the first lap.</p>
-          )}
-        </div>
+          <div className="agent-panel-body">
+            {snapshot ? (
+              <RaceChat snapshot={snapshot} activeModel={inRaceModelId}
+                mode="simulatedLive" raceId={raceId} suggestions={suggestions} inputRef={chatInput}
+                empty="Ask why a number moved, who can still win, or what a strategy means." />
+            ) : (
+              <p className="small muted">Press Play. Once the first lap is scored, ask anything about the race so far.</p>
+            )}
+          </div>
+        </section>
       </aside>
     </div>
+
+    <footer className="ws-drawers">
+      {[['race', 'Whole race'], ['timing', 'Full timing']].map(([key, label]) => (
+        <button key={key} type="button" aria-expanded={drawer === key} onClick={() => setDrawer(drawer === key ? null : key)}>
+          {label}<span aria-hidden="true">{drawer === key ? '▾' : '▴'}</span>
+        </button>
+      ))}
+      <span className="ws-foot"><AdvancedToggle /></span>
+      <span className="ws-foot ws-foot-note">Historical replay · not betting advice</span>
+    </footer>
+
+    {drawer && (
+      <div className={`ws-sheet${drawer === 'race' ? ' tall' : ''}`} role="dialog" aria-label={drawer === 'race' ? 'Whole race' : 'Full timing'}>
+        <div className="ws-sheet-head">
+          <b>{drawer === 'race' ? `Whole race · ${metric === 'win' ? 'win' : 'win'} probability, every car, every lap played` : `Full timing · lap ${lap || '—'}`}</b>
+          <button className="btn small" type="button" onClick={() => setDrawer(null)}>Close ✕</button>
+        </div>
+        {drawer === 'race' && (
+          <RaceGrid laps={laps} total={maxLap} model={activeShort} selectedId={whyDriverId} viewLap={whyLap} colours={colours}
+            onPick={(driverId, picked) => { setSelected(driverId); setInspect(picked === lap ? null : picked); setDrawer(null) }} />
+        )}
+        {drawer === 'timing' && (snapshot
+          ? <TimingTower drivers={snapshot.drivers} lap={lap} selectedId={selected} onSelect={setSelected} />
+          : <div className="empty">Timing starts with the first completed lap.</div>)}
+      </div>
+    )}
   </div>
 }
 
 // Why the reasons panel has nothing in it, said from what the server actually answered rather
-// than from a guess. The three cases are genuinely different things to do something about: a race
-// whose pack was never published, a lap the pack does not cover, and a request that broke.
+// than from a guess: a race whose pack was never published, a lap the pack does not cover, and a
+// request that broke are different things to do something about.
 function explainReason(results) {
   const errors = results.map(([, , error]) => error).filter(Boolean)
   if (!errors.length) return 'None of the models produced a sentence for this lap.'
   if (errors.every((error) => error.status === 503)) {
     return 'No explanation pack has been published for this race yet, so there are no per-lap '
-      + 'reasons to show. The probabilities above are unaffected — they come from the models '
+      + 'reasons to show. The probabilities are unaffected — they come from the models '
       + 'themselves, not from the pack.'
   }
   if (errors.every((error) => error.status === 404)) {
@@ -680,5 +744,3 @@ function shortName(modelId) {
   const match = /^inrace-([a-z]+)-/.exec(modelId || '')
   return match ? match[1] : modelId
 }
-
-const FALLBACK_COLOURS = ['#e8453c', '#2f6fde', '#f0a202', '#1f9d61', '#9b5de5', '#00a7b5']

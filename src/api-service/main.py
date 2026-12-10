@@ -70,7 +70,7 @@ ARTIFACT_ROOT = Path(os.getenv("WHYLAP_ARTIFACT_ROOT", REPO_ROOT / "data" / "art
 # megabytes for one race and one model - so they are versioned with the data, not the code.
 EXPLANATION_ROOT = Path(os.getenv("WHYLAP_EXPLANATION_ROOT", REPO_ROOT.parent / "whylap-data" / "explanations"))
 # Folder names match the model versions written by the trainers and published with `make publish`
-PRERACE_DIR = ARTIFACT_ROOT / os.getenv("PRERACE_MODEL_VERSION", "prerace-v0.2")
+PRERACE_DIR = ARTIFACT_ROOT / os.getenv("PRERACE_MODEL_VERSION", "prerace-v0.5")
 INRACE_DIR = ARTIFACT_ROOT / os.getenv("INRACE_MODEL_VERSION", "inrace-logreg-v0.2")
 TRACK_ROOT = ARTIFACT_ROOT / "replay-tracks"
 # Where the cloud live runner publishes its growing session files. Kept separately configurable
@@ -166,34 +166,63 @@ INRACE_MODELS = {
 DEFAULT_INRACE_MODEL = next(k for k, v in INRACE_MODELS.items() if v.get("default"))
 FRONTEND_DIST = Path(os.getenv("WHYLAP_FRONTEND_DIST", REPO_ROOT / "frontend" / "dist"))
 
-# Pre-race model registry: id -> display info + feature list (returned by /api/models)
-PRERACE_MODELS = {
-    "original": {
-        "id": "original",
-        "name": "Original",
-        "version": "prerace-v0.2",
-        "features": ["GridPosition", "QualiPosition", "DriverForm3"],
-        "default": True,
-    },
-    "expanded": {
-        "id": "expanded",
-        "name": "Expanded",
-        "version": "prerace-v0.2",
-        "features": [
-            "GridPosition",
-            "QualiPosition",
-            "DriverForm3",
-            "QualiGapPct",
-            "DriverPodiumRate3",
-            "TeamForm3",
-            "PitLaneStart",
-            "PriorRaceCount",
-            "QualiPositionMissing",
-            "Q1Missing",
-        ],
-        "default": False,
-    },
+# Pre-race model registry: id -> display info + feature list (returned by /api/models).
+# The names and descriptions are the page's; which models exist, their inputs and the default come
+# from the artifact's own manifest and metrics, so publishing a new version cannot leave the page
+# offering a model whose columns are not in the file.
+PRERACE_DESCRIPTIONS = {
+    "original": ("Original", "Grid, qualifying and recent form; 3-class logistic regression."),
+    "expanded": ("Expanded", "Ten pre-race inputs; 3-class logistic regression."),
+    "condlogit": (
+        "Conditional logit",
+        "One softmax over the race's drivers (Plackett-Luce); probabilities add up to one winner and three podiums.",
+    ),
+    "lightgbm": ("LightGBM", "Gradient-boosted trees on twelve inputs, normalised within the race."),
+    # prerace-v0.5 onwards: both of the above are calibrated before every race on their own earlier
+    # forecasts (a temperature), which is what lifted the ensemble; see docs/prerace-expanding.md
+    "ensemble": ("Ensemble", "Average of the conditional logit and LightGBM."),
 }
+LEGACY_PRERACE_FEATURES = {
+    "original": ["GridPosition", "QualiPosition", "DriverForm3"],
+    "expanded": [
+        "GridPosition", "QualiPosition", "DriverForm3", "QualiGapPct", "DriverPodiumRate3", "TeamForm3",
+        "PitLaneStart", "PriorRaceCount", "QualiPositionMissing", "Q1Missing",
+    ],
+}  # fmt: skip
+
+
+def _read_json(path: Path) -> dict:
+    try:
+        return json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError):
+        return {}
+
+
+def prerace_registry(directory: Path) -> dict[str, dict]:
+    manifest = _read_json(directory / "manifest.json")
+    metrics = _read_json(directory / "metrics.json")
+    version = manifest.get("artifactVersion", directory.name)
+    ids = manifest.get("models") or ["original", "expanded"]
+    default = manifest.get("default") if manifest.get("default") in ids else ids[0]
+    published = metrics.get("features") if isinstance(metrics.get("features"), dict) else {}
+    features = {**LEGACY_PRERACE_FEATURES, **published}
+    registry = {}
+    for model_id in ids:
+        name, description = PRERACE_DESCRIPTIONS.get(model_id, (model_id, ""))
+        inputs = features.get(model_id)
+        if model_id == "ensemble":
+            inputs = sorted(set(features.get("condlogit", [])) | set(features.get("lightgbm", [])))
+        registry[model_id] = {
+            "id": model_id, "name": name, "version": version, "description": description,
+            "features": inputs or [], "default": model_id == default,
+            "retrain": manifest.get("retrain", "once, frozen"),
+        }  # fmt: skip
+    return registry
+
+
+PRERACE_MODELS = prerace_registry(PRERACE_DIR)
+DEFAULT_PRERACE_MODEL = next((k for k, v in PRERACE_MODELS.items() if v["default"]), "original")
+PRERACE_VERSION = next(iter(PRERACE_MODELS.values()))["version"]
 
 # === App and middleware ===
 app = FastAPI(title="F1 WhyLap historical predictions API", version="0.2")
@@ -309,12 +338,7 @@ def load_prerace() -> pd.DataFrame:
             "GridPosition",
             "FinishPosition",
             "Split",
-            "original_Position",
-            "original_WinProbability",
-            "original_PodiumProbability",
-            "expanded_Position",
-            "expanded_WinProbability",
-            "expanded_PodiumProbability",
+            *(f"{m}_{c}" for m in PRERACE_MODELS for c in ("Position", "WinProbability", "PodiumProbability")),
         },
         "pre-race",
     )
@@ -323,7 +347,7 @@ def load_prerace() -> pd.DataFrame:
     monitoring.log_artifact(
         "preRace",
         df,
-        ["GridPosition", "original_WinProbability", "expanded_WinProbability", "FinishPosition"],
+        ["GridPosition", f"{DEFAULT_PRERACE_MODEL}_WinProbability", "FinishPosition"],
         str(path),
     )
     return df
@@ -536,7 +560,7 @@ checks.configure(
             "dir": PRERACE_DIR,
             "file": "features_and_predictions.parquet",
             "load": load_prerace,
-            "model_id": "prerace-v0.2",
+            "model_id": PRERACE_VERSION,
         },
         **{
             model_id: {
@@ -697,7 +721,7 @@ def models(task: Literal["preRace", "inRace"]):
 
 # Pre-race forecast for one race, sorted by win probability
 @app.get("/api/races/{selected_race_id}/prerace")
-def prerace(selected_race_id: str, model_id: str = "original"):
+def prerace(selected_race_id: str, model_id: str = DEFAULT_PRERACE_MODEL):
     model = PRERACE_MODELS.get(model_id)
     if not model:
         raise HTTPException(422, f"unknown pre-race model: {model_id}")
@@ -751,6 +775,64 @@ def results(selected_race_id: str, context: str = Query(..., pattern="^historica
             }
             for row in rows.itertuples(index=False)
         ],
+    }
+
+
+@lru_cache(maxsize=1)
+def load_prerace_scores() -> pd.DataFrame | None:
+    """One row per race and model: how each forecast scored once the race was run (train_prerace_expanding)."""
+    path = PRERACE_DIR / "race_metrics.parquet"
+    return pd.read_parquet(path) if path.exists() else None
+
+
+SCORE_FIELDS = [
+    "drivers", "win_brier", "podium_brier", "winner_log_loss", "winner_probability", "winner_rank",
+    "top_pick_won", "podium_hits", "position_mae", "spearman",
+]  # fmt: skip
+
+
+def _score_row(row: dict) -> dict:
+    return {field: clean(row.get(field)) for field in SCORE_FIELDS}
+
+
+def _score_averages(rows: pd.DataFrame) -> dict:
+    out = {}
+    for model, group in rows.groupby("model"):
+        weights = group["drivers"]
+        out[str(model)] = {
+            "races": int(len(group)),
+            "win_brier": float((group["win_brier"] * weights).sum() / weights.sum()),
+            "podium_brier": float((group["podium_brier"] * weights).sum() / weights.sum()),
+            "winner_log_loss": float(group["winner_log_loss"].mean()),
+            "top_pick_won": float(group["top_pick_won"].mean()),
+            "podium_hits": float(group["podium_hits"].mean()),
+            "position_mae": float((group["position_mae"] * weights).sum() / weights.sum()),
+        }
+    return out
+
+
+# How each pre-race forecast scored against the result. Outcome-revealing like /results, so it
+# needs the same explicit context; the averages put one race's Brier next to its season and period.
+@app.get("/api/races/{selected_race_id}/prerace/scores")
+def prerace_scores(selected_race_id: str, context: str = Query(..., pattern="^historical-analysis$")):
+    del context
+    table = load_prerace_scores()
+    if table is None:
+        raise HTTPException(503, "per-race pre-race scores are not installed for this model version")
+    season, rnd = parse_race_id(selected_race_id)
+    race = table[(table["Season"] == season) & (table["Round"] == rnd)]
+    if race.empty:
+        raise HTTPException(404, f"no pre-race scores for {selected_race_id}")
+    split = str(race["Split"].iloc[0])
+    rows = {str(r["model"]): r for r in race.to_dict("records")}
+    return {
+        "raceId": selected_race_id,
+        "split": split,
+        "trainRaces": clean(race["trainRaces"].iloc[0]) if "trainRaces" in race else None,
+        "models": {m: _score_row(rows[m]) for m in PRERACE_MODELS if m in rows},
+        "baselines": {b: _score_row(rows[b]) for b in ("grid", "historical_grid") if b in rows},
+        "seasonAverage": _score_averages(table[table["Season"] == season]),
+        "periodAverage": _score_averages(table[table["Split"] == split]),
     }
 
 
@@ -1442,7 +1524,7 @@ def evaluation(task: Literal["preRace", "inRace"], model_id: str, split: str = "
         return {
             "task": task,
             "modelId": model_id,
-            "modelVersion": "prerace-v0.2",
+            "modelVersion": PRERACE_VERSION,
             "split": split,
             "sampleUnit": "driver-race",
             "counts": data["split_counts"].get(split),

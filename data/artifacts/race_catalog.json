@@ -12,6 +12,7 @@
   "2018_11": "German Grand Prix",
   "2018_12": "Hungarian Grand Prix",
   "2018_13": "Belgian Grand Prix",
+  "2018_14": "Italian Grand Prix",
   "2018_15": "Singapore Grand Prix",
   "2018_16": "Russian Grand Prix",
   "2018_17": "Japanese Grand Prix",
@@ -190,5 +191,8 @@
   "2026_17": "Singapore Grand Prix",
   "2026_18": "United States Grand Prix",
   "2026_19": "Mexico City Grand Prix",
-  "2026_20": "Brazilian Grand Prix"
+  "2026_20": "Brazilian Grand Prix",
+  "2026_21": "Las Vegas Grand Prix",
+  "2026_22": "Qatar Grand Prix",
+  "2026_23": "Abu Dhabi Grand Prix"
 }

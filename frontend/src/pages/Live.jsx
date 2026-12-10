@@ -1,10 +1,10 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { api } from '../data/api.js'
-import { AdvancedToggle, Card, Loading, Notice } from '../components/ui.jsx'
+import { AdvancedToggle, Card, Loading, Notice, teamColor } from '../components/ui.jsx'
 import TimingTower from '../components/TimingTower.jsx'
 import TrackMap from '../components/TrackMap.jsx'
-import RunningOrder from '../components/RunningOrder.jsx'
+import FieldTower from '../components/FieldTower.jsx'
 import DriverCard from '../components/DriverCard.jsx'
 import ProbabilityChart from '../components/ProbabilityChart.jsx'
 import ModelSwitch, { modelName } from '../components/ModelSwitch.jsx'
@@ -110,6 +110,8 @@ export default function Live() {
   // Neither changes what runs: every tick scores all three, and all three are always drawn.
   const [activeModel, setActiveModel] = useState('')
   const [byModel, setByModel] = useState(false)
+  const [drawer, setDrawer] = useState(null)
+  const chatInput = useRef(null)
   const buffer = useRef(null)
   // The first progress request fills the buffer from the start of the race. Do not let the
   // animation consume those partial chunks: it would race from lights-out at up to 60x before
@@ -118,6 +120,14 @@ export default function Live() {
   // Live playback has no scrubber: the playhead follows the newest sample that has arrived. It
   // is advanced by its own clock rather than set from each fetch - see the effect below.
   const nowRef = useRef(0)
+
+  // Escape closes the timing drawer, as it does on the replay.
+  useEffect(() => {
+    if (!drawer) return undefined
+    const onKey = (event) => { if (event.key === 'Escape') setDrawer(null) }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [drawer])
 
   useEffect(() => {
     let cancelled = false
@@ -363,319 +373,55 @@ export default function Live() {
   // nothing about which weekend is meant.
   const upNext = live || next?.[0] || null
 
-  return <div className="stack live-page">
-    <div className="page-head">
-      <h1>Live</h1>
-      <div className="head-tools">
-        <span className={`pill ${live ? 'on-air' : ''}`}>{live ? 'Live now' : 'No session'}</span>
-        <AdvancedToggle />
+  // The session summary: running, waiting, or nothing on the calendar. Shown as the page itself
+  // when there is no snapshot, and under the workspace when there is.
+  const sessionCard = live ? (
+    <Card title={live.meeting || live.circuit}>
+      <div className="live-now">
+        <div>
+          <div className="live-name">{live.name}</div>
+          <div className="small muted">
+            {live.circuit}{live.country ? ` · ${live.country}` : ''} · until {localTime(live.endsAt)}
+          </div>
+        </div>
+        <span className="live-dot" aria-hidden="true" />
       </div>
-    </div>
-
-    {live ? (
-      <Card title={live.meeting || live.circuit}>
-        <div className="live-now">
-          <div>
-            <div className="live-name">{live.name}</div>
-            <div className="small muted">
-              {live.circuit}{live.country ? ` · ${live.country}` : ''} · until {localTime(live.endsAt)}
-            </div>
-          </div>
-          <span className="live-dot" aria-hidden="true" />
-        </div>
-        {collector?.connected ? (
-          advanced && <Notice><b>Collecting.</b> Lap {collector.lap} of {collector.totalLaps}.</Notice>
-        ) : collector?.collecting ? (
-          // The collector is running and has nothing to show yet. Saying "not recording" here
-          // was wrong for the whole of Mexico FP3, where OpenF1 published no laps at all and the
-          // page blamed us for an hour while the runner polled happily every fifteen seconds.
-          advanced ? (
-            <Notice>
-              <b>Collecting {collector.collecting.eventName || `session ${collector.collecting.sessionKey}`}.</b>{' '}
-              Nothing can be scored yet: {collector.collecting.reason}. The models need a completed
-              timed lap; until one exists there is nothing to put on the page. So far this session
-              has produced{' '}
-              {collector.collecting.rows?.laps ?? 0} lap rows and{' '}
-              {collector.collecting.rows?.position ?? 0} position rows.
-              {' '}Last checked {new Date(collector.collecting.updatedAt).toLocaleTimeString()}.
-            </Notice>
-          ) : <Notice>Waiting for the first timed lap.</Notice>
-        ) : advanced ? (
-          <Notice kind="warning">
-            <b>A session is running, but the cloud collector has not published a current
-            snapshot.</b> Check the <code className="live-cmd">whylap-live-runner</code> Cloud Run
-            Job. Until it starts producing data this page only knows the calendar.
+      {collector?.connected ? (
+        advanced && <Notice><b>Collecting.</b> Lap {collector.lap} of {collector.totalLaps}.</Notice>
+      ) : collector?.collecting ? (
+        // The collector is running and has nothing to show yet. Saying "not recording" here was
+        // wrong for the whole of Mexico FP3, where OpenF1 published no laps at all.
+        advanced ? (
+          <Notice>
+            <b>Collecting {collector.collecting.eventName || `session ${collector.collecting.sessionKey}`}.</b>{' '}
+            Nothing can be scored yet: {collector.collecting.reason}. The models need a completed
+            timed lap; until one exists there is nothing to put on the page. So far this session
+            has produced{' '}
+            {collector.collecting.rows?.laps ?? 0} lap rows and{' '}
+            {collector.collecting.rows?.position ?? 0} position rows.
+            {' '}Last checked {new Date(collector.collecting.updatedAt).toLocaleTimeString()}.
           </Notice>
-        ) : <Notice kind="warning">Live data isn’t available yet.</Notice>}
-      </Card>
-    ) : (
-      <Card title={upNext ? `Next: ${upNext.circuit} ${upNext.name}` : 'Nothing running right now'}>
-        {upNext && (
-          <p className="live-next">
-            <b>{localTime(upNext.startsAt)}</b> — in {countdown(upNext.secondsUntilStart)}
-          </p>
-        )}
-        <div className="row-actions">
-          <Link className="btn primary" to="/replay">Watch a replay</Link>
-        </div>
-      </Card>
-    )}
+        ) : <Notice>Waiting for the first timed lap.</Notice>
+      ) : advanced ? (
+        <Notice kind="warning">
+          <b>A session is running, but the cloud collector has not published a current
+          snapshot.</b> Check the <code className="live-cmd">whylap-live-runner</code> Cloud Run
+          Job. Until it starts producing data this page only knows the calendar.
+        </Notice>
+      ) : <Notice kind="warning">Live data isn’t available yet.</Notice>}
+    </Card>
+  ) : (
+    <Card title={upNext ? `Next: ${upNext.circuit} ${upNext.name}` : 'Nothing running right now'}>
+      {upNext
+        ? <p className="live-next"><b>{localTime(upNext.startsAt)}</b> — in {countdown(upNext.secondsUntilStart)}</p>
+        : <p className="live-next muted">No session is on the calendar. A finished race can be watched lap by lap in the replay.</p>}
+      <div className="row-actions">
+        <Link className="btn primary" to="/replay">Watch a replay</Link>
+      </div>
+    </Card>
+  )
 
-    {/* Put the frozen qualifying result beside the current/next race summary. Before lap one it
-        is the only concrete race data available, so leaving it below the entire live dashboard
-        made a working pack look absent unless the viewer scrolled to the foot of the page. */}
-    {upNext && <QualifyingResult sessionKey={upNext.sessionKey} />}
-
-    {snapshot && (
-      <>
-        <div className="live-head">
-          <div>
-            {/* The calendar and the collector are different claims. A snapshot that is not the
-                session on the calendar - nothing is live, or what is on disk is from somewhere
-                else - came from a rehearsal, and is labelled rather than left to read as a race
-                in progress. */}
-            {!showingLive && (
-              <span className="pill rehearsal" title="A recorded run, not the session on the calendar">
-                {advanced ? 'Rehearsal' : 'Earlier session'}
-              </span>
-            )}
-            {!snapshot.fresh && <span className="pill stale">Not updating</span>}
-            <b>{snapshot.eventName || `Session ${snapshot.sessionKey}`}</b>
-            <span className="small muted"> · lap {snapshot.lap} / {snapshot.totalLaps}</span>
-          </div>
-          <span className="small muted">updated {new Date(snapshot.updatedAt).toLocaleTimeString()}</span>
-        </div>
-        {advanced && snapshot.degraded && (
-          <Notice kind="warning">
-            <b>Running on one model, not three.</b>{' '}
-            {snapshot.degradedReason || 'The three-model bundle is not loaded.'}{' '}
-            Everything on this page still comes from a real model and a
-            real feed — but the model switch and the side-by-side explanations are not available,
-            and the single curve below is <b>{modelName(snapshot.primaryModel || models[0])}</b>.
-            Run <code className="live-cmd">live_runner.py fit</code> to build the bundle.
-          </Notice>
-        )}
-        {practice && showingLive && (advanced ? (
-          <Notice kind="warning">
-            <b>This is {live.name}, and these numbers are a pipeline test — not a prediction.</b>{' '}
-            The models are fitted on races. Three of their inputs — gap to the leader, how far
-            through the race it is, and how many laps remain — have no meaning in a practice
-            session, and a practice session has no finishing order for a win probability to be
-            about.
-            {' '}<b>Two of the inputs are not just meaningless but invented.</b> A practice session
-            has no starting grid, because qualifying has not run, and no scheduled lap count,
-            because it is run to a clock. Every number in the GRID column below and the
-            {' '}<b>{snapshot.totalLaps}</b>-lap total were supplied by hand when the entry list
-            was built — the grid borrowed from an earlier race so the values at least fall in a
-            range the models were trained on. They are not this weekend's.
-            {' '}What is being checked here is that the collector, the features, all
-            {' '}{models.length || 1} models and the page work end to end against a live feed.
-          </Notice>
-        ) : (
-          <Notice kind="warning">
-            <b>{live.name}.</b> The models are built for races, so these numbers are a test, not a
-            prediction.
-          </Notice>
-        ))}
-        {track && buffer.current && (
-          <div className="track-stage">
-            <div className="track-wrap">
-              <div className="track-head">
-                <b>On track</b>
-                <span className="small muted mono">
-                  {track.circuit}{advanced ? ` · ${samples} samples` : ''}
-                </span>
-              </div>
-              <div className="track-overlay">
-                {leaderOnTrack && (
-                  <div className="race-status">
-                    <span className="rs-label">Leader</span>
-                    <span className="rs-leader" style={{ '--team': leaderOnTrack.colour }}>
-                      {leaderOnTrack.code}
-                    </span>
-                    <span className="rs-sep" />
-                    <span className="rs-label">Lap</span>
-                    <b>{snapshot.lap} / {snapshot.totalLaps}</b>
-                    <span className="rs-sep" />
-                    <span className="rs-label">Running</span>
-                    <b>{order.length}</b>
-                  </div>
-                )}
-                {/* No legend here. The overlay is anchored to the bottom of the panel and the
-                    live track map is shorter than the replay's, so one lands on top of the
-                    caption - and with the running order sitting alongside, the leader's ring
-                    needs no key anyway. */}
-                <DriverCard
-                  driver={shownDriver}
-                  row={shownRow}
-                  position={shownOrder?.position}
-                  lap={shownOrder?.lap}
-                  lapsDown={leaderOnTrack && shownOrder ? Math.max(0, leaderOnTrack.lap - shownOrder.lap) : 0}
-                />
-              </div>
-              <TrackMap
-                manifest={track}
-                bufferRef={buffer}
-                nowRef={nowRef}
-                selectedNumber={selectedNumber}
-                onSelect={selectByCar}
-                onOrder={setOrder}
-                pitFlashes={null}
-                onHover={setHovered}
-              />
-              {advanced && (
-                <p className="small muted track-caption">
-                  Position along the track is measured. Which side a car is drawn on is not: OpenF1
-                  does not report it. The circuit outline is reused from an earlier race here, since
-                  fitting one needs a clean fast lap.
-                </p>
-              )}
-            </div>
-            <aside className="order-panel">
-              <div className="track-head"><b>Running order</b></div>
-              <RunningOrder order={order} count={5} selectedNumber={selectedNumber}
-                onSelect={selectByCar} lap={snapshot.lap} />
-              {/* The commentary belongs next to the race, not in a card further down: it
-                  describes what the cars just did, and a reader should not have to scroll away
-                  from them to read it. Asking a question is a different act and has its own
-                  card below. */}
-              <RaceCommentary snapshot={snapshot} activeModel={activeModel}
-                enabled={Boolean(snapshot.fresh)}
-                why={snapshot.explanations?.[activeModel]?.plain?.length
-                  ? {
-                      lap: snapshot.explainedLap,
-                      driver: snapshot.drivers.find((d) => d.driverId === snapshot.explainedDriver)?.code,
-                      lines: snapshot.explanations[activeModel].plain,
-                    }
-                  : null} />
-            </aside>
-          </div>
-        )}
-        <Card
-          title={metric === 'win' ? 'Win probability' : 'Podium probability'}
-          info={advanced ? null : 'One step per completed lap. Click a line to follow that car.'}
-          right={<div className="seg small" aria-label="Select probability chart">
-            <button className={metric === 'win' ? 'on' : ''} onClick={() => setMetric('win')}>Win</button>
-            <button className={metric === 'podium' ? 'on' : ''} onClick={() => setMetric('podium')}>Podium</button>
-          </div>}
-        >
-          {metricModels.length > 1 && (
-            <div className="chart-controls">
-              <ModelSwitch models={metricModels} active={activeModel} onSelect={setActiveModel} />
-              {advanced && (
-                <button
-                  className={`btn ghost small${byModel ? ' on' : ''}`}
-                  onClick={() => setByModel((on) => !on)}
-                  disabled={!chartSeries.length}
-                >
-                  {byModel ? 'Compare cars' : 'Compare models'}
-                </button>
-              )}
-            </div>
-          )}
-          <ProbabilityChart
-            series={chartSeries}
-            metric={metric}
-            models={chartModels}
-            activeModel={activeModel}
-            byModel={compare}
-            totalLaps={snapshot.totalLaps}
-            throughLap={history?.settledThroughLap || 0}
-            selectedId={selected}
-            onSelect={setSelected}
-          />
-          {advanced && (
-            <p className="small muted track-caption">
-              {metricModels.length > 1 ? (
-                compare ? (
-                  <><b>{chartSeries[0]?.code || '—'}</b>, scored by all {metricModels.length} models.
-                    One car, one line per model: where the lines separate, the models disagree about
-                    this car by that much. </>
-                ) : (
-                  <>The leading cars by <b>{modelName(activeModel)}</b>, plus whoever is selected.
-                    Each car is drawn once per model — the highlighted one solid, the other two thin
-                    — so the band around a line is the disagreement between the three. Switching
-                    models moves the emphasis; all three are computed on every tick either way. </>
-                )
-              ) : (
-                <>The leading cars by current win probability, plus whoever is selected. </>
-              )}
-              {metric === 'podium' && models.length > 1 && podiumModels.length <= 1 && (
-                <><b>Podium comes from one model only</b> — the switch above applies to win
-                  probability. </>
-              )}
-              Click a line to follow that car. Each step is one completed lap — the model produces
-              nothing between laps, so the line is flat rather than sloped.
-              {history?.settledThroughLap > 0 && history.settledThroughLap < snapshot.lap && (
-                <> The curve stops at lap <b>{history.settledThroughLap}</b> while the leader is on
-                  lap <b>{snapshot.lap}</b>: a lap is only drawn once the field has finished it,
-                  because the back of the grid crosses the line up to two minutes after the front
-                  and a half-finished lap would normalise to a spike nobody drove.</>
-              )}
-            </p>
-          )}
-        </Card>
-        <Card
-          title={`Why, at lap ${snapshot.explainedLap || snapshot.lap}`}
-          right={advanced ? <ModelSwitch models={models} active={activeModel} onSelect={setActiveModel} /> : null}
-        >
-          {metric === 'podium' ? (
-            // Deliberately not the win explanation with a different heading. A reader on the
-            // podium tab would take it for an explanation of the podium number in front of them,
-            // and it is not one.
-            !advanced ? <Notice>Reasons are shown for win probability only.</Notice> : <Notice>
-              <b>Podium probability is not decomposed, and this panel does not fall back to the
-              win explanation.</b> The win explanation rests on an identity: within a lap the
-              scores go through a softmax, so a car's probability is a function of its score minus
-              the rest of the field's, and that difference splits exactly into named parts that
-              add back up. The podium number is not built that way — the conditional logit draws
-              it by Gumbel top-k sampling from those same scores, and the two tree models fit a
-              separate classifier for it. Neither has the identity, so a split would produce parts
-              that look right and do not add up. Switch to <b>Win</b> for the explanations; the
-              three podium curves above are real either way.
-            </Notice>
-          ) : (
-            <Explanations
-              explanations={snapshot.explanations}
-              models={models}
-              active={activeModel}
-              driverCode={snapshot.drivers.find((d) => d.driverId === snapshot.explainedDriver)?.code}
-              lap={snapshot.explainedLap}
-            />
-          )}
-        </Card>
-        <Card title="Ask the Race Agent">
-          <RaceChat snapshot={snapshot} activeModel={activeModel} />
-        </Card>
-        <TimingTower
-          drivers={snapshot.drivers}
-          lap={snapshot.lap}
-          selectedId={selected}
-          onSelect={setSelected}
-        />
-        {advanced && (
-          <>
-            <p className="small muted live-note">
-              Each car is shown at its own most recent completed lap, so a lapped car is not dropped
-              from the page. Probabilities are normalised within a lap, so across mixed laps they sum
-              to {snapshot.probabilitySum?.toFixed(2)} rather than exactly 1.
-              {/* Early in a practice session the field arrives a car at a time, and the probabilities
-                  are normalised across whoever has a timed lap - so every arrival redistributes all of
-                  them. A number that triples in ten seconds looks like the race moving; it is the
-                  denominator moving. A race has the whole field from lap one and never shows this. */}
-              {snapshot.coverage?.drivers > snapshot.drivers.length && (
-                <> <b>Only {snapshot.drivers.length} of {snapshot.coverage.drivers} cars have set a
-                  timed lap.</b> The percentages are shares of those {snapshot.drivers.length}, so
-                  they will move sharply as the rest arrive — that is the field filling up, not the
-                  session changing.</>
-              )}
-            </p>
-            <LiveCadence bufferRef={buffer} nowRef={nowRef} />
-          </>
-        )}
-      </>
-    )}
-
+  const sessionsCard = (
     <Card title="Next sessions" info="Times are shown in your timezone."
       right={advanced ? <span className="small muted">from OpenF1</span> : null}>
       {!next?.length ? <div className="empty">No upcoming sessions.</div> : (
@@ -697,5 +443,263 @@ export default function Live() {
         </p>
       )}
     </Card>
-  </div>
+  )
+
+  const statusPill = <span className={`pill pill-status${live ? ' on-air' : ''}`}>{live ? 'Live now' : 'No session'}</span>
+
+  // Nothing collected: the page is the calendar.
+  if (!snapshot) {
+    return <div className="stack live-page">
+      <div className="page-head">
+        <h1>Live</h1>
+        <div className="head-tools">{statusPill}<AdvancedToggle /></div>
+      </div>
+      <div className="grid-2">
+        {sessionCard}
+        {upNext ? <QualifyingResult sessionKey={upNext.sessionKey} /> : sessionsCard}
+      </div>
+      {upNext && sessionsCard}
+    </div>
+  }
+
+  // ---------- a snapshot exists: the race workspace ----------
+
+  const activeValue = (d) => d.winProbabilityBy?.[activeModel] ?? d.winProbability
+  // The change over the last settled lap, from the curve's own last two points.
+  const previous = new Map((history?.drivers || []).map((d) => {
+    const values = d.winBy?.[activeModel] || d.win || []
+    return [d.driverId, values.length > 1 ? values.at(-1) - values.at(-2) : null]
+  }))
+  const towerRows = snapshot.drivers.slice().sort((a, b) => (a.position ?? 99) - (b.position ?? 99)).map((d) => ({
+    driverId: d.driverId,
+    code: d.code,
+    team: d.team,
+    colour: (track?.drivers || []).find((t) => t.code === d.code)?.colour || teamColor(d.team),
+    position: d.position,
+    gapToLeader: d.gapToLeader ?? null,
+    compound: d.compound,
+    tyreLife: d.tyreLife,
+    winProbability: activeValue(d) ?? null,
+    winDelta: previous.get(d.driverId) ?? null,
+  }))
+  const mover = towerRows.reduce((best, r) => (r.winDelta != null && Math.abs(r.winDelta) > Math.abs(best?.winDelta ?? 0) ? r : best), null)
+  const leaderRow = towerRows[0]
+  const secondRow = towerRows[1]
+  const explainedCode = snapshot.drivers.find((d) => d.driverId === snapshot.explainedDriver)?.code
+
+  return <>
+    <div className="ws live-page">
+      <section className="ws-status" aria-label="Session status">
+        <div className="ws-title">
+          <h1>Live</h1>
+          <span className="ws-event">{snapshot.eventName || `Session ${snapshot.sessionKey}`}</span>
+        </div>
+        <div className="ws-lap">
+          <span className="k">Lap</span><span className="ws-lapnum">{snapshot.lap}</span><span className="ws-lapof">/{snapshot.totalLaps}</span>
+        </div>
+        {leaderRow && (
+          <div className="ws-leader">
+            <span className="k">Leader</span>
+            <span className="ws-code" style={{ '--team': leaderRow.colour }}>{leaderRow.code}</span>
+            <span className="ws-sub">{secondRow?.gapToLeader != null ? `+${Number(secondRow.gapToLeader).toFixed(1)}s to ${secondRow.code}` : ''}</span>
+          </div>
+        )}
+        <div className="head-tools">
+          {statusPill}
+          {/* The calendar and the collector are different claims. A snapshot that is not the
+              session on the calendar came from a rehearsal, and is labelled as one. */}
+          {!showingLive && (
+            <span className="pill rehearsal" title="A recorded run, not the session on the calendar">
+              {advanced ? 'Rehearsal' : 'Earlier session'}
+            </span>
+          )}
+          {!snapshot.fresh && <span className="pill stale">Not updating</span>}
+          <span className="small muted">updated {new Date(snapshot.updatedAt).toLocaleString()}</span>
+        </div>
+        <button className="btn ws-ask" type="button" onClick={() => chatInput.current?.focus()}>
+          <span className="nav-agent-dot" aria-hidden="true" />Ask the agent
+        </button>
+      </section>
+
+      <div className="ws-notices">
+        {live && !showingLive && (
+          <Notice><b>{live.circuit} {live.name}</b> is on now; the race below is {advanced ? 'a rehearsal recording' : 'an earlier session'}.</Notice>
+        )}
+        {advanced && snapshot.degraded && (
+          <Notice kind="warning">
+            <b>Running on one model, not three.</b>{' '}
+            {snapshot.degradedReason || 'The three-model bundle is not loaded.'}{' '}
+            Everything on this page still comes from a real model and a real feed — but the model switch and
+            the side-by-side explanations are not available, and the single curve is{' '}
+            <b>{modelName(snapshot.primaryModel || models[0])}</b>.
+            Run <code className="live-cmd">live_runner.py fit</code> to build the bundle.
+          </Notice>
+        )}
+        {practice && showingLive && (advanced ? (
+          <Notice kind="warning">
+            <b>This is {live.name}, and these numbers are a pipeline test — not a prediction.</b>{' '}
+            The models are fitted on races. Three of their inputs — gap to the leader, how far through the race
+            it is, and how many laps remain — have no meaning in a practice session, and a practice session has
+            no finishing order for a win probability to be about.
+            {' '}<b>Two of the inputs are not just meaningless but invented.</b> A practice session has no
+            starting grid and no scheduled lap count; the grid and the <b>{snapshot.totalLaps}</b>-lap total
+            were supplied by hand when the entry list was built. What is being checked here is that the
+            collector, the features, all {models.length || 1} models and the page work end to end against a live feed.
+          </Notice>
+        ) : (
+          <Notice kind="warning">
+            <b>{live.name}.</b> The models are built for races, so these numbers are a test, not a prediction.
+          </Notice>
+        ))}
+      </div>
+
+      <div className="ws-grid">
+        <aside className="ws-tower" aria-label="The field">
+          <FieldTower rows={towerRows} selectedId={selected} onSelect={setSelected} moverId={mover?.driverId}
+            lap={snapshot.lap}
+            note={`Each car at its own latest completed lap. Δ is the change over the last settled lap${models.length > 1 ? `, by ${modelName(activeModel)}` : ''}.`} />
+        </aside>
+
+        <section className="ws-centre" aria-label="Probability and explanation">
+          <div className="ws-head">
+            <h2>{metric === 'win' ? 'Win' : 'Podium'} probability</h2>
+            <div className="seg small" role="group" aria-label="Select probability chart">
+              <button className={metric === 'win' ? 'on' : ''} aria-pressed={metric === 'win'} onClick={() => setMetric('win')}>Win</button>
+              <button className={metric === 'podium' ? 'on' : ''} aria-pressed={metric === 'podium'} onClick={() => setMetric('podium')}>Podium</button>
+            </div>
+            {metricModels.length > 1 && <ModelSwitch models={metricModels} active={activeModel} onSelect={setActiveModel} />}
+            {advanced && metricModels.length > 1 && (
+              <button className={`btn ghost small${byModel ? ' on' : ''}`} onClick={() => setByModel((on) => !on)} disabled={!chartSeries.length}>
+                {byModel ? 'Compare cars' : 'Compare models'}
+              </button>
+            )}
+          </div>
+          <div className="ws-chart">
+            <ProbabilityChart
+              series={chartSeries}
+              metric={metric}
+              models={chartModels}
+              activeModel={activeModel}
+              byModel={compare}
+              totalLaps={snapshot.totalLaps}
+              throughLap={history?.settledThroughLap || 0}
+              selectedId={selected}
+              onSelect={setSelected}
+            />
+            {advanced && (
+              <p className="small muted track-caption" style={{ padding: '0 12px' }}>
+                {compare
+                  ? <><b>{chartSeries[0]?.code || '—'}</b>, scored by all {metricModels.length} models: where the lines separate, the models disagree about this car by that much. </>
+                  : <>The leading cars by <b>{modelName(activeModel)}</b>, plus whoever is selected; the other models faint. </>}
+                {metric === 'podium' && models.length > 1 && podiumModels.length <= 1 && <><b>Podium comes from one model only.</b> </>}
+                Each step is one completed lap.
+                {history?.settledThroughLap > 0 && history.settledThroughLap < snapshot.lap && (
+                  <> The curve stops at lap <b>{history.settledThroughLap}</b> while the leader is on lap <b>{snapshot.lap}</b>: a lap is drawn once the whole field has finished it.</>
+                )}
+              </p>
+            )}
+          </div>
+          <div className="ws-why">
+            {metric === 'podium' ? (
+              // Deliberately not the win explanation under a different heading: a reader on the
+              // podium tab would take it for an explanation of the podium number, and it is not one.
+              !advanced ? <Notice>Reasons are shown for win probability only.</Notice> : <Notice>
+                <b>Podium probability is not decomposed, and this panel does not fall back to the
+                win explanation.</b> The win explanation rests on an identity: within a lap the scores go
+                through a softmax, so a car&apos;s probability splits exactly into named parts that add back up.
+                The podium number is not built that way, so a split would produce parts that look right and do
+                not add up. Switch to <b>Win</b> for the explanations.
+              </Notice>
+            ) : (
+              <Explanations
+                explanations={snapshot.explanations}
+                models={models}
+                active={activeModel}
+                driverCode={explainedCode}
+                lap={snapshot.explainedLap}
+                colour={towerRows.find((r) => r.code === explainedCode)?.colour}
+              />
+            )}
+          </div>
+        </section>
+
+        <aside className="ws-rail" aria-label="Track, commentary and the Race Agent">
+          {track && buffer.current && (
+            <div className="rail-section rail-track">
+              <div className="track-head">
+                <b>{track.circuit} · on track</b>
+                <span className="small muted mono">{advanced ? `${samples} samples` : order.length ? `${order.length} running` : ''}</span>
+              </div>
+              <TrackMap manifest={track} bufferRef={buffer} nowRef={nowRef} selectedNumber={selectedNumber}
+                onSelect={selectByCar} onOrder={setOrder} pitFlashes={null} onHover={setHovered} compact />
+              <DriverCard driver={shownDriver} row={shownRow} position={shownOrder?.position} lap={shownOrder?.lap}
+                lapsDown={leaderOnTrack && shownOrder ? Math.max(0, leaderOnTrack.lap - shownOrder.lap) : 0} />
+              {advanced && (
+                <p className="small muted track-caption">
+                  Position along the track is measured; which side a car is drawn on is not. The outline is reused
+                  from an earlier race here, since fitting one needs a clean fast lap.
+                </p>
+              )}
+            </div>
+          )}
+          <div className="rail-section">
+            <RaceCommentary snapshot={snapshot} activeModel={activeModel}
+              enabled={Boolean(snapshot.fresh)} layout="paged"
+              why={snapshot.explanations?.[activeModel]?.plain?.length
+                ? { lap: snapshot.explainedLap, driver: explainedCode, lines: snapshot.explanations[activeModel].plain }
+                : null} />
+          </div>
+          <section className="rail-section rail-chat" aria-label="Race Agent">
+            <div className="agent-panel-head">
+              <span className="agent-glyph" aria-hidden="true">AI</span>
+              <b>Ask the Race Agent</b>
+              <span>About this session, through lap {snapshot.lap}</span>
+            </div>
+            <div className="agent-panel-body">
+              <RaceChat snapshot={snapshot} activeModel={activeModel} inputRef={chatInput}
+                suggestions={explainedCode ? [`Why did ${explainedCode}'s chance change?`, 'Who can still win?', 'What do the tyre strategies look like?'] : []}
+                empty="Ask why a number moved, who can still win, or what a strategy means." />
+            </div>
+          </section>
+        </aside>
+      </div>
+
+      <footer className="ws-drawers">
+        <button type="button" aria-expanded={drawer === 'timing'} onClick={() => setDrawer(drawer === 'timing' ? null : 'timing')}>
+          Full timing<span aria-hidden="true">{drawer === 'timing' ? '▾' : '▴'}</span>
+        </button>
+        <span className="ws-foot"><AdvancedToggle /></span>
+        <span className="ws-foot ws-foot-note">Not betting advice</span>
+      </footer>
+
+      {drawer === 'timing' && (
+        <div className="ws-sheet" role="dialog" aria-label="Full timing">
+          <div className="ws-sheet-head">
+            <b>Full timing · lap {snapshot.lap}</b>
+            <button className="btn small" type="button" onClick={() => setDrawer(null)}>Close ✕</button>
+          </div>
+          <TimingTower drivers={snapshot.drivers} lap={snapshot.lap} selectedId={selected} onSelect={setSelected} />
+          {advanced && (
+            <>
+              <p className="small muted live-note">
+                Each car is shown at its own most recent completed lap, so a lapped car is not dropped from the page.
+                Probabilities are normalised within a lap, so across mixed laps they sum to {snapshot.probabilitySum?.toFixed(2)} rather than exactly 1.
+                {snapshot.coverage?.drivers > snapshot.drivers.length && (
+                  <> <b>Only {snapshot.drivers.length} of {snapshot.coverage.drivers} cars have set a timed lap.</b> The percentages are
+                    shares of those {snapshot.drivers.length}, so they will move sharply as the rest arrive.</>
+                )}
+              </p>
+              <LiveCadence bufferRef={buffer} nowRef={nowRef} />
+            </>
+          )}
+        </div>
+      )}
+    </div>
+
+    <div className="live-pages">
+      {sessionCard}
+      {upNext ? <QualifyingResult sessionKey={upNext.sessionKey} /> : sessionsCard}
+      {upNext && sessionsCard}
+    </div>
+  </>
 }

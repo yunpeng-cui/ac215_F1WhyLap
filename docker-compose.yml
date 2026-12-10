@@ -92,7 +92,7 @@ services:
         condition: service_completed_successfully
     labels:
       org.whylap.component: trainer-prerace
-      org.whylap.model-version: ${PRERACE_MODEL_VERSION:-prerace-v0.2}
+      org.whylap.model-version: ${PRERACE_MODEL_VERSION:-prerace-v0.5}
 
   # Step 3b: in-race models -> models/<INRACE_MODEL_VERSION>/
   trainer-inrace:
@@ -141,7 +141,7 @@ services:
       start_period: 10s
     labels:
       org.whylap.component: api
-      org.whylap.model-version: ${PRERACE_MODEL_VERSION:-prerace-v0.2},${INRACE_MODEL_VERSION:-inrace-logreg-v0.2}
+      org.whylap.model-version: ${PRERACE_MODEL_VERSION:-prerace-v0.5},${INRACE_MODEL_VERSION:-inrace-logreg-v0.2}
 
   # App 2: nginx serves the React app on localhost:8080 and forwards /api to the api service
   frontend:

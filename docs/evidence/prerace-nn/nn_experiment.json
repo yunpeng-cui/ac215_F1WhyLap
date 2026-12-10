@@ -1,0 +1,253 @@
+{
+  "configs": [
+    {
+      "config": {
+        "hidden": 8,
+        "l2": 0.3
+      },
+      "seconds": 603.2831004000036,
+      "temperature_2024": 1.247222222222222,
+      "nnlogit": {
+        "win_brier": 0.0297897352625967,
+        "podium_brier": 0.06989949285397233,
+        "winner_log_loss": 1.3046458685276896,
+        "mae": 3.163297379032258
+      },
+      "ensemble+nnlogit": {
+        "win_brier": 0.02958274309359172,
+        "podium_brier": 0.06773394379399023,
+        "winner_log_loss": 1.2783362593081493,
+        "mae": 3.1434270877887243
+      },
+      "lightgbm+nnlogit": {
+        "win_brier": 0.029785454912196627,
+        "podium_brier": 0.06735533633104096,
+        "winner_log_loss": 1.285404848754163,
+        "mae": 3.1621723670818778
+      }
+    },
+    {
+      "config": {
+        "hidden": 8,
+        "l2": 0.03
+      },
+      "seconds": 1329.8093551999773,
+      "temperature_2024": 1.0541666666666667,
+      "nnlogit": {
+        "win_brier": 0.03374444342117635,
+        "podium_brier": 0.07175412510885561,
+        "winner_log_loss": 1.449147908343065,
+        "mae": 3.2672328629032257
+      },
+      "ensemble+nnlogit": {
+        "win_brier": 0.03045149503859467,
+        "podium_brier": 0.06787361767199841,
+        "winner_log_loss": 1.3149329802517526,
+        "mae": 3.1451817041783245
+      },
+      "lightgbm+nnlogit": {
+        "win_brier": 0.03177935745216915,
+        "podium_brier": 0.06924605318013008,
+        "winner_log_loss": 1.3717062113858327,
+        "mae": 3.1891132807623213
+      }
+    },
+    {
+      "config": {
+        "hidden": 8,
+        "l2": 0.003
+      },
+      "seconds": 1770.9407846000395,
+      "temperature_2024": 0.9270833333333334,
+      "nnlogit": {
+        "win_brier": 0.03766356983423485,
+        "podium_brier": 0.07807659548530925,
+        "winner_log_loss": 1.7760380446957487,
+        "mae": 3.512199596774194
+      },
+      "ensemble+nnlogit": {
+        "win_brier": 0.031025675144035807,
+        "podium_brier": 0.06852369446897204,
+        "winner_log_loss": 1.3485581699123605,
+        "mae": 3.180756855907948
+      },
+      "lightgbm+nnlogit": {
+        "win_brier": 0.033037809875553194,
+        "podium_brier": 0.07101694879221092,
+        "winner_log_loss": 1.4521268032782426,
+        "mae": 3.263630669560855
+      }
+    },
+    {
+      "config": {
+        "hidden": 16,
+        "l2": 0.03
+      },
+      "seconds": 1731.0934546999633,
+      "temperature_2024": 1.036111111111111,
+      "nnlogit": {
+        "win_brier": 0.03386494208080896,
+        "podium_brier": 0.07118084444154663,
+        "winner_log_loss": 1.4538337988007097,
+        "mae": 3.276872647849463
+      },
+      "ensemble+nnlogit": {
+        "win_brier": 0.030436103605313826,
+        "podium_brier": 0.0676702528875316,
+        "winner_log_loss": 1.3137937783209308,
+        "mae": 3.1433199889020025
+      },
+      "lightgbm+nnlogit": {
+        "win_brier": 0.031810141053811455,
+        "podium_brier": 0.06897805181944995,
+        "winner_log_loss": 1.3737939213196422,
+        "mae": 3.1890102149638273
+      }
+    },
+    {
+      "config": {
+        "hidden": 16,
+        "l2": 0.003
+      },
+      "seconds": 2153.337354499963,
+      "temperature_2024": 0.8333333333333334,
+      "nnlogit": {
+        "win_brier": 0.03881842202011808,
+        "podium_brier": 0.08223912446247528,
+        "winner_log_loss": 1.818585172119259,
+        "mae": 3.7104868951612904
+      },
+      "ensemble+nnlogit": {
+        "win_brier": 0.030929193865902933,
+        "podium_brier": 0.0691351598766426,
+        "winner_log_loss": 1.343934649471883,
+        "mae": 3.2181222336127027
+      },
+      "lightgbm+nnlogit": {
+        "win_brier": 0.033041032556455234,
+        "podium_brier": 0.07202230798585474,
+        "winner_log_loss": 1.4497647204970163,
+        "mae": 3.336739691894753
+      }
+    }
+  ],
+  "protocol": "The candidate is `NNLogit` in train_prerace_expanding.py: the conditional logit's linear utility plus a one-hidden-layer MLP, fitted with the same Plackett-Luce top-three likelihood, refitted before every race on every earlier race and calibrated on its own earlier forecasts, exactly like the served models. Each configuration is one expanding-window pass over 2018-2026 (configurations run in parallel); only 2018-2024 rows are used to choose, and 2025-2026 is reported for the chosen one.",
+  "chosen": {
+    "candidate": "lightgbm+nnlogit",
+    "config": {
+      "hidden": 8,
+      "l2": 0.3
+    }
+  },
+  "served_ensemble_validation": {
+    "races": 149,
+    "rows": 2976,
+    "win_brier": 0.029716730311796977,
+    "podium_brier": 0.06733767683211232,
+    "winner_log_loss": 1.2827063622467536,
+    "winner_pick_accuracy": 0.5570469798657718,
+    "podium_overlap": 0.6733780760626398,
+    "podium_exact": 0.2550335570469799,
+    "mae": 3.1632384612917392,
+    "spearman": 0.659211787858909
+  },
+  "validation": {
+    "candidate": {
+      "races": 149,
+      "rows": 2976,
+      "win_brier": 0.029785454912196627,
+      "podium_brier": 0.06735533633104096,
+      "winner_log_loss": 1.285404848754163,
+      "winner_pick_accuracy": 0.5503355704697986,
+      "podium_overlap": 0.6756152125279642,
+      "podium_exact": 0.2550335570469799,
+      "mae": 3.1621723670818778,
+      "spearman": 0.6591983313989672
+    },
+    "served_ensemble": {
+      "races": 149,
+      "rows": 2976,
+      "win_brier": 0.029716730311796977,
+      "podium_brier": 0.06733767683211232,
+      "winner_log_loss": 1.2827063622467536,
+      "winner_pick_accuracy": 0.5570469798657718,
+      "podium_overlap": 0.6733780760626398,
+      "podium_exact": 0.2550335570469799,
+      "mae": 3.1632384612917392,
+      "spearman": 0.659211787858909
+    },
+    "difference": {
+      "win_brier": {
+        "mean": 6.855509149778396e-05,
+        "low": 1.3203556326320042e-05,
+        "high": 0.0001285287169786678,
+        "better": 64,
+        "races": 149
+      },
+      "podium_brier": {
+        "mean": 1.7638244132860933e-05,
+        "low": -6.1006903469215096e-05,
+        "high": 0.00010020485179308316,
+        "better": 79,
+        "races": 149
+      },
+      "winner_log_loss": {
+        "mean": 0.0026984865074093354,
+        "low": 2.6893755068161595e-05,
+        "high": 0.0054311559949044375,
+        "better": 66,
+        "races": 149
+      }
+    }
+  },
+  "test": {
+    "candidate": {
+      "races": 47,
+      "rows": 984,
+      "win_brier": 0.02589178861349972,
+      "podium_brier": 0.06321798208378658,
+      "winner_log_loss": 1.0304460347750202,
+      "winner_pick_accuracy": 0.6595744680851063,
+      "podium_overlap": 0.6808510638297872,
+      "podium_exact": 0.2765957446808511,
+      "mae": 3.1623602198084972,
+      "spearman": 0.6832041208057568
+    },
+    "served_ensemble": {
+      "races": 47,
+      "rows": 984,
+      "win_brier": 0.025877913044330802,
+      "podium_brier": 0.06323511513478085,
+      "winner_log_loss": 1.02959070608328,
+      "winner_pick_accuracy": 0.6595744680851063,
+      "podium_overlap": 0.673758865248227,
+      "podium_exact": 0.2765957446808511,
+      "mae": 3.1626396913532124,
+      "spearman": 0.6827155981788632
+    },
+    "difference": {
+      "win_brier": {
+        "mean": 1.2964672488873695e-05,
+        "low": -2.7770607845948668e-05,
+        "high": 5.2291764395680384e-05,
+        "better": 22,
+        "races": 47
+      },
+      "podium_brier": {
+        "mean": -1.736420865379724e-05,
+        "low": -9.580675732737622e-05,
+        "high": 5.4602194973421777e-05,
+        "better": 28,
+        "races": 47
+      },
+      "winner_log_loss": {
+        "mean": 0.0008553286917399765,
+        "low": -0.0005097111474124306,
+        "high": 0.0021859734338941896,
+        "better": 23,
+        "races": 47
+      }
+    }
+  },
+  "beats_served_on_validation": false
+}

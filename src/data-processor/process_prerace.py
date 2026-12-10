@@ -48,6 +48,11 @@ def clean(results: pd.DataFrame, quali: pd.DataFrame) -> tuple[pd.DataFrame, pd.
         d["DriverNumber"] = d["DriverNumber"].astype("string").str.strip()
         assert not d.duplicated(KEYS).any(), "non-unique race/car keys"
 
+    # OpenF1-era quali tables carry no DriverId; the join below checks the abbreviation instead
+    if "DriverId" not in q:
+        q["DriverId"] = pd.NA
+    if "Points" not in r:
+        r["Points"] = np.nan
     q = q[KEYS + ["Abbreviation", "DriverId", "Position", "Q1", "Q2", "Q3"]].rename(
         columns={"Position": "QualiPosition", "Abbreviation": "QualiDriver", "DriverId": "QualiDriverId"}
     )
@@ -107,11 +112,25 @@ def clean(results: pd.DataFrame, quali: pd.DataFrame) -> tuple[pd.DataFrame, pd.
     return df, excluded, report
 
 
+def read_sources(sources: list[str], name: str) -> pd.DataFrame:
+    """One table from several raw versions. A race present in more than one comes from the first listed."""
+    frames, seen = [], set()
+    for raw in sources:
+        table = read_table(raw, name)
+        races = set(map(tuple, table[["Season", "Round"]].drop_duplicates().to_numpy()))
+        keep = table[[(s, r) not in seen for s, r in zip(table["Season"], table["Round"], strict=True)]]
+        frames.append(keep)
+        seen |= races
+    return pd.concat(frames, ignore_index=True)
+
+
 def main() -> None:
-    raw = f"{DATA_ROOT}/raw/{DATA_VERSION}"
+    # PRERACE_RAW_SOURCES merges raw versions, e.g. "raw/v0.2,raw/v0.3,raw/ergast" for 2017-2026
+    sources = [f"{DATA_ROOT}/{s.strip()}" for s in os.getenv("PRERACE_RAW_SOURCES", f"raw/{DATA_VERSION}").split(",")]
+    raw = ",".join(sources)
     out = f"{DATA_ROOT}/processed/{DATA_VERSION}"
     with monitored_step("process-prerace", data_version=DATA_VERSION, input=raw, output=out) as summary:
-        results, quali = read_table(raw, "results"), read_table(raw, "quali")
+        results, quali = read_sources(sources, "results"), read_sources(sources, "quali")
         # Data quality: what was loaded, before any cleaning
         log_event("raw_loaded", f"[process-prerace] raw results {len(results)} rows, quali {len(quali)} rows",
                   step="process-prerace", results_rows=len(results), quali_rows=len(quali),

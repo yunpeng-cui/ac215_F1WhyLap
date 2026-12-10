@@ -50,9 +50,13 @@ The race catalog's `capabilities.explainedModels` lists which models have a pack
 
 ## Pre-race driver DTO
 
-driverId, code, team, grid, predictedFinish, winProbability, and podiumProbability; plus `shap` when `prerace-v0.2/shap.parquet` is installed: `{referenceProbability, factors: [{feature, label, points}], plain}`, exact SHAP values of the win probability against an average entry (reference + sum of points = winProbability).
+driverId, code, team, grid, predictedFinish, winProbability, and podiumProbability; plus `shap` when `<PRERACE_MODEL_VERSION>/shap.parquet` is installed: `{referenceProbability, factors: [{feature, label, points}], plain}`, exact SHAP values of the win probability against an average entry (reference + sum of points = winProbability).
 
-predictedFinish is a continuous score and remains a decimal. Probability values are driver-level marginal probabilities and are not normalized in the browser.
+predictedFinish is a continuous score and remains a decimal. Probability values are not normalized in the browser: for `condlogit`, `lightgbm` and `ensemble` (prerace-v0.4 onwards) they already sum to 1 (win) and 3 (podium) per race; for `original` and `expanded` they are driver-level marginals. The model list and default come from `GET /api/models?task=preRace`.
+
+## Pre-race scores (outcome-revealing)
+
+`GET /api/races/{raceId}/prerace/scores?context=historical-analysis` (same guard as `/results`): `{raceId, split, trainRaces, models: {id: score}, baselines: {grid, historical_grid}, seasonAverage: {id: average}, periodAverage: {id: average}}`. A score is `{drivers, win_brier, podium_brier, winner_log_loss, winner_probability, winner_rank, top_pick_won, podium_hits, position_mae, spearman}`. 503 when the installed pre-race version has no `race_metrics.parquet`, 404 for a race without a forecast. The Pre-Race page shows it under "Show actual results".
 
 ## Replay driver DTO
 

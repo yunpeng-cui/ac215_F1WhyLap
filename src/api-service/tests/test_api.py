@@ -82,12 +82,47 @@ def test_prerace_and_results_are_separate():
     assert "finishPosition" in results.json()["results"][0]
 
 
-# Unknown model -> 422; pre-race test split has 958 rows / 48 races
+# Unknown model -> 422; the pre-race test period (2025-2026) is every race of both seasons
 def test_prerace_model_allowlist_and_evaluation():
     assert client.get("/api/races/2025_01/prerace?model_id=unknown").status_code == 422
     response = client.get("/api/evaluation?task=preRace&model_id=original&split=test")
     assert response.status_code == 200
-    assert response.json()["counts"] == {"rows": 958, "races": 48}
+    assert response.json()["counts"]["races"] == 47
+    assert response.json()["modelVersion"] == "prerace-v0.5"
+
+
+# The registry comes from the artifact: every model in its manifest, one default
+def test_prerace_models_come_from_the_artifact():
+    rows = client.get("/api/models?task=preRace").json()
+    ids = [row["id"] for row in rows]
+    assert {"original", "expanded", "condlogit", "lightgbm", "ensemble"} <= set(ids)
+    assert sum(row["default"] for row in rows) == 1
+    default = next(row["id"] for row in rows if row["default"])
+    # no model named: the forecast is the default model's
+    assert client.get("/api/races/2026_23/prerace").json()["model"]["id"] == default
+    assert all(row["features"] for row in rows)
+
+
+# Every 2026 race has a pre-race forecast, and every one of the normalised models sums to one winner
+def test_every_2026_race_has_a_prerace_forecast():
+    races = [r for r in client.get("/api/races?season=2026").json() if r["capabilities"]["preRace"]]
+    assert len(races) == 23
+    drivers = client.get("/api/races/2026_23/prerace?model_id=ensemble").json()["drivers"]
+    assert sum(d["winProbability"] for d in drivers) == pytest.approx(1.0)
+    assert sum(d["podiumProbability"] for d in drivers) == pytest.approx(3.0)
+
+
+# Per-race scores reveal the outcome, so they need the same context as /results
+def test_prerace_scores_per_race():
+    assert client.get("/api/races/2026_23/prerace/scores").status_code == 422
+    body = client.get("/api/races/2026_23/prerace/scores?context=historical-analysis").json()
+    assert body["split"] == "test" and body["trainRaces"] > 200
+    assert {"ensemble", "original"} <= set(body["models"]) and set(body["baselines"]) == {"grid", "historical_grid"}
+    row = body["models"]["ensemble"]
+    assert 0 <= row["win_brier"] <= 1 and row["podium_hits"] in {0, 1, 2, 3} and row["winner_rank"] >= 1
+    assert body["seasonAverage"]["ensemble"]["races"] == 23
+    assert body["periodAverage"]["ensemble"]["races"] == 47
+    assert client.get("/api/races/2017_01/prerace/scores?context=historical-analysis").status_code == 404
 
 
 # Probability history needs through_lap (prevents asking for the full race)
@@ -346,9 +381,9 @@ def test_checks_endpoint_runs_data_and_model_checks():
     assert body["status"] in {"ok", "failed"} and body["ranAt"]  # a real artifact may fail; that is the point
     data = {r["artifact"]: r for r in body["data"]}
     assert data["preRace"]["status"] == "ok" and data["preRace"]["sha256_ok"] is True
-    assert data["preRace"]["rows"] == data["preRace"]["manifest_rows"] == 3435
+    assert data["preRace"]["rows"] == data["preRace"]["manifest_rows"] == 3960
     model = {r["model_id"]: r for r in body["model"]}
-    for model_id in ("original", "expanded", "inrace-logreg-v0.2"):
+    for model_id in ("original", "expanded", "condlogit", "lightgbm", "ensemble", "inrace-logreg-v0.2"):
         assert model[model_id]["status"] == "ok"
         assert model[model_id]["win_brier"] < model[model_id]["baseline_brier"]  # beats the naive baseline
         assert abs(model[model_id]["win_brier"] - model[model_id]["published_brier"]) < 0.002
@@ -381,6 +416,8 @@ def test_model_check_flags_a_model_that_lost_its_skill(capsys):
     results = {r["model_id"]: r for r in checks.model_check("preRace", source, df)}
     assert results["original"]["status"] == "failed"
     assert any("baseline" in p for p in results["original"]["problems"])
-    assert results["expanded"]["status"] == "ok"  # the untouched variant still passes
+    assert results["expanded"]["status"] == "ok"  # the untouched variants still pass
     lines = [json.loads(ln) for ln in capsys.readouterr().out.splitlines() if '"model_check"' in ln]
-    assert {ln["model_id"]: ln["severity"] for ln in lines} == {"original": "ERROR", "expanded": "INFO"}
+    severity = {ln["model_id"]: ln["severity"] for ln in lines}
+    assert severity.pop("original") == "ERROR"
+    assert set(severity.values()) == {"INFO"} and "ensemble" in severity

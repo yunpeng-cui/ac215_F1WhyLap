@@ -1,0 +1,61 @@
+{
+  "artifactVersion": "prerace-v0.4",
+  "builtAt": "2026-12-09T18:53:39.462285+00:00",
+  "retrain": "every race (expanding window)",
+  "rows": 3960,
+  "races": 196,
+  "input": {
+    "path": "prerace.parquet",
+    "sha256": "691ce827933b2a30b41c97b7532bd9bc0664edb3d8d247e347aa8ac39a8a469b",
+    "rows": 4360,
+    "seasons": [
+      2017,
+      2026
+    ]
+  },
+  "predictions": {
+    "rows": 3960,
+    "races": 196,
+    "seasons": [
+      2018,
+      2019,
+      2020,
+      2021,
+      2022,
+      2023,
+      2024,
+      2025,
+      2026
+    ]
+  },
+  "models": [
+    "original",
+    "expanded",
+    "condlogit",
+    "lightgbm",
+    "ensemble"
+  ],
+  "default": "ensemble",
+  "files": {
+    "features_and_predictions.parquet": {
+      "sha256": "2b0fb85a63784e5ab477fbffca6adbcbf5e7192d07c57c06ea07b9b44b5c1103",
+      "bytes": 828449
+    },
+    "metrics.json": {
+      "sha256": "cef7fed156be17b85062c48b4c949fd4c6142f046350264b793a46cbdaacdd43",
+      "bytes": 76194
+    },
+    "model.joblib": {
+      "sha256": "61d66b00752e8c28d04c170374028cad7b1c0766c6d061485d044c41d339a08f",
+      "bytes": 692502
+    },
+    "race_metrics.parquet": {
+      "sha256": "85e03b4a219018dbb9464924289347752c6d3f9f76e7b50c34f56407bc26d4ee",
+      "bytes": 90264
+    },
+    "shap.parquet": {
+      "sha256": "42ceed3ded3ebe58498aef8157a142b5e970428348568e614a43ff53d5c9b0c0",
+      "bytes": 2172884
+    }
+  }
+}

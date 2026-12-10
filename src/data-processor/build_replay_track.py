@@ -125,14 +125,26 @@ def fetch(client: OpenF1Client, session_key: int, cache_dir: str) -> dict:
 # ---------- the centre line ----------
 
 
-def fastest_clean_lap(laps: list[dict]) -> dict | None:
-    """The quickest lap that is not an out-lap: the cleanest single trace of the circuit."""
+def clean_laps_fastest_first(laps: list[dict]) -> list[dict]:
+    """Laps that are not out-laps, quickest first: the cleanest single traces of the circuit."""
     usable = [
         lap
         for lap in laps
         if lap.get("lap_duration") and not lap.get("is_pit_out_lap") and parse_time(lap.get("date_start"))
     ]
-    return min(usable, key=lambda lap: lap["lap_duration"]) if usable else None
+    return sorted(usable, key=lambda lap: lap["lap_duration"])
+
+
+def fastest_clean_lap(laps: list[dict]) -> dict | None:
+    """The quickest lap that is not an out-lap."""
+    ordered = clean_laps_fastest_first(laps)
+    return ordered[0] if ordered else None
+
+
+# How many of the next-fastest laps to try when the fastest has no position trace. OpenF1 sometimes
+# has no location samples for the car that set it (2026 Monaco: zero), while the next lap, a tenth
+# slower, has a full trace of the same circuit.
+CENTRELINE_CANDIDATES = 20
 
 
 def resample_by_arc_length(points: np.ndarray, step_m: float) -> np.ndarray:
@@ -165,15 +177,25 @@ def smooth_closed(points: np.ndarray, window: int) -> np.ndarray:
 
 def build_centreline(location: dict, laps: list[dict], step_m: float) -> np.ndarray:
     """Fit the track shape from one clean fast lap, in metres."""
-    lap = fastest_clean_lap(laps)
-    if lap is None:
+    candidates = clean_laps_fastest_first(laps)[:CENTRELINE_CANDIDATES]
+    if not candidates:
         raise UnbuildableSession("no usable lap to fit a centre line from")
-    number = str(int(lap["driver_number"]))
-    start = parse_time(lap["date_start"])
-    end = start + timedelta(seconds=float(lap["lap_duration"]))
-    rows = [r for r in location.get(number, []) if start <= parse_time(r[0]) <= end]
-    if len(rows) < 50:
-        raise UnbuildableSession(f"only {len(rows)} position samples on the fastest lap; cannot fit a centre line")
+    tried = []
+    for lap in candidates:
+        number = str(int(lap["driver_number"]))
+        start = parse_time(lap["date_start"])
+        end = start + timedelta(seconds=float(lap["lap_duration"]))
+        rows = [r for r in location.get(number, []) if start <= parse_time(r[0]) <= end]
+        if len(rows) >= 50:
+            break
+        tried.append(len(rows))
+    else:
+        raise UnbuildableSession(
+            f"none of the {len(candidates)} fastest clean laps has 50 position samples "
+            f"(most: {max(tried)}); cannot fit a centre line"
+        )
+    if tried:
+        print(f"  the {len(tried)} faster lap(s) had too few position samples ({tried}); using the next one")
     print(f"  centre line from car {number} lap {lap['lap_number']} ({lap['lap_duration']:.3f}s), {len(rows)} samples")
 
     points = np.array([[r[1], r[2]] for r in rows], dtype=float) / UNITS_PER_M

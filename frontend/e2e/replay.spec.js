@@ -14,32 +14,51 @@ const replay = async (page) => {
   return page.locator('.sim-controls')
 }
 
+// The laps the selected race has predictions for. Not assumed to start at 1: 2026 Abu Dhabi has no
+// lap-1 timing for half the field in the source data, so its first scored lap is 2, and the page
+// correctly steps from the grid straight to it.
+const scoredLaps = async (page) => {
+  const raceId = await page.locator('.sim-controls select').inputValue()
+  const response = await page.request.get(`/api/races/${raceId}/laps?model_id=inrace-condlogit-f0f1-v0.4`)
+  expect(response.ok()).toBeTruthy()
+  return (await response.json()).availableLaps
+}
+
 test('a replay starts before the race, not partway through it', async ({ page }) => {
   const controls = await replay(page)
   // The page may only ever know what it would have known at this lap. Opening on a lap would
   // defeat that before a single control is touched.
   await expect(controls).toContainText('Before the start')
-  await expect(page.locator('.replay-rail')).toContainText('Running order')
+  // The field is on the grid: the tower lists it before any lap has been scored, and the rail
+  // already offers the agent, closed until the first lap.
+  await expect(page.locator('.ws-tower .tower-row').first()).toBeVisible()
+  await expect(page.locator('.replay-rail')).toContainText('Ask the Race Agent')
 })
 
 test('stepping a lap brings the field, the tower and the reasons with it', async ({ page }) => {
   const controls = await replay(page)
+  const [first] = await scoredLaps(page)
   await page.getByRole('button', { name: 'Next lap' }).click()
 
   // The lap counter is the thing the agent is gated on, so it reading correctly is not cosmetic.
-  await expect(controls).toContainText(/Lap\s*1\b/)
+  await expect(controls).toContainText(new RegExp(`Lap\\s*${first}\\b`))
 
-  // Five cars in the rail: the running order is served from the lap snapshot, which is a
-  // different request from the one that produced the counter above.
-  await expect(page.locator('.replay-rail .order-row')).toHaveCount(5)
+  // The field tower is served from the lap snapshot, which is a different request from the one
+  // that produced the counter above. The whole field, not a top five: a tower showing five cars
+  // would mean the snapshot arrived truncated, which is the shape a partially written
+  // prediction file produces.
+  const field = page.locator('.ws-tower .tower-row')
+  await expect(field.first()).toBeVisible()
+  await expect.poll(() => field.count()).toBeGreaterThan(10)
+  // The win column is the lap's own numbers, so after a scored lap no row may still read as
+  // the pre-race forecast's placeholder.
+  await expect(page.locator('.ws-tower .tw-winnum').first()).not.toHaveText('—')
 
-  // The timing tower renders only once a snapshot exists, and it lives in the scrolling column
-  // rather than the rail - so this also says the two halves of the layout agree about the lap.
-  // The whole field, not the rail's top five: a tower showing five cars would mean the snapshot
-  // arrived truncated, which is the shape a partially written prediction file produces.
-  const tower = page.locator('.replay-main table.replay-table tbody tr')
-  await expect(tower.first()).toBeVisible()
-  expect(await tower.count()).toBeGreaterThan(10)
+  // The full timing table opens from the drawer bar, and agrees with the tower about the field.
+  await page.getByRole('button', { name: 'Full timing' }).click()
+  const timing = page.locator('.ws-sheet table.replay-table tbody tr')
+  await expect(timing.first()).toBeVisible()
+  expect(await timing.count()).toBe(await field.count())
 })
 
 test('the reasons panel either explains the lap or says why it cannot', async ({ page }) => {
@@ -64,28 +83,43 @@ test('the commentary rail shows one lap at a time and can be paged back', async 
   await expect(commentary.locator('.feed-row')).toHaveCount(1)
 })
 
-test('the rail stays put beside the race on a desktop width', async ({ page }) => {
-  // Only a browser can answer this. The rule is `position: sticky` under a 1180px media query,
-  // and whether it actually takes effect depends on `align-items: start` three rules away - an
-  // element stretched to its container's height has nothing to stick within, so the CSS reads
-  // correct and the rail scrolls away anyway.
+test('the workspace answers what, who and why on one desktop screen', async ({ page }) => {
+  // The point of the layout: the race state, the field, the curve, the reasons and the agent
+  // are all inside the first viewport, so following a race never means scrolling away from it.
   await page.setViewportSize({ width: 1440, height: 900 })
   await replay(page)
+  await page.getByRole('button', { name: 'Next lap' }).click()
+  await expect(page.locator('.prob-chart')).toBeVisible()
 
-  const rail = page.locator('.replay-rail')
-  await expect(rail).toHaveCSS('position', 'sticky')
-
-  const shellWidth = await page.locator('.replay-shell').evaluate((el) => el.getBoundingClientRect().width)
-  const railWidth = await rail.evaluate((el) => el.getBoundingClientRect().width)
-  // `minmax(0, 2fr) minmax(300px, 1fr)` - a third of the width, give or take the gap.
-  expect(railWidth / shellWidth).toBeGreaterThan(0.28)
-  expect(railWidth / shellWidth).toBeLessThan(0.38)
+  const overflow = await page.evaluate(() => document.scrollingElement.scrollHeight - window.innerHeight)
+  expect(overflow, 'the page itself does not scroll').toBeLessThanOrEqual(1)
+  for (const selector of ['.ws-tower', '.prob-chart', '.ws-why', '.replay-rail .rail-chat input']) {
+    const box = await page.locator(selector).first().boundingBox()
+    expect(box, selector).not.toBeNull()
+    expect(box.y + Math.min(box.height, 40), `${selector} starts inside the viewport`).toBeLessThanOrEqual(900)
+  }
 })
 
-test('the rail stacks under the race when the window is too narrow for both', async ({ page }) => {
-  // The other half of the same rule. Left sticky at this width it would pin a third of a small
-  // screen over the race it is meant to annotate.
+test('the workspace stacks into one column when the window is too narrow for three', async ({ page }) => {
+  // Below the breakpoint three columns would each be too narrow to read, so they stack: the
+  // curve and the reasons first, then the field, then the rail.
   await page.setViewportSize({ width: 1024, height: 900 })
   await replay(page)
-  await expect(page.locator('.replay-rail')).toHaveCSS('position', 'static')
+  const columns = await page.locator('.ws-grid').evaluate((el) => getComputedStyle(el).gridTemplateColumns.split(' ').length)
+  expect(columns).toBe(1)
+})
+
+test('an earlier lap can be read back without moving the race', async ({ page }) => {
+  // Looking back is not a scrubber: the lap counter, and so the agent's gate, stay where they are.
+  const controls = await replay(page)
+  const laps = await scoredLaps(page)
+  const next = page.getByRole('button', { name: 'Next lap' })
+  await next.click()
+  await next.click()
+  await expect(controls).toContainText(new RegExp(`Lap\\s*${laps[1]}\\b`))
+  await page.getByRole('button', { name: `Look at lap ${laps[0]}` }).click()
+  await expect(page.locator('.why-kicker')).toContainText(`lap ${laps[0]}`)
+  await expect(controls).toContainText(new RegExp(`Lap\\s*${laps[1]}\\b`))
+  await page.getByRole('button', { name: `Back to lap ${laps[1]}` }).click()
+  await expect(page.locator('.why-kicker')).toContainText(`lap ${laps[1]}`)
 })

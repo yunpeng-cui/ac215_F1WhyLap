@@ -3,10 +3,11 @@ import { useApp } from '../App.jsx'
 import { Card } from '../components/ui.jsx'
 import { useAgentPrefs } from '../data/agentPrefs.js'
 import { useAdvanced } from '../data/mlFamiliarity.js'
+import { PreRaceModelOptions } from '../components/PreRaceModels.jsx'
 
 // Settings page: default pre-race model, playback speed, the advanced view and agent preferences
 export default function Settings() {
-  const { preRaceModelId, setPreRaceModelId, playbackSpeed, setPlaybackSpeed } = useApp()
+  const { preRaceModelId, setPreRaceModelId, preRaceModels = [], playbackSpeed, setPlaybackSpeed } = useApp()
   // App settings come from context (useApp); agent settings from this browser's storage (useAgentPrefs)
   const [agentPrefs, setAgentPrefs] = useAgentPrefs()
   const [advanced, setAdvanced] = useAdvanced()
@@ -17,9 +18,7 @@ export default function Settings() {
         <label className="settings-field"><span><b>Show advanced view</b><small>Model names and technical notes on every page.</small></span><input type="checkbox" checked={advanced} onChange={(event) => setAdvanced(event.target.checked)} /></label>
       </Card>
       <Card title="Pre-Race">
-        <label className="settings-field"><span><b>Default model</b></span><select value={preRaceModelId} onChange={(event) => setPreRaceModelId(event.target.value)}>{advanced
-          ? <><option value="original">Original · default</option><option value="expanded">Expanded · experiment</option></>
-          : <><option value="original">Simple</option><option value="expanded">Complex</option></>}</select></label>
+        <label className="settings-field"><span><b>Default model</b></span><select value={preRaceModelId} onChange={(event) => setPreRaceModelId(event.target.value)}><PreRaceModelOptions models={preRaceModels} advanced={advanced} selected={preRaceModelId} /></select></label>
       </Card>
       <Card title="Race Replay">
         <label className="settings-field"><span><b>Playback speed</b></span><select value={playbackSpeed} onChange={(event) => setPlaybackSpeed(Number(event.target.value))}><option value="1">1×</option><option value="2">2×</option><option value="4">4×</option><option value="8">8×</option></select></label>

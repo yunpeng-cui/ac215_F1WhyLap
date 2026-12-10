@@ -52,7 +52,9 @@ test('the Live page states that nothing is running instead of looking broken', a
   // failed one look identical to a viewer, and this page is the one a grader opens first.
   await page.goto('/live')
   await expect(page.getByRole('heading', { level: 1, name: 'Live' })).toBeVisible()
-  await expect(page.locator('.head-tools .pill')).toHaveText(/Live now|No session/)
+  // The calendar's verdict. A recorded snapshot on disk adds its own pills beside it ("Earlier
+  // session", "Not updating"), so this one is addressed by its role rather than by position.
+  await expect(page.locator('.head-tools .pill-status')).toHaveText(/Live now|No session/)
   await expect(page.locator('.notice.error')).toHaveCount(0)
 })
 

@@ -24,6 +24,16 @@ def test_dvc_identity_does_not_claim_clean_input_match(tmp_path):
     assert identity["exact_input_match"] is False
 
 
+def test_trainer_defaults_to_the_expanding_window(monkeypatch):
+    monkeypatch.delenv("PRERACE_TRAINER", raising=False)
+    assert train._trainer() == "expanding"
+    monkeypatch.setenv("PRERACE_TRAINER", "frozen")
+    assert train._trainer() == "frozen"
+    monkeypatch.setenv("PRERACE_TRAINER", "weekly")
+    with pytest.raises(ValueError):
+        train._trainer()
+
+
 def test_tracking_mode_rejects_unknown_value(monkeypatch):
     import prerace_tracking
 

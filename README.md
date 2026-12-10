@@ -315,7 +315,7 @@ Screenshots and logs are in [docs/evidence/](docs/evidence/README.md).
 ## Changes since MS2
 
 * **Cloud training:** weekly Vertex AI custom job (collect → settle check → refit → candidate with a quality gate), Cloud Scheduler, a separate training image.
-* **Models:** three in-race candidates (conditional logit, EBM, LightGBM, data v0.4) evaluated by expanding-window backtest and tracked in W&B; pre-race `prerace-v0.2`.
+* **Models:** three in-race candidates (conditional logit, EBM, LightGBM, data v0.4) evaluated by expanding-window backtest and tracked in W&B; pre-race `prerace-v0.5`: five models refitted (and calibrated) before every race, 2018-2026 ([docs/prerace-expanding.md](docs/prerace-expanding.md)).
 * **Explainability:** exact SHAP in plain words for every probability; the Race Agent answers "why" from it.
 * **Deployment:** Cloud Build trigger on `main` (tests → image → Cloud Run), basic auth, scale to zero.
 * **Product:** live session following, spoiler-free replays with track animation, commentary, an ML-familiarity setting.
@@ -329,7 +329,9 @@ Every path carries a version and every version folder has a `_meta*.json`. Never
 |---|---|---|---|
 | raw `v0.2` | 2018 to 2025, all rounds, 7 FastF1 tables per race | 172 races | bucket `raw/v0.2/` |
 | processed `v0.2` | `prerace.parquet` (driver x race), `inrace.parquet` (driver x lap) | 3,435 / 187,139 | bucket `processed/v0.2/` |
-| model `prerace-v0.2` | original (3 features) and expanded (10 features): linear position, 3-class logistic win / podium. Train 2018 to 2022, validate 2023, test 2024 to 2025 | 3,435 | `data/artifacts/prerace-v0.2/` |
+| model `prerace-v0.5` | original, expanded, conditional logit, LightGBM, ensemble (default), each refitted before every race on every earlier race (2017 warm-up); conditional logit and LightGBM calibrated on their own earlier forecasts. Validate 2018 to 2024, test 2025 to 2026; per-race scores in `race_metrics.parquet` | 3,960 | `data/artifacts/prerace-v0.5/` ([details](docs/prerace-expanding.md)) |
+| model `prerace-v0.4` | the same without calibration. Superseded, kept for comparison | 3,960 | `data/artifacts/prerace-v0.4/` |
+| model `prerace-v0.2` | original (3 features) and expanded (10 features): linear position, 3-class logistic win / podium. Train 2018 to 2022, validate 2023, test 2024 to 2025. Superseded, kept for reproduction | 3,435 | `data/artifacts/prerace-v0.2/` |
 | model `inrace-logreg-v0.2` | logistic win and podium per lap, 124 train / 46 test races | 187,139 | `data/artifacts/inrace-logreg-v0.2/` |
 
 Older `v0.1` / `baseline-v0.1` runs (6 races of 2024) stay in the bucket. Their code is at git tag `ms2-evidence`, together with the MS2 reproduction scripts and evidence logs.
