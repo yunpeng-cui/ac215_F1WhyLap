@@ -949,7 +949,8 @@ def lap_dynamics(selected_race_id: str, lap: int):
     df, manifest = load_dynamics()
     rows = race_rows(df, selected_race_id)
     season = int(rows["Season"].iloc[0])
-    shown = {t: bool(manifest.get("intervals", {}).get(str(season), {}).get(t, {}).get("shown")) for t in DYNAMICS_TARGETS}
+    validated = manifest.get("intervals", {}).get(str(season), {})
+    shown = {t: bool(validated.get(t, {}).get("shown")) for t in DYNAMICS_TARGETS}
 
     def drivers_at(source_lap: int, with_actual: bool) -> list[dict]:
         out = []
