@@ -87,6 +87,11 @@ def main() -> int:
         "--only-new", action="store_true",
         help="append only races the served bundle does not have; keep served races unchanged",
     )
+    parser.add_argument(
+        "--keep-metrics", action="store_true",
+        help="leave metrics.json alone: the run scored only the appended races (backtest_one_race.py), "
+        "so its metrics describe them, not the period",
+    )
     args = parser.parse_args()
 
     model_id = ARTIFACT_NAME.format(model=args.model)
@@ -153,9 +158,10 @@ def main() -> int:
         merged.to_parquet(served_path, index=False)
 
         metrics_path = bundle / "metrics.json"
-        metrics = json.loads(metrics_path.read_text(encoding="utf-8"))
-        metrics.setdefault("metrics", {})[period] = {model_id: run["metrics"]}
-        metrics_path.write_text(json.dumps(metrics, indent=2) + "\n", encoding="utf-8")
+        if not args.keep_metrics:
+            metrics = json.loads(metrics_path.read_text(encoding="utf-8"))
+            metrics.setdefault("metrics", {})[period] = {model_id: run["metrics"]}
+            metrics_path.write_text(json.dumps(metrics, indent=2) + "\n", encoding="utf-8")
 
         manifest_path = bundle / "manifest.json"
         manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
@@ -166,13 +172,18 @@ def main() -> int:
                 "races": manifest.get("races"),
                 "rows": manifest.get("rows"),
             }]
+        previous = next((p for p in manifest.get("periods", []) if p.get("period") == period), {})
+        added = {"added": sorted(f"{s}_{r:02d}" for s, r in after)} if args.keep_metrics else {}
         periods.append({
             "period": period,
             # Counted from the merged file: with --only-new the period holds served races too
             "races": int(merged.loc[merged["split"] == period, RACE_KEY].drop_duplicates().shape[0]),
             "rows": int((merged["split"] == period).sum()),
-            "seconds": run.get("seconds"),
-            "fits": run.get("fits"),
+            # With --keep-metrics the run scored only the appended races; the period's own timing
+            # and fit count stay those of the run that produced its metrics
+            "seconds": previous.get("seconds") if args.keep_metrics else run.get("seconds"),
+            "fits": previous.get("fits") if args.keep_metrics else run.get("fits"),
+            **added,
             "codeCommit": run.get("code_commit"),
             "dataRows": run.get("data_rows"),
         })

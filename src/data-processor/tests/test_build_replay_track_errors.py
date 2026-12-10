@@ -84,3 +84,24 @@ def test_a_fastest_lap_with_too_few_samples_raises_rather_than_exits():
         build_replay_track.build_centreline(location={1: []}, laps=laps, step_m=5.0)
     # The message names the count, which is what told us 2026 round 6 had none at all.
     assert "0 position samples" in str(refusal.value)
+
+
+def test_laps_from_fastf1_are_put_on_openf1s_clock(tmp_path):
+    import pandas as pd
+    from build_replay_track import UnbuildableSession, laps_from_fastf1
+
+    fastf1 = pd.DataFrame({
+        "DriverNumber": ["1", "1", "1"], "LapNumber": [1.0, 2.0, 3.0],
+        "LapStartTime": [100.0, 190.0, 280.0], "LapTime": [90.0, 90.0, 90.0], "PitOutTime": [None, None, None],
+    })  # fmt: skip
+    path = tmp_path / "laps.parquet"
+    fastf1.to_parquet(path)
+    # OpenF1 only has lap 3, at 12:04:40 - so the session clock starts at 12:00:00
+    openf1 = [{"driver_number": 1, "lap_number": 3, "date_start": "2025-05-04T12:04:40+00:00", "lap_duration": 90}]
+    laps = laps_from_fastf1(str(path), openf1)
+    assert [lap["lap_number"] for lap in laps] == [1, 2, 3]
+    assert laps[0]["date_start"].startswith("2025-05-04T12:01:40")
+    # two sources whose clocks disagree are refused rather than averaged
+    openf1.append({"driver_number": 1, "lap_number": 2, "date_start": "2025-05-04T12:03:30+00:00", "lap_duration": 90})
+    with pytest.raises(UnbuildableSession, match="disagree"):
+        laps_from_fastf1(str(path), openf1)

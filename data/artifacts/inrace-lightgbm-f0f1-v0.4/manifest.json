@@ -62,8 +62,8 @@
     "cars_within_2s",
     "Compound"
   ],
-  "rows": 78919,
-  "races": 70,
+  "rows": 79921,
+  "races": 71,
   "periods": [
     {
       "period": "validation",
@@ -72,12 +72,15 @@
     },
     {
       "period": "test",
-      "races": 46,
-      "rows": 52341,
+      "races": 47,
+      "rows": 53343,
       "seconds": 711.6,
       "fits": 46,
-      "codeCommit": "6cc3d18263311fdda0ddc7c4ca70038b233d2487-dirty",
-      "dataRows": 213823
+      "added": [
+        "2025_06"
+      ],
+      "codeCommit": "19156546797ec7dd636dbb77779a03209e133752-dirty",
+      "dataRows": 214825
     }
   ]
 }

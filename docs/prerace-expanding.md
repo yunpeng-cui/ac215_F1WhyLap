@@ -182,6 +182,15 @@ Races still without in-race data, and why:
 | race | gap | cause |
 |---|---|---|
 | 2021 R12 Belgium | no in-race predictions | 3 laps behind the safety car; excluded by the quality gate, nothing to predict |
-| 2025 R06 Miami | no in-race predictions (v0.4 models) | 35% of FastF1 lap rows have no tyre data; excluded by the quality gate. OpenF1 has the stints, so it could be recollected |
 | 2026 R06 Monaco | no track animation | OpenF1 has no car position after 13:09 UTC (six minutes in) for any car; the predictions are served |
 | 2024: 6 races | some explanation packs | unchanged, see `docs/REPLAY_BACKFILL.md` |
+
+### 2025 R06 Miami, added afterwards
+
+Excluded until now: 35% of its FastF1 lap rows had no tyre data. OpenF1 could not simply replace it - its laps for that race stop after lap 1 and resume at lap 25 for every car - but its *stints* cover the whole race. `src/data-collector/repair_fastf1_tyres.py` keeps every FastF1 timing column and takes Stint, Compound and TyreLife from OpenF1's stints (session 10033). The two agree on the compound for 98.8% of the 649 laps both describe; FastF1's own tyre ages were 23-24 laps short in the first stint for every car that lost laps 1-24 (its count restarts where its data resumes), so OpenF1's replace them everywhere OpenF1 has a value. The repaired laps are `raw/v0.2-repairs/laps/2025_06.parquet` (raw/v0.2 is never written); the report beside them records the numbers.
+
+Today's `process_inrace.py` reproduces every 2018-2025 row of `processed/v0.4` exactly from raw/v0.2 (only the race-control `rc_*` columns differ: v0.2 rows have never carried them and no model uses them), so Miami's 1,002 rows were appended to `processed/v0.2` in that same layout and v0.4 rebuilt with `merge_processed.py`; every other race is unchanged. The three in-race models scored it with `scripts/backtest_one_race.py` (the released configuration and backtest.py's own loop, narrowed to one race; checked by reproducing the served 2025 R05 LightGBM predictions to 1e-18) and it was appended with `publish_backtest.py --only-new --keep-metrics`.
+
+Its explanation packs reproduced all 1,002 published probabilities for each model. Its replay track uses OpenF1's car positions (complete) with FastF1's lap timing (`build_replay_track.py --fastf1-laps`): FastF1 only has seconds since the session started, so the offset to wall-clock time is taken from the 539 laps both sources share, which agree on it within 0.38 s.
+
+Races after Miami keep the forecasts and explanations they were published with, which were fitted without it. A refit of any of them now would include Miami - one race in ~190 - so it would differ slightly from what is served, the same situation as the conditional logit's optimiser noise above. The published 2025-2026 metrics are those of the 46-race run; Miami is listed under `added` in each manifest.

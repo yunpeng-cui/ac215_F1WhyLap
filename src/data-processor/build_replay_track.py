@@ -289,10 +289,55 @@ def find_stoppages(columns: list[np.ndarray], min_minutes: float = 2.0) -> list[
     return [(a, b) for a, b in merged if (b - a) / SAMPLE_HZ >= min_minutes * 60]
 
 
-def build(session_key: int, season: int, rnd: int, out_root: str, cache_dir: str) -> str:
+MAX_CLOCK_SPREAD_S = 2.0  # how far apart the two sources' clocks may disagree across shared laps
+
+
+def laps_from_fastf1(path: str, openf1_laps: list[dict]) -> list[dict]:
+    """OpenF1-shaped lap records built from a FastF1 lap table, on OpenF1's clock.
+
+    For a race whose OpenF1 lap timing has holes (2025 Miami: no start time for lap 1, nothing for
+    laps 2-24) while its car positions are complete. FastF1 has every lap, but only as seconds since
+    the session started (`LapStartTime`); the offset to wall-clock time is taken from the laps both
+    sources have, and refused unless every one of them agrees on it within MAX_CLOCK_SPREAD_S.
+    """
+    import pandas as pd  # noqa: PLC0415 - only this path needs it
+
+    fastf1 = pd.read_parquet(path)
+    fastf1 = fastf1.dropna(subset=["LapStartTime", "LapNumber", "DriverNumber"])
+    fastf1["driver_number"] = fastf1["DriverNumber"].astype(int)
+    fastf1["lap_number"] = fastf1["LapNumber"].astype(int)
+    openf1 = pd.DataFrame([lap for lap in openf1_laps if lap.get("date_start")])
+    shared = openf1.merge(fastf1, on=["driver_number", "lap_number"])
+    if shared.empty:
+        raise UnbuildableSession("no lap is in both OpenF1 and FastF1; cannot put FastF1's laps on a clock")
+    offsets = pd.to_datetime(shared["date_start"], utc=True, format="mixed") - pd.to_timedelta(
+        shared["LapStartTime"], unit="s"
+    )
+    spread = (offsets.max() - offsets.min()).total_seconds()
+    if spread > MAX_CLOCK_SPREAD_S:
+        raise UnbuildableSession(f"OpenF1 and FastF1 lap clocks disagree by {spread:.1f}s across {len(shared)} laps")
+    origin = offsets.median()
+    print(f"  laps from FastF1 ({len(fastf1)}), clock from {len(shared)} shared laps (spread {spread:.2f}s)")
+    return [
+        {
+            "driver_number": int(row.driver_number),
+            "lap_number": int(row.lap_number),
+            "date_start": (origin + pd.to_timedelta(row.LapStartTime, unit="s")).isoformat(),
+            "lap_duration": float(row.LapTime) if pd.notna(row.LapTime) else None,
+            "is_pit_out_lap": bool(pd.notna(row.PitOutTime)) if "PitOutTime" in fastf1 else False,
+        }
+        for row in fastf1.itertuples(index=False)
+    ]
+
+
+def build(
+    session_key: int, season: int, rnd: int, out_root: str, cache_dir: str, fastf1_laps: str | None = None
+) -> str:
     with OpenF1Client() as client:
         data = fetch(client, session_key, cache_dir)
     laps, drivers, location = data["laps"], data["drivers"], data["location"]
+    if fastf1_laps:
+        laps = laps_from_fastf1(fastf1_laps, laps)
     pits = data.get("pit", [])
 
     centreline = build_centreline(location, laps, CENTRELINE_STEP_M)
@@ -446,11 +491,16 @@ def main() -> None:
     parser.add_argument("--round", type=int, required=True)
     parser.add_argument("--out", default=ARTIFACT_ROOT)
     parser.add_argument("--cache", default=os.path.join(REPO_ROOT, ".cache", "openf1"))
+    parser.add_argument(
+        "--fastf1-laps",
+        default=None,
+        help="FastF1 laps parquet to take lap timing from, for a session whose OpenF1 laps have holes",
+    )
     args = parser.parse_args()
     # Run directly, an unusable session is a non-zero exit with the reason on stderr. Imported,
     # it is an exception the caller decides what to do with.
     try:
-        build(args.session_key, args.season, args.round, args.out, args.cache)
+        build(args.session_key, args.season, args.round, args.out, args.cache, args.fastf1_laps)
     except UnbuildableSession as exc:
         raise SystemExit(str(exc)) from exc
 

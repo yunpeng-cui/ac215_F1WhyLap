@@ -28,16 +28,16 @@
         "path": "data\\artifacts\\inrace-condlogit-f0f1-v0.4",
         "files": {
           "manifest.json": {
-            "sha256": "3d9f1c929ca11401262460277f4b5b5bd1236725626e4434a239cbbd4f3b0327",
-            "bytes": 1696
+            "sha256": "93029d4e6d0120ad281a808a4b62cd0423aecd5247dbe76c26c886184021aa1c",
+            "bytes": 1743
           },
           "metrics.json": {
             "sha256": "67c6f45cbb4f69f2c2e7beb642845937d818ad23fb181d1ebb0439278adabd36",
             "bytes": 16673
           },
           "predictions.parquet": {
-            "sha256": "e26d11f030e79687cb3a3675cddee651560e95712423da6c60c51c7ddc5aed0a",
-            "bytes": 1622855
+            "sha256": "0fda9eed909e304e0804e419de756033b959d04e73d93c6ab7131186a0de0fa5",
+            "bytes": 1642450
           }
         }
       },
@@ -87,16 +87,16 @@
         "path": "data\\artifacts\\inrace-lightgbm-f0f1-v0.4",
         "files": {
           "manifest.json": {
-            "sha256": "07b24a81753b1ba9f06a85dff0900b67b4dd1efb577c02575ca7a3d91c0570c0",
-            "bytes": 1786
+            "sha256": "2e0ac6f721d41b9acec247a9486bf35fb8a48e2bbf736d087032ded59b6ad536",
+            "bytes": 1833
           },
           "metrics.json": {
             "sha256": "cd054979a6fb84f41047a059bec4f513fd3f6cf44fc347b65d0446f3cfa556d7",
             "bytes": 16645
           },
           "predictions.parquet": {
-            "sha256": "e7177d5852bc752f7171de96b3e38601aae8293eba0a353de486cdf7e50e0605",
-            "bytes": 2275156
+            "sha256": "438aa0ee403a2971bf186361d492a3c48a1a8497438eebfaba24ce4b31f7710f",
+            "bytes": 2302826
           }
         }
       },
@@ -148,16 +148,16 @@
         "path": "data\\artifacts\\inrace-ebm-f0f1-v0.4",
         "files": {
           "manifest.json": {
-            "sha256": "755bec13bc83be001337dd3f20353263dee07cc35bf74115384203e2b2ac498c",
-            "bytes": 1824
+            "sha256": "57d751defb6d0a566e923369e81d43dc83bf797971fccc68e81e5c0c5db817ff",
+            "bytes": 1871
           },
           "metrics.json": {
             "sha256": "62f9b2c6b368c64441ae183b51849cbd8f9f0e43f3f963280c10f7a0087da060",
             "bytes": 16639
           },
           "predictions.parquet": {
-            "sha256": "9829c6962aadb09ba11ed4c1f2645978fb66e523d233775bd7f16cfdb35b911a",
-            "bytes": 2328033
+            "sha256": "43b17b55734f5239dd482feb359f37fee4402f8be02cac8380d995d432b5f24e",
+            "bytes": 2356415
           }
         }
       },
