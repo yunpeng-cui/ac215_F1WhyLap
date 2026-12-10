@@ -15,7 +15,7 @@ import Markdown from './Markdown.jsx'
  * mode, so the limits the API applies are the same for both. A chat gated more loosely than the
  * feed would just be the way to ask for what the feed will not say.
  */
-export default function RaceChat({ snapshot, activeModel, mode = 'live', raceId }) {
+export default function RaceChat({ snapshot, activeModel, mode = 'live', raceId, suggestions = [], inputRef, empty }) {
   const [question, setQuestion] = useState('')
   const [chat, setChat] = useState([])
   const [asking, setAsking] = useState(false)
@@ -25,9 +25,9 @@ export default function RaceChat({ snapshot, activeModel, mode = 'live', raceId 
   // the viewer may be reading something else, and `scrollIntoView` would drag them back here.
   useEffect(() => { scrollToEnd(endRef.current) }, [chat, asking])
 
-  const ask = async (event) => {
-    event.preventDefault()
-    const text = question.trim()
+  // Typed or picked from a suggestion, a question goes through the same gated context.
+  const send = async (raw) => {
+    const text = (raw || '').trim()
     if (!text || asking) return
     setQuestion('')
     setChat((current) => [...current, { role: 'user', content: text }])
@@ -45,12 +45,22 @@ export default function RaceChat({ snapshot, activeModel, mode = 'live', raceId 
       setAsking(false)
     }
   }
+  const ask = (event) => { event.preventDefault(); send(question) }
 
   return (
     <div className="race-chat">
       <div className="chat-log">
         {!chat.length && (
-          <p className="small muted">Ask anything about this race so far.</p>
+          <>
+            <p className="small muted">{empty || 'Ask anything about this race so far.'}</p>
+            {suggestions.length > 0 && (
+              <div className="chat-suggest" aria-label="Suggested questions">
+                {suggestions.map((s) => (
+                  <button key={s} type="button" className="chat-chip" disabled={asking} onClick={() => send(s)}>{s}</button>
+                ))}
+              </div>
+            )}
+          </>
         )}
         {chat.map((message, i) => (
           <article key={i} className={`chat-row ${message.role}${message.error ? ' error' : ''}`}>
@@ -60,11 +70,12 @@ export default function RaceChat({ snapshot, activeModel, mode = 'live', raceId 
               : <p>{message.content}</p>}
           </article>
         ))}
-        {asking && <p className="small muted chat-thinking">Thinking…</p>}
+        {asking && <p className="small muted chat-thinking"><span className="spinner" aria-hidden="true" />Thinking…</p>}
         <div ref={endRef} />
       </div>
       <form className="chat-input" onSubmit={ask}>
         <input
+          ref={inputRef}
           value={question}
           onChange={(e) => setQuestion(e.target.value)}
           placeholder={asking ? 'Thinking…' : 'Ask a question'}

@@ -3,8 +3,14 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='6' fill='%23e10600'/><text x='16' y='22' font-size='16' font-family='Arial' font-weight='700' fill='white' text-anchor='middle'>F1</text></svg>" />
-    <title>F1 WhyLap</title>
+    <meta name="theme-color" content="#0c0d0f" />
+    <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' fill='%230c0d0f'/><text x='4' y='22' font-size='15' font-family='Arial' font-weight='700' fill='%23ecebe6'>WL</text><rect x='25' y='17' width='5' height='5' fill='%23ff5a2a' transform='skewX(-18)'/></svg>" />
+    <!-- Archivo (variable width) for text and figures, JetBrains Mono for timing. Both fall back to
+         system fonts, so an offline demo still renders - only with plainer type. -->
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,300..800&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet" />
+    <title>WhyLap — who's winning, and why, every lap</title>
   </head>
   <body>
     <!-- React mounts the whole app here (see src/main.jsx) -->

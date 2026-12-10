@@ -6,6 +6,9 @@ const TEAM_COLORS = {
   Ferrari: '#e80020', McLaren: '#ff8700', Mercedes: '#27f4d2', 'Red Bull Racing': '#3671c6',
   'Aston Martin': '#229971', Alpine: '#ff87bc', Williams: '#64c4ff', RB: '#6692ff',
   'Haas F1 Team': '#b6babd', Sauber: '#52e252', Renault: '#fff500', 'Racing Point': '#f596c8',
+  // The same teams under the names later feeds use for them.
+  'Red Bull': '#3671c6', 'RB F1 Team': '#6692ff', 'Racing Bulls': '#6692ff', 'Alpine F1 Team': '#ff87bc',
+  'Kick Sauber': '#52e252', Haas: '#b6babd',
 }
 
 /**

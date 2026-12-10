@@ -89,7 +89,7 @@ const TrackSurface = memo(function TrackSurface({ path, height, startLine }) {
  * order among nearby cars. Progress along the track is measured; across it is a drawing
  * convention, and the caption says so.
  */
-function TrackMap({ manifest, bufferRef, nowRef, selectedNumber, onSelect, onOrder, pitFlashes, onHover }) {
+function TrackMap({ manifest, bufferRef, nowRef, selectedNumber, onSelect, onOrder, pitFlashes, onHover, compact = false }) {
   const layout = useMemo(() => (manifest ? buildLayout(manifest.centreline) : null), [manifest])
   const geometry = useMemo(() => {
     if (!layout || !manifest) return null
@@ -203,7 +203,7 @@ function TrackMap({ manifest, bufferRef, nowRef, selectedNumber, onSelect, onOrd
   if (!layout || !manifest) return <div className="empty">No track geometry for this race.</div>
 
   return (
-    <div className={`track-map${selectedNumber ? ' focused' : ''}`}
+    <div className={`track-map${selectedNumber ? ' focused' : ''}${compact ? ' compact' : ''}`}
       style={{ aspectRatio: `${WIDTH} / ${layout.height}` }}>
       <TrackSurface path={layout.path} height={layout.height} startLine={startLine} />
       <svg viewBox={`0 0 ${WIDTH} ${layout.height}`} className="car-layer" role="img"

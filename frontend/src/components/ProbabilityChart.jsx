@@ -1,4 +1,4 @@
-import { memo } from 'react'
+import { memo, useState } from 'react'
 
 const WIDTH = 760
 const HEIGHT = 260
@@ -6,7 +6,7 @@ const LEFT = 46
 // Wide enough for a three-letter code past the end of the line. Without the room the tags fall
 // outside the viewBox and are clipped away exactly when the race is most worth reading.
 const RIGHT = 48
-const TOP = 16
+const TOP = 26
 const BOTTOM = 32
 // Two cars on the same team share a colour, so the code is the only thing telling them apart and
 // it must never be hidden under another one.
@@ -50,13 +50,26 @@ export const modelColour = (id) => MODEL_COLOURS[id] || '#8b94a7'
  */
 function ProbabilityChartInner({
   series, metric, models, activeModel, byModel, totalLaps, throughLap, selectedId, onSelect,
+  inspectLap, onLapClick, moments,
 }) {
+  const [hover, setHover] = useState(null)
   const span = Math.max(totalLaps || 0, throughLap || 0, 1)
   const x = (lap) => LEFT + (Math.min(lap, span) / span) * (WIDTH - LEFT - RIGHT)
   const y = (value) => TOP + (1 - value) * (HEIGHT - TOP - BOTTOM)
 
   if (!series.length) {
     return <div className="empty">No lap has been completed by the whole field yet.</div>
+  }
+
+  // Which lap a pointer is over, from the SVG's own coordinate system so it holds at any size.
+  // Only laps already drawn answer: the future region is not a place to look at.
+  const lapAt = (event) => {
+    const svg = event.currentTarget.ownerSVGElement || event.currentTarget
+    const matrix = svg.getScreenCTM?.()
+    if (!matrix) return null
+    const point = new DOMPoint(event.clientX, event.clientY).matrixTransform(matrix.inverse())
+    const lap = Math.floor(((point.x - LEFT) / (WIDTH - LEFT - RIGHT)) * span)
+    return lap >= 1 && lap <= (throughLap || 0) ? lap : null
   }
 
   // Which numbers a given car-and-model pair contributes. A model with no array of its own - the
@@ -139,9 +152,42 @@ function ProbabilityChartInner({
       !byModel && selectedId === line.driverId ? ' on' : ''}`
   }
 
+  const edge = throughLap > 0 ? x(Math.min(throughLap + 1, span)) : LEFT
   return (
     <svg viewBox={`0 0 ${WIDTH} ${HEIGHT}`} className="chart prob-chart" role="img"
       aria-label={`${metric} probability by lap, through lap ${throughLap}`}>
+      <defs>
+        <pattern id="pc-hatch" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
+          <line x1="0" y1="0" x2="0" y2="6" className="pc-hatch-line" />
+        </pattern>
+      </defs>
+      {/* The laps still to run: an honest blank, hatched so it does not read as "zero". */}
+      {throughLap < span && edge < WIDTH - RIGHT && (
+        <g>
+          <rect x={edge} y={TOP} width={WIDTH - RIGHT - edge} height={HEIGHT - TOP - BOTTOM} className="pc-future" />
+          {WIDTH - RIGHT - edge > 90 && (
+            <text x={(edge + WIDTH - RIGHT) / 2} y={TOP + 14} textAnchor="middle" className="pc-future-label">not yet run</text>
+          )}
+        </g>
+      )}
+      {onLapClick && (
+        <rect x={LEFT} y={TOP} width={Math.max(0, edge - LEFT)} height={HEIGHT - TOP - BOTTOM} className="pc-plot"
+          onMouseMove={(event) => setHover(lapAt(event))} onMouseLeave={() => setHover(null)}
+          onClick={(event) => { const lap = lapAt(event); if (lap) onLapClick(lap === throughLap ? null : lap) }}>
+          <title>Select a lap to read why the model moved there</title>
+        </rect>
+      )}
+      {(moments || []).filter((m) => m.lap <= throughLap).map((m, i, all) => {
+        const prev = all[i - 1]
+        const high = prev && x(m.lap) - x(prev.lap) < 70 && i % 2 === 1
+        const mx = x(m.lap + 0.5)
+        return (
+          <g key={m.lap} className="pc-moment" aria-hidden="true">
+            <line x1={mx} x2={mx} y1={high ? TOP - 12 : TOP - 2} y2={HEIGHT - BOTTOM} />
+            <text x={mx + 3} y={high ? TOP - 14 : TOP - 4}>L{m.lap} {m.code} {m.delta >= 0 ? '+' : '−'}{Math.abs(m.delta * 100).toFixed(0)}</text>
+          </g>
+        )
+      })}
       {ticks.map((tick) => (
         <g key={tick}>
           <line x1={LEFT} x2={WIDTH - RIGHT} y1={y(tick)} y2={y(tick)} className="grid" />
@@ -178,6 +224,8 @@ function ProbabilityChartInner({
           style={{ fill: tag.colour }}
           onClick={() => onSelect?.(tag.driverId)}>{tag.label}</text>
       ))}
+      {inspectLap ? <line className="pc-inspect" x1={x(inspectLap + 0.5)} x2={x(inspectLap + 0.5)} y1={TOP} y2={HEIGHT - BOTTOM} /> : null}
+      {hover ? <line className="pc-hover" x1={x(hover + 0.5)} x2={x(hover + 0.5)} y1={TOP} y2={HEIGHT - BOTTOM} /> : null}
       <text x={LEFT} y={HEIGHT - 12} textAnchor="middle" className="axis">lap</text>
     </svg>
   )
