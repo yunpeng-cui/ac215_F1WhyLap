@@ -7,6 +7,8 @@ export default defineConfig({
   server: {
     port: 5173,
     open: false,
-    proxy: { '/api': 'http://127.0.0.1:8000' }, // dev only: forward /api to the local FastAPI (no CORS)
+    // dev only: forward /api to the local FastAPI (no CORS). WHYLAP_API_PROXY points it elsewhere,
+    // e.g. at a second API started on another port while the usual one keeps running.
+    proxy: { '/api': process.env.WHYLAP_API_PROXY || 'http://127.0.0.1:8000' },
   },
 })

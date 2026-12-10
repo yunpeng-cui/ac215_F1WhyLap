@@ -165,6 +165,49 @@ def test_empty_completion_retries_as_text_only(fake_llm):
     assert "no visible answer" in llm.requests[1]["messages"][-1]["content"]
 
 
+# DeepSeek sometimes writes a tool call into `content` as its own DSML markup instead of returning
+# `tool_calls`. Seen in the replay: the chat printed the markup as the answer. It must be run as
+# the tool call it describes, and the markup must never reach the user.
+DSML_CALL = (
+    '<｜DSML｜function_calls> <｜DSML｜invoke name="list_races"> '
+    '<｜DSML｜parameter name="season" string="false">2025</｜DSML｜parameter> '
+    "</｜DSML｜invoke> </｜DSML｜function_calls>"
+)
+
+
+def test_tool_call_written_as_dsml_text_is_run_as_a_tool_call(fake_llm):
+    llm = fake_llm(reply(DSML_CALL), reply("Twenty-four races in 2025."))
+    body = client.post("/api/agent/query", json={"question": "How many races in 2025?"}).json()
+    assert body["answer"] == "Twenty-four races in 2025."
+    tool_steps = [s for s in body["steps"] if s["kind"] == "tool"]
+    assert [s["tool"] for s in tool_steps] == ["list_races"]
+    assert tool_steps[0]["args"] == {"season": 2025}
+    # The model saw its call answered as a real tool call, and no markup was echoed back to it.
+    sent = llm.requests[1]["messages"]
+    assert sent[-2]["tool_calls"][0]["function"]["name"] == "list_races"
+    assert "DSML" not in (sent[-2].get("content") or "")
+    assert sent[-1]["role"] == "tool"
+
+
+def test_dsml_markup_is_never_returned_as_an_answer(fake_llm):
+    # Doubled ASCII bars, as the replay chat showed them, and with nothing else in the message:
+    # stripped, it is an empty completion and gets the text-only retry.
+    markup = DSML_CALL.replace("｜", "||")
+    loop = [reply(calls=[tool_call("list_races", {"season": 2025})]) for _ in range(agent.MAX_TOOL_ROUNDS - 1)]
+    fake_llm(*loop, reply(markup))
+    response = client.post("/api/agent/query", json={"question": "Loop"})
+    # The last round may not call tools, so the markup cannot be run; it is not shown either.
+    assert response.status_code == 502
+    assert "DSML" not in response.text
+
+
+def test_text_before_dsml_markup_is_kept(fake_llm):
+    loop = [reply(calls=[tool_call("list_races", {"season": 2025})]) for _ in range(agent.MAX_TOOL_ROUNDS - 1)]
+    fake_llm(*loop, reply("Piastri lost ground to the pit cycle. " + DSML_CALL))
+    body = client.post("/api/agent/query", json={"question": "Loop"}).json()
+    assert body["answer"] == "Piastri lost ground to the pit cycle."
+
+
 # DeepSeek failure -> 502
 def test_upstream_failure_is_502(fake_llm, monkeypatch):
     def broken(messages, tools, api_key, system=""):

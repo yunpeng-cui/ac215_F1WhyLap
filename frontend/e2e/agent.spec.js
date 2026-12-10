@@ -55,6 +55,9 @@ test('the chat sends the lap the page is showing, under a gated mode', async ({ 
   await nextLap.click()
   await expect(page.locator('.sim-controls')).toContainText(new RegExp(`Lap\\s*${second}\\b`))
   await lapTwoArrived
+  // One model's response is not the snapshot: the page joins all three before the chat's context
+  // moves. Wait for the lap the chat will actually send, which the panel exposes.
+  await expect(page.locator(`.rail-chat[data-lap="${second}"]`)).toBeAttached()
 
   const QUESTION = 'Who is winning?'
   const chat = page.locator('.rail-chat')

@@ -62,6 +62,7 @@ export default function SimulatedLive() {
   const [laps, setLaps] = useState([])
   const [explanations, setExplanations] = useState({})
   const [explainNote, setExplainNote] = useState('')
+  const [explainLoading, setExplainLoading] = useState(false)
   const [error, setError] = useState('')
   const [metric, setMetric] = useState('win')
   // A lap already played that the viewer is reading back. Never moves the race clock.
@@ -299,7 +300,10 @@ export default function SimulatedLive() {
   const activeShort = shortName(inRaceModelId)
   // The lap the reasons are about: the race lap, or an earlier one being read back.
   const whyLap = inspect && inspect < lap ? inspect : lap
-  const whyRows = laps.find((row) => row.lap === whyLap)?.drivers || snapshot?.drivers || []
+  const whyRows = useMemo(
+    () => laps.find((row) => row.lap === whyLap)?.drivers || snapshot?.drivers || [],
+    [laps, whyLap, snapshot],
+  )
   const favouriteAt = (rows) => rows.slice().sort((a, b) => (b.winProbability ?? 0) - (a.winProbability ?? 0))[0]
   const favourite = favouriteAt(snapshot?.drivers || [])
   // Whose reasons: the car the viewer picked, or the model's favourite at that lap.
@@ -311,8 +315,10 @@ export default function SimulatedLive() {
   useEffect(() => {
     setExplanations({})
     setExplainNote('')
+    setExplainLoading(false)
     if (!raceId || !whyLap || !whyDriverId || !comparable.length) return undefined
     const controller = new AbortController()
+    setExplainLoading(true)
     Promise.all(explainable(comparable, race).map((id) => api.raceExplanation(raceId, whyLap, whyDriverId, id, { signal: controller.signal })
       .then((value) => [shortName(id), value, null])
       .catch((e) => { if (e.name === 'AbortError') throw e; return [shortName(id), null, e] })))
@@ -320,6 +326,7 @@ export default function SimulatedLive() {
         const withLines = results.filter(([, v]) => v?.lines?.length)
         setExplanations(Object.fromEntries(withLines.map(([id, value]) => [id, value])))
         setExplainNote(withLines.length ? '' : explainReason(results))
+        setExplainLoading(false)
       })
       .catch(() => {})
     return () => controller.abort()
@@ -329,6 +336,29 @@ export default function SimulatedLive() {
   const explained = explanations[activeShort] || Object.values(explanations)[0]
   const explainedCode = whyRows.find((d) => d.driverId === explained?.driverId)?.code
     || whyRows.find((d) => d.driverId === whyDriverId)?.code
+
+  // What the timing shows changed for the car being explained, for laps the model's reasons do not
+  // cover. Facts read straight off two lap snapshots; no cause is inferred.
+  const timingFallback = useMemo(() => {
+    const now = whyRows.find((d) => d.driverId === whyDriverId)
+    if (!now) return null
+    const previousLap = laps.filter((row) => row.lap < whyLap).at(-1)
+    const before = previousLap?.drivers.find((d) => d.driverId === whyDriverId)
+    const facts = []
+    if (before?.position != null && now.position != null) {
+      facts.push(before.position === now.position
+        ? `Held P${now.position}.`
+        : `${now.position < before.position ? 'Up' : 'Down'} from P${before.position} to P${now.position}.`)
+    }
+    if (now.position > 1 && now.gapToLeader != null) {
+      const was = before?.gapToLeader
+      facts.push(`${Number(now.gapToLeader).toFixed(1)}s behind the leader${was != null && before.position > 1 ? ` (was ${Number(was).toFixed(1)}s)` : ''}.`)
+    }
+    const tyre = now.compound ? now.compound.toLowerCase() : null
+    if (before && now.stops > before.stops) facts.push(`Pitted this lap${tyre ? ` — now on ${tyre} tyres` : ''}.`)
+    else if (tyre && now.tyreLife != null) facts.push(`On ${Math.round(now.tyreLife)}-lap-old ${tyre} tyres, ${now.stops ?? 0} stop${now.stops === 1 ? '' : 's'} so far.`)
+    return { name: now.code, before: before?.winProbability ?? null, now: now.winProbability ?? null, facts }
+  }, [whyRows, whyDriverId, laps, whyLap])
 
   const colours = useMemo(() => new Map((track?.drivers || []).map((d) => [d.code, d.colour])), [track])
   const colourOf = useCallback((code, team) => colours.get(code) || teamColor(team), [colours])
@@ -609,6 +639,8 @@ export default function SimulatedLive() {
                 raceLap={lap}
                 onBack={() => setInspect(null)}
                 note={explainNote}
+                loading={explainLoading}
+                fallback={timingFallback}
                 colour={colourOf(explainedCode, whyRows.find((d) => d.code === explainedCode)?.team)}
               />
             </div>
@@ -672,7 +704,9 @@ export default function SimulatedLive() {
           )}
         </div>
 
-        <section className="rail-section rail-chat" aria-label="Race Agent">
+        {/* `data-lap` is the lap the chat will put in the agent's context - the snapshot's, which can
+            trail the counter by a request. Tests wait on it rather than on the counter. */}
+        <section className="rail-section rail-chat" aria-label="Race Agent" data-lap={snapshot?.lap ?? 0}>
           <div className="agent-panel-head">
             <span className="agent-glyph" aria-hidden="true">AI</span>
             <b>Ask the Race Agent</b>
