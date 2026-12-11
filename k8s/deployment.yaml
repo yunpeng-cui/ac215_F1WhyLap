@@ -26,8 +26,9 @@ spec:
         app: whylap-app
       annotations:
         # Ask GKE to add its Cloud Storage FUSE helper to the pod, for the live-share volume below.
-        # The helper's default reservation (250m CPU) would not fit five pods on three e2-medium
-        # nodes (see the CPU note under resources), so it is kept small: it only reads a few files.
+        # The helper's default reservation (250m CPU) would leave room for very few pods on
+        # e2-medium nodes (see the CPU note under resources), so it is kept small: it only reads a
+        # few files.
         gke-gcsfuse/volumes: "true"
         gke-gcsfuse/cpu-request: "50m"
         gke-gcsfuse/memory-request: "64Mi"

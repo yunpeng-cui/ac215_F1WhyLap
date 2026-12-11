@@ -229,6 +229,13 @@ Seven jobs, on every push and pull request, defined in
 Each test job fails on `--cov-fail-under=50` and uploads `coverage.xml` and `junit.xml` as run
 artifacts, so a failing run is readable without reproducing it.
 
+**After the tests, on `main`: deploy.** A second workflow,
+[`.github/workflows/deploy.yml`](../.github/workflows/deploy.yml), starts when this one has
+finished green for a push to `main`. It builds the release image once and deploys it to every
+platform that is on (Cloud Run, and the GKE cluster while one is up), then checks the rollout from
+the runner. A failing test job therefore stops the deploy; before MS5 Cloud Build deployed every
+push to `main` without waiting for these jobs. Details: [deployment.md](deployment.md).
+
 ### The credential CI needs, and what it can do
 
 24 of the 65 api-service tests, and all 14 browser tests, read the DVC-tracked artifacts - real
@@ -314,5 +321,6 @@ Stated rather than left to be discovered:
 - **`src/api-service/agent.py` is at 76.9%**, with the uncovered part being the branches that need
   a live language-model response. The tool layer's gate — the part that matters — is covered by
   `test_agent.py` and by the system tests.
-- **Nothing tests the Kubernetes manifests or the Pulumi program.** They are exercised by
-  deploying.
+- **Nothing tests the Kubernetes manifests, the Pulumi program or the deploy workflow.** They are
+  exercised by deploying. The deploy scripts (`deploy/platforms.sh`, `deploy/run_build.sh`) were
+  run against a stand-in `gcloud` while they were written, not against Google Cloud in CI.

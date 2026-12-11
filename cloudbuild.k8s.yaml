@@ -1,23 +1,30 @@
-# Cloud Build: bring the Kubernetes deployment up or down without a laptop.
+# Cloud Build: update, start or delete the Kubernetes deployment without a laptop.
 #
-#   _ACTION=up    -> make k8s-up     (GKE cluster, secret, app, public address; about 10 minutes)
-#   _ACTION=down  -> make k8s-down   (deletes all of it; deleting what is already gone does nothing)
+#   _ACTION=deploy -> make k8s-deploy (update the cluster if one is running; do nothing if none is)
+#   _ACTION=up     -> make k8s-up     (GKE cluster, secret, app, HTTPS entry; about 10 minutes from nothing)
+#   _ACTION=down   -> make k8s-down   (deletes all of it; deleting what is already gone does nothing)
+#   _IMAGE         -> the image to run (optional; default: the one tagged `release`)
 #
 # Exactly the Makefile targets people run by hand (docs/kubernetes.md), so there is one way to
-# deploy and this file only supplies the tools a laptop would have: gcloud, the GKE login plugin, make,
-# uv and pulumi. It is run by the Cloud Build trigger `whylap-k8s`, which the race-day
-# timers call (scripts/live_planner.py) and the live runner calls when a race ends
-# (scripts/live_runner.py auto). Set up once: deploy/LIVE_AUTOMATION_SETUP.md, step 6.
+# deploy and this file only supplies the tools a laptop would have: gcloud, kubectl, the GKE login
+# plugin, make, uv and pulumi. It is run by the Cloud Build trigger `whylap-k8s`.
+#
+# Who starts it: the deploy after a merge to main, with _ACTION=deploy and the image of that
+# commit (.github/workflows/deploy.yml). `deploy` never creates a cluster; a person does that
+# with `make k8s-up`, and from then on every merge reaches it. `up` and `down` are for running the
+# same thing without a laptop, and for the race-day timers if they are ever switched on again
+# (deploy/LIVE_AUTOMATION_SETUP.md; off since MS5).
 #
 # By hand, from the repository root:
-#   gcloud builds triggers run whylap-k8s --region us-east1 --branch=main --substitutions=_ACTION=up
+#   gcloud builds triggers run whylap-k8s --region us-east1 --branch=main --substitutions=_ACTION=deploy
 # (us-east1 because that is the only region where the GitHub repository is connected to Cloud Build)
 #
 # The Google identity Pulumi acts as is the trigger's service account (whylap-k8s-builder), not a
 # person's login. What it may do is listed in the setup guide.
 
 substitutions:
-  _ACTION: up
+  _ACTION: deploy
+  _IMAGE: ""
   _UV_VERSION: 0.11.32 # the same uv the Dockerfiles copy in
 
 steps:
@@ -29,7 +36,7 @@ steps:
     args:
       - -ceu
       - |
-        case "${_ACTION}" in up|down) ;; *) echo "_ACTION must be up or down, not '${_ACTION}'"; exit 2;; esac
+        case "${_ACTION}" in deploy|up|down) ;; *) echo "_ACTION must be deploy, up or down, not '${_ACTION}'"; exit 2;; esac
 
         # Tools a laptop has and this image may not. Each is skipped when already present.
         # Two runs failed here before this worked, on an image without curl and without Google's
@@ -55,15 +62,26 @@ steps:
           apt-get install -y -qq google-cloud-cli-gke-gcloud-auth-plugin
         fi
         plugin || { echo "gke-gcloud-auth-plugin could not be installed"; exit 3; }
-        echo "tools ready: $$(make --version | head -1), $$(gke-gcloud-auth-plugin --version 2>&1 | head -1)"
+
+        # kubectl: `make k8s-up` reads the Gateway's address with it, to point the fixed name there.
+        # Same order as the plugin: Google's package, then gcloud's installer, then the official download.
+        have_kubectl() { command -v kubectl >/dev/null; }
+        have_kubectl || apt-get install -y -qq kubectl >/dev/null 2>&1 || true
+        have_kubectl || gcloud components install kubectl --quiet || true
+        if ! have_kubectl; then
+          curl -fsSL -o /usr/local/bin/kubectl "https://dl.k8s.io/release/$$(curl -fsSL https://dl.k8s.io/release/stable.txt)/bin/linux/amd64/kubectl"
+          chmod +x /usr/local/bin/kubectl
+        fi
+        have_kubectl || { echo "kubectl could not be installed"; exit 3; }
+        echo "tools ready: $$(make --version | head -1), $$(gke-gcloud-auth-plugin --version 2>&1 | head -1), kubectl $$(kubectl version --client 2>/dev/null | head -1)"
 
         curl -LsSf "https://astral.sh/uv/${_UV_VERSION}/install.sh" | env UV_INSTALL_DIR=/usr/local/bin sh >/dev/null
         curl -fsSL https://get.pulumi.com | sh >/dev/null
         export PATH="$$HOME/.pulumi/bin:$$PATH"
 
-        make "k8s-${_ACTION}"
+        make "k8s-${_ACTION}" K8S_IMAGE="${_IMAGE}"
 
-timeout: 1800s # k8s-up waits for every pod and the load balancer; 10 minutes is typical
+timeout: 2400s # k8s-up waits for every pod, then up to 15 minutes for the load balancer; 12 minutes is typical
 
 options:
   # Needed when a trigger runs as its own service account; the log is in Cloud Logging as usual.

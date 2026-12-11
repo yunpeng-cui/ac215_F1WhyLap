@@ -1,0 +1,17 @@
+# The fixed name of the GKE site: whylap.endpoints.<project>.cloud.goog -> an IP address.
+#
+# `.cloud.goog` is a domain Google runs and shares with every Google Cloud project, free of charge.
+# Deploying this file with `gcloud endpoints services deploy` makes Google publish a DNS record
+# (name -> target). It is a template: deploy/platforms.sh fills in the two __PLACEHOLDERS__ and
+# deploys it, with the Gateway's address after `make k8s-up` and a parking address before
+# `make k8s-down`. Nothing else of Cloud Endpoints is used: no API is described here (paths: {}).
+swagger: "2.0"
+info:
+  title: WhyLap on GKE (DNS name only)
+  description: Publishes the DNS record of the WhyLap site on GKE. See docs/kubernetes.md.
+  version: "1.0.0"
+host: "__HOST__"
+x-google-endpoints:
+  - name: "__HOST__"
+    target: "__TARGET__"
+paths: {}

@@ -52,16 +52,43 @@ Cloud Run prints the permanent HTTPS URL after deployment. Visitors enter userna
 
 ## Continuous deployment from GitHub
 
-The repository includes `cloudbuild.yaml`. A Cloud Build GitHub trigger should run it only after changes are merged or pushed to `main`. The build:
+A merge to `main` is deployed by the GitHub Actions workflow [`deploy`](../.github/workflows/deploy.yml), after the `tests` workflow has passed for that commit, to **every platform that is on**:
 
-1. restores the exact DVC-tracked pre-race and replay exports from GCS;
-2. runs the API test suite;
-3. builds and pushes an immutable image tagged with the Git short SHA; and
-4. deploys that image to the existing `whylap-demo` service.
+```
+merge to main -> tests (tests.yml) pass -> deploy (deploy.yml)
+  1. image      Cloud Build `whylap-main-deploy` runs cloudbuild.yaml: restore the DVC artifacts, run the API
+                suite, build, push demo:<commit> and move the tag demo:release
+  2. Cloud Run  last step of the same build: new revision of `whylap-demo`, if the Cloud Run site is on
+  3. GKE        Cloud Build `whylap-k8s` runs cloudbuild.k8s.yaml (make k8s-deploy): Pulumi rolls the image out
+                pod by pod, if a cluster is running
+  4. checks     from the Actions runner: the Cloud Run revision's image; kubectl rollout status and the pods
+```
 
-The deploy step intentionally does not replace the service's authentication environment variables or public Invoker binding. The password hash remains outside Git, and the public URL stays unchanged.
+The run page ends with one row per platform: deployed, or skipped because it is off. A skip is not a failure.
 
-The regional trigger `whylap-main-deploy` is connected through the GitHub App. It watches `yunpeng-cui/ac215_F1WhyLap`, matches `^main$`, and uses `cloudbuild.yaml`. The selected service account is `whylap-pipeline@ac215-f1whylap.iam.gserviceaccount.com`; it needs permission to read the replay object from GCS, push to the `whylap` Artifact Registry repository, and deploy the existing Cloud Run service.
+| Platform | "On" means | Switch | Address |
+|---|---|---|---|
+| Cloud Run | the service accepts requests from the internet | `make cloudrun-on` / `make cloudrun-off` | https://whylap-demo-533259670870.us-east1.run.app |
+| GKE | a cluster is running | `make k8s-up` / `make k8s-down` | https://whylap.endpoints.ac215-f1whylap.cloud.goog |
+
+`make deploy-status` shows which is on and which image each serves. Any combination works:
+
+* **Both on:** both get every merge and serve the same commit.
+* **Cloud Run only** (the usual state, about $0 a month): the cluster is down and costs nothing. `make k8s-up` starts it on the newest release, and from then on it gets every merge.
+* **GKE only:** `make cloudrun-off`. The Cloud Run address answers 404, no instance starts, nothing is billed, and merges skip it. `make cloudrun-on` opens it again on the newest release.
+* **Both off:** a merge still builds and tags the release, so whichever is switched on next starts from it.
+
+Three things to know about "off" for Cloud Run:
+
+* It closes the door (ingress `internal`); it does not delete the service. The service definition is where the demo password and the API keys are kept, and `make k8s-up` copies them from there. Deleting the service would break the GKE deployment.
+* An idle Cloud Run service already costs nothing, because it scales to zero. Switching it off takes away the public address and any cost from visitors; it does not make an idle service cheaper. GKE only is therefore the more expensive way to run: about $2.50 a day while the site is reachable ([kubernetes.md](kubernetes.md), cost).
+* The live runner and the weekly planner are Cloud Run *jobs*, not this service. They keep running and keep feeding the bucket that both platforms read.
+
+**Who does what.** The workflow holds no key. It signs in with Workload Identity Federation as `whylap-gh-deployer`, which may start the two builds and read (not change) Cloud Run and GKE. The builds run as the accounts they always had: `whylap-pipeline` for the image and Cloud Run (it reads the data bucket, pushes to the `whylap` Artifact Registry repository and deploys the existing service), `whylap-k8s-builder` for the cluster. One-time setup, with every permission and its undo: [deploy/K8S_CD_SETUP.md](../deploy/K8S_CD_SETUP.md).
+
+The Cloud Run deploy step intentionally does not replace the service's authentication environment variables or public Invoker binding. The password hash remains outside Git, and the public URL stays unchanged.
+
+The trigger `whylap-main-deploy` is connected through the GitHub App to `yunpeng-cui/ac215_F1WhyLap` and uses `cloudbuild.yaml`. Until MS5 it started on every push to `main`, at the same time as the tests and without waiting for them, and deployed Cloud Run only. It now has a branch pattern no branch matches and is started by the `deploy` workflow (setup guide, step 7).
 
 ## Race Agent API key
 
@@ -96,7 +123,9 @@ Questions typed into the demo are therefore stored in the project's Cloud Loggin
 
 ## Manual update fallback
 
-If the trigger is unavailable, commit and merge the next version, pull it locally, run `make data-pull`, and rerun the build and `gcloud run deploy` commands. The public URL stays the same. Do not upload frontend source code to GCS; GCS remains for versioned data/model artifacts.
+To deploy `main` again without a new merge: Actions, `deploy`, Run workflow. From a laptop, the same two builds: `bash deploy/run_build.sh whylap-main-deploy $(git rev-parse origin/main)` and, with a cluster up, `make k8s-up`.
+
+If Cloud Build is unavailable, commit and merge the next version, pull it locally, run `make data-pull`, and rerun the build and `gcloud run deploy` commands. The public URL stays the same. Do not upload frontend source code to GCS; GCS remains for versioned data/model artifacts.
 
 ## Pre-deployment checklist
 

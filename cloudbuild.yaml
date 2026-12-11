@@ -1,5 +1,13 @@
-# Cloud Build CI/CD: restore data, test, build, push, deploy to Cloud Run.
+# Cloud Build: restore data, test, build, push the release, deploy it to Cloud Run if Cloud Run is on.
 # Each step runs in the container image given by `name`. PROJECT_ID and SHORT_SHA are built in.
+#
+# Started by the GitHub Actions workflow `deploy` (.github/workflows/deploy.yml) once every test
+# job has passed on main, through the trigger `whylap-main-deploy`. The same workflow then updates
+# the GKE cluster, if one is running, with the image built here (cloudbuild.k8s.yaml).
+#
+# The image is built and tagged on every merge, whichever platform is on:
+#   demo:<commit>   this build, for good
+#   demo:release    the newest build; what `make k8s-up` and `make cloudrun-on` start from
 
 # Custom variables used below
 substitutions:
@@ -51,45 +59,73 @@ steps:
         uv sync --project src/api-service --frozen
         uv run --project src/api-service pytest src/api-service/tests -q
 
-  # 3. Build the root Dockerfile, tagged with the commit (SHORT_SHA) for Artifact Registry
+  # 3. Build the root Dockerfile, tagged with the commit (SHORT_SHA) and as the newest release
   - id: build-demo-image
     name: gcr.io/cloud-builders/docker
     args:
       - build
       - --tag
       - ${_REGION}-docker.pkg.dev/${PROJECT_ID}/${_AR_REPOSITORY}/demo:${SHORT_SHA}
+      - --tag
+      - ${_REGION}-docker.pkg.dev/${PROJECT_ID}/${_AR_REPOSITORY}/demo:release
       - .
 
-  # 4. Upload the image to Artifact Registry
+  # 4. Upload the image to Artifact Registry, under both tags. `release` moves to this build here,
+  #    after the tests of step 2 and before any platform is touched: it names the newest image that
+  #    passed, whether or not a platform was on to receive it.
   - id: push-demo-image
     name: gcr.io/cloud-builders/docker
+    entrypoint: sh
     args:
-      - push
-      - ${_REGION}-docker.pkg.dev/${PROJECT_ID}/${_AR_REPOSITORY}/demo:${SHORT_SHA}
+      - -ceu
+      - |
+        docker push ${_REGION}-docker.pkg.dev/${PROJECT_ID}/${_AR_REPOSITORY}/demo:${SHORT_SHA}
+        docker push ${_REGION}-docker.pkg.dev/${PROJECT_ID}/${_AR_REPOSITORY}/demo:release
 
-  # 5. Deploy that image as a new Cloud Run revision
+  # 5. Deploy that image as a new Cloud Run revision - if Cloud Run is on.
+  #
+  # `make cloudrun-off` closes the Cloud Run site (deploy/platforms.sh) for running on GKE only.
+  # While it is closed this step does nothing and says so; `make cloudrun-on` opens the site again
+  # on the newest release, so nothing is lost by skipping here.
   - id: deploy-demo
     name: gcr.io/google.com/cloudsdktool/cloud-sdk:slim
-    entrypoint: gcloud
+    entrypoint: bash
     args:
-      - run
-      - deploy
-      - ${_SERVICE}
-      - --image=${_REGION}-docker.pkg.dev/${PROJECT_ID}/${_AR_REPOSITORY}/demo:${SHORT_SHA}
-      - --project=${PROJECT_ID}
-      - --region=${_REGION}
-      - --platform=managed
-      - --port=8080
-      - --cpu=1
-      - --memory=1Gi
-      # The explanation packs default to a directory outside the repository, which exists on
-      # a laptop and never in the container. `--update-env-vars` rather than `--set-env-vars`:
-      # the demo credentials and DEEPSEEK_API_KEY are set by hand and must survive a deploy.
-      - --update-env-vars=WHYLAP_EXPLANATION_ROOT=/app/data/artifacts/explanations
-      - --concurrency=20     # requests one instance handles at once
-      - --min-instances=0    # scale to zero when idle (no cost)
-      - --max-instances=3    # cost cap; raised from 1 so demo traffic does not queue
-      - --quiet
+      - -ceu
+      - |
+        state=$$(WHYLAP_PROJECT=${PROJECT_ID} WHYLAP_REGION=${_REGION} WHYLAP_RUN_SERVICE=${_SERVICE} \
+          bash deploy/platforms.sh cloudrun-state)
+        case "$$state" in
+          on) ;;
+          off)
+            echo "Cloud Run: the site is switched off (make cloudrun-off), so demo:${SHORT_SHA} was not deployed there."
+            echo "Cloud Run: make cloudrun-on opens it again on the newest release."
+            exit 0
+            ;;
+          *)
+            echo "Cloud Run: there is no service ${_SERVICE} to deploy to; nothing was deployed there."
+            echo "Cloud Run: creating it is a one-time step with its secrets (docs/deployment.md)."
+            exit 0
+            ;;
+        esac
+        # The explanation packs default to a directory outside the repository, which exists on
+        # a laptop and never in the container. `--update-env-vars` rather than `--set-env-vars`:
+        # the demo credentials and DEEPSEEK_API_KEY are set by hand and must survive a deploy.
+        # concurrency: requests one instance handles at once. min-instances 0: scale to zero when
+        # idle (no cost). max-instances 3: cost cap; raised from 1 so demo traffic does not queue.
+        gcloud run deploy ${_SERVICE} \
+          --image=${_REGION}-docker.pkg.dev/${PROJECT_ID}/${_AR_REPOSITORY}/demo:${SHORT_SHA} \
+          --project=${PROJECT_ID} \
+          --region=${_REGION} \
+          --platform=managed \
+          --port=8080 \
+          --cpu=1 \
+          --memory=1Gi \
+          --update-env-vars=WHYLAP_EXPLANATION_ROOT=/app/data/artifacts/explanations \
+          --concurrency=20 \
+          --min-instances=0 \
+          --max-instances=3 \
+          --quiet
 
 # Build logs go to Cloud Logging only (no logs bucket needed)
 options:

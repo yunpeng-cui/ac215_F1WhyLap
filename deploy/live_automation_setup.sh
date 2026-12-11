@@ -14,7 +14,15 @@
 # Every run writes its output to logs/live-automation/ (git ignored). No secret value is printed:
 # the runner job's variables are listed by NAME only.
 #
+# Since MS5 the automation starts the live run only. It no longer creates or deletes the GKE
+# cluster: a person does that (make k8s-up / k8s-down), and a cluster that is up shows the live
+# race because its pods read the same bucket folder as Cloud Run. `apply` therefore leaves
+# WHYLAP_K8S_TRIGGER off the two jobs, and removes it if an earlier run set it.
+#
 # Switches (environment variables):
+#   CLUSTER_TIMERS=1  apply: the behaviour before MS5 - also set the k8s-up / k8s-down timers and let
+#                     the runner delete the cluster when it stops. A cluster started by hand is then
+#                     deleted after the next race as well.
 #   FORCE=1     apply: change the runner job even while an execution is running
 #               test:  run even though a GKE cluster already exists (the test ends with k8s-down!)
 #   REBUILD=1   apply: build the runner image again even if the tag is already there
@@ -34,6 +42,7 @@ TRIGGER=whylap-k8s
 RUN_SERVICE=whylap-demo
 DATA_BUCKET=ac215-f1whylap-data
 STATE_BUCKET=ac215-f1whylap-pulumi-state
+K8S_HOST=${K8S_HOST:-whylap.endpoints.$PROJECT.cloud.goog}
 AUTO_SA=whylap-live-auto@$PROJECT.iam.gserviceaccount.com
 BUILD_SA=whylap-k8s-builder@$PROJECT.iam.gserviceaccount.com
 IMAGE_REPO=$REGION-docker.pkg.dev/$PROJECT/whylap/retrain
@@ -337,7 +346,17 @@ cmd_apply() {
     find_trigger || die "the trigger was created but cannot be read back"
     note "trigger created: $TRIGGER_ID ($TRIGGER_REGION)"
   fi
-  local envs="WHYLAP_GCP_PROJECT=$PROJECT,WHYLAP_K8S_TRIGGER=$TRIGGER_ID,WHYLAP_K8S_TRIGGER_REGION=$TRIGGER_REGION"
+  # With WHYLAP_K8S_TRIGGER set, the planner adds the two cluster timers and the runner deletes the
+  # cluster when it stops (scripts/gcp_rest.py: "empty = no cluster steps"). Off unless asked for.
+  local envs="WHYLAP_GCP_PROJECT=$PROJECT"
+  local drop=(--remove-env-vars "WHYLAP_K8S_TRIGGER,WHYLAP_K8S_TRIGGER_REGION")
+  if [ "${CLUSTER_TIMERS:-}" = 1 ]; then
+    envs="$envs,WHYLAP_K8S_TRIGGER=$TRIGGER_ID,WHYLAP_K8S_TRIGGER_REGION=$TRIGGER_REGION"
+    drop=()
+    note "CLUSTER_TIMERS=1: the automation will create the cluster before each race and delete it after"
+  else
+    note "cluster timers: off (the automation starts the live run only; CLUSTER_TIMERS=1 turns them on)"
+  fi
 
   say "step 5: point the runner job at auto"
   local now_image now_command busy
@@ -363,7 +382,7 @@ cmd_apply() {
     esac
     g run jobs update "$RUNNER_JOB" --region "$REGION" --image "$IMAGE" \
       --command sh,scripts/live_job.sh --args="" --task-timeout 5h --max-retries 0 \
-      --update-env-vars "$envs"
+      --update-env-vars "$envs" ${drop[@]+"${drop[@]}"}
   fi
 
   say "step 7: let the GKE pods read the live race files"
@@ -496,11 +515,13 @@ cmd_test() {
       kubectl exec -n whylap "$pod" -c app -- sh -c 'ls /live-share/live | tail -4' | sed 's/^/     /' || failed=1
       note "live folders in the bucket:"
       g storage ls "gs://$DATA_BUCKET/live/" | tail -4 | sed 's/^/     /' || true
-      ip=$(kubectl get service whylap-app -n whylap -o jsonpath='{.status.loadBalancer.ingress[0].ip}' 2>/dev/null || true)
+      # Since MS5 the entry is a Gateway with HTTPS on a fixed name (k8s/gateway.yaml)
+      ip=$(kubectl get gateway whylap -n whylap -o jsonpath='{.status.addresses[0].value}' 2>/dev/null || true)
       if [ -n "$ip" ]; then
-        note "GKE address: http://$ip"
-        note "  /healthz          -> HTTP $(curl -s -o /dev/null -m 15 -w '%{http_code}' "http://$ip/healthz" || true)"
-        note "  /api/live/status  -> HTTP $(curl -s -o /dev/null -m 15 -w '%{http_code}' "http://$ip/api/live/status" || true) (401 = up, asks for the demo password)"
+        note "GKE address: https://$K8S_HOST (load balancer $ip)"
+        note "  /healthz          -> HTTP $(curl -s -o /dev/null -m 15 -w '%{http_code}' "https://$K8S_HOST/healthz" || true)"
+        note "  /api/live/status  -> HTTP $(curl -s -o /dev/null -m 15 -w '%{http_code}' "https://$K8S_HOST/api/live/status" || true) (401 = up, asks for the demo password)"
+        note "  (000 = no HTTPS yet: the certificate is still being issued, make k8s-cert-status)"
       fi
     else
       note "kubectl is not installed here: skipped the look inside the pods"

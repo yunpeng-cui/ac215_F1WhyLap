@@ -119,3 +119,60 @@ uvx ruff@0.17.0 check --fix src && uvx ruff@0.17.0 format src   # auto-fix Pytho
 docker compose build                        # the build job
 make test                                   # the test jobs
 ```
+
+
+---
+
+# CI change log: MS5 deploy workflow
+
+**Date:** 2026-12-11 · **Branch:** `feature/k8s_update` · **Workflow:** [`.github/workflows/deploy.yml`](../.github/workflows/deploy.yml)
+
+MS5 asks the GitHub Actions pipeline to deploy updates to the Kubernetes cluster when changes are
+merged to `main`. Until now a merge was deployed by a Cloud Build trigger that fired on the push
+itself: to Cloud Run only, and at the same time as the tests, so a failing test did not stop it.
+
+## What the pipeline does now
+
+| Workflow | When | What it runs | Needs |
+|---|---|---|---|
+| `tests` | every push and pull request | unchanged: lint, docker build, four Python suites, frontend, browser | `GCP_SA_KEY` for the two data-backed jobs |
+| `deploy` | after `tests` finished green for a push to `main`, or by hand | sign in without a key, build the release image through Cloud Build, deploy it to Cloud Run if on and to GKE if a cluster is up, check the rollout, write a summary | repository variables `GCP_WORKLOAD_IDENTITY_PROVIDER`, `GCP_DEPLOY_SERVICE_ACCOUNT` (says "not set up" and does nothing without them) |
+
+`tests.yml` itself is not changed. `deploy` is tied to it by name (`workflow_run: workflows: [tests]`).
+
+## Changes, file by file
+
+| File | Change | Why |
+|---|---|---|
+| `.github/workflows/deploy.yml` | **New.** One job: setup check, checkout at the tested commit, Workload Identity sign-in, platform states, image build, Cloud Run check, GKE rollout, rollout check, summary. Own concurrency group that never cancels a running deploy. | The MS5 requirement; and deploys now wait for the tests. |
+| `deploy/run_build.sh` | **New.** Starts a Cloud Build trigger at a commit, waits, prints the build log, exits with the build's result. | So a build that runs in Google Cloud is shown and judged on the Actions page. |
+| `deploy/platforms.sh` | **New.** `cloudrun-state` / `k8s-state` (what the deploy asks), `cloudrun-off` / `cloudrun-on`, `status`, and the fixed GKE name and certificate. | One definition of "on", used by the workflow, Cloud Build and the Makefile. |
+| `cloudbuild.yaml` | Image also tagged `demo:release`; the Cloud Run step first asks whether Cloud Run is on and skips with a message when it is off. | The release exists whichever platform is on; GKE no longer depends on Cloud Run for its image. |
+| `cloudbuild.k8s.yaml` | New action `deploy` (update a running cluster, never create one) and `_IMAGE`; installs `kubectl`. | What the workflow starts for GKE. |
+| `Makefile` | `k8s-deploy`, `cloudrun-off`, `cloudrun-on`, `deploy-status`, `k8s-cert-status`, `k8s-cert-reset`; `k8s-up` / `k8s-down` also move the fixed name. | The same commands by hand and in CI. |
+| `deploy/k8s_cd_setup.sh`, `deploy/K8S_CD_SETUP.md` | **New.** One-time Google Cloud setup as a script and as a guide with costs, access and undo. | Nothing here can be set up from the repository alone. |
+
+## Decisions
+
+- **Actions orchestrates, Cloud Build builds.** The image needs about 480 MB of DVC artifacts from
+  the bucket and the cluster needs Pulumi with cluster-admin rights; both already work inside
+  Google Cloud with accounts that have exactly those rights. The workflow starts them, waits,
+  prints their logs and checks the result itself (`kubectl rollout status` runs on the runner), so
+  the Actions page is where a deploy is read. The alternative, building and deploying from the
+  runner, would move those rights and that download to GitHub for the same result.
+- **No stored key.** Workload Identity Federation, limited to this repository and `refs/heads/main`.
+  The `GCP_SA_KEY` the test jobs use stays a read-only key for the data bucket and is not used here.
+- **A platform that is off is a skip, not a failure.** The cluster is usually down, because it
+  costs money; a red deploy on every merge would train everyone to ignore it.
+- **`workflow_run`, not a job inside `tests.yml`.** `tests` cancels a run when a newer push arrives
+  (`cancel-in-progress`); a deploy cancelled halfway can leave the Pulumi stack locked.
+
+## How it was verified
+
+| Check | Result |
+|---|---|
+| Every changed or new YAML file parses (`yaml.safe_load_all`) | pass |
+| `bash -n` on the four shell scripts | pass |
+| `deploy/platforms.sh` and `deploy/run_build.sh` against a stand-in `gcloud`, `kubectl` and `curl`: every state (on, off, missing, unreadable), name pointing and parking, certificate create and reset, build success and failure | pass |
+| `make -n` and a mocked run of `k8s-deploy`, cluster down and cluster up | pass |
+| Against Google Cloud: `make k8s-up` on the new cluster and Gateway, the certificate, one real `deploy` run | **not yet run**; it needs the one-time setup and a person with access ([evidence/ms5-k8s](evidence/ms5-k8s/README.md)) |
