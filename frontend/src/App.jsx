@@ -1,6 +1,7 @@
 import { createContext, useContext, useEffect, useMemo, useState } from 'react'
 import { NavLink, Navigate, Route, Routes, useLocation } from 'react-router-dom'
 import { api } from './data/api.js'
+import { THEMES, useTheme } from './data/theme.js'
 import Overview from './pages/Overview.jsx'
 import PreRace from './pages/PreRace.jsx'
 import Live from './pages/Live.jsx'
@@ -26,6 +27,9 @@ const NAV = [
   { to: '/settings', label: 'Settings' },
 ]
 
+// What the theme switch calls each theme
+const THEME_LABELS = { dark: 'Dark', light: 'Light' }
+
 // Routes that are a workspace rather than a page: they take the full width and the viewport height.
 const WORKSPACES = ['/replay', '/live']
 
@@ -43,6 +47,8 @@ export default function App() {
   const [driverId, setDriverId] = useState('')
   const [lap, setLap] = useState(0)
   const [playbackSpeed, setPlaybackSpeed] = useState(() => Number(localStorage.getItem('whylap-playback-speed')) || 1)
+  // Dark or light, remembered in this browser (data/theme.js)
+  const [theme, setTheme] = useTheme()
   const { pathname } = useLocation()
   const workspace = WORKSPACES.includes(pathname)
 
@@ -103,6 +109,17 @@ export default function App() {
             </NavLink>
           ))}
         </nav>
+        {/* Dark / light, at the top right of every page: the header is the one thing all routes
+            share. Two labelled buttons rather than one icon that flips, so the control always
+            says which theme is on and which the other one is. */}
+        <div className="seg small theme-switch" role="group" aria-label="Colour theme">
+          {THEMES.map((name) => (
+            <button key={name} type="button" className={theme === name ? 'on' : ''} aria-pressed={theme === name}
+              onClick={() => setTheme(name)}>
+              {THEME_LABELS[name]}
+            </button>
+          ))}
+        </div>
       </header>
       <main className={`main${workspace ? ' main-workspace' : ''}`}>
         {catalogError && <div className="notice error" title={catalogError}><b>Can’t reach the server.</b> Please try again in a moment.</div>}

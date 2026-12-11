@@ -44,6 +44,33 @@
   background: var(--bg);
 }
 
+/* Light theme: the same system on paper instead of graphite. Chosen with the switch at the top
+   right of every page (App.jsx), remembered in the browser, and applied as data-theme on <html>
+   (data/theme.js). Only the values change: every rule below keeps reading the same variables.
+   Signal, green, red and amber are a step darker than on graphite so they stay legible on a light
+   surface. The few rules that hard-code a colour for the dark surface are corrected in the
+   "Light theme: fixed colours" section near the end of this file. */
+:root[data-theme='light'] {
+  --bg: #f5f4ef;
+  --raise: #eeede7;
+  --raise-2: #e6e5de;
+  --raise-3: #ffffff;
+  --line: rgba(22, 23, 26, .1);
+  --line-2: rgba(22, 23, 26, .2);
+  --line-3: rgba(22, 23, 26, .36);
+  --ink: #16171a;
+  --ink-2: #43454b;
+  --ink-3: #696b71;
+  --dim: #a1a3a8;
+  --signal: #df4519;
+  --signal-soft: rgba(223, 69, 25, .12);
+  --up: #1c8a52;
+  --down: #cc3d25;
+  --warn: #946900;
+
+  color-scheme: light;
+}
+
 * { box-sizing: border-box; }
 html, body { margin: 0; background: var(--bg); }
 body { font-size: 14px; line-height: 1.45; -webkit-font-smoothing: antialiased; }
@@ -87,6 +114,7 @@ code { font-family: var(--mono); font-size: 12px; color: var(--ink-2); }
 .nav a.nav-agent { margin-left: auto; color: var(--ink); padding: 0 2px; }
 .nav a.nav-agent.active { border-color: var(--signal); }
 .nav-agent-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--signal); box-shadow: 0 0 0 3px var(--signal-soft); }
+.theme-switch { flex: none; }
 
 .main { max-width: 1320px; margin: 0 auto; padding: 36px 32px 48px; }
 .main-workspace { max-width: none; padding: 0; }
@@ -745,6 +773,32 @@ input[type='checkbox'] { accent-color: var(--signal); }
    Responsive
    ========================================================================== */
 
+/* ==========================================================================
+   Light theme: fixed colours
+   Rules above that name a colour outright because it was right on graphite: white for emphasis,
+   near-black panels, white hairlines. Each is restated here for paper. The track itself stays
+   dark in both themes (it is asphalt), and so do the start lights' housing and the car labels.
+   ========================================================================== */
+
+:root[data-theme='light'] .btn.primary:hover { background: #000; }
+:root[data-theme='light'] .home-index a:hover .t,
+:root[data-theme='light'] .home-races button:hover b,
+:root[data-theme='light'] .md strong { color: #000; }
+:root[data-theme='light'] .notice.error { color: #8a2814; }
+:root[data-theme='light'] .pill-green { border-color: rgba(28, 138, 82, .4); }
+:root[data-theme='light'] .pill.rehearsal { color: #5a3fc0; border-color: rgba(90, 63, 192, .4); }
+:root[data-theme='light'] .pill.stale { border-color: rgba(148, 105, 0, .45); }
+:root[data-theme='light'] .kind-tool .astep-icon { border-color: #2f62c9; color: #2f62c9; }
+:root[data-theme='light'] .prob-chart .pc-hatch-line { stroke: rgba(22, 23, 26, .05); }
+:root[data-theme='light'] .rg-rowbg { fill: rgba(22, 23, 26, .05); }
+:root[data-theme='light'] .rg-ramp { background: linear-gradient(90deg, rgba(22, 23, 26, .08), var(--ink)); }
+:root[data-theme='light'] .ws-sheet { background: #fbfaf6; box-shadow: 0 -24px 48px rgba(22, 23, 26, .16); }
+:root[data-theme='light'] .ws-sheet-head { background: #fbfaf6; }
+:root[data-theme='light'] .info-tip { box-shadow: 0 10px 26px rgba(22, 23, 26, .16); }
+/* A tyre marker is a coloured ring and letter; the hard tyre's is white. On paper it gets the
+   tyre's own black behind it, so every compound reads the same way in both themes. */
+:root[data-theme='light'] .tw-tyre i { background: #23252a; }
+
 @media (max-width: 1280px) {
   .ws-grid { grid-template-columns: 296px minmax(0, 1fr) 360px; }
   .tower-head, .tower-row { grid-template-columns: 20px 3px 38px 46px 0 minmax(58px, 1fr) 46px; }
@@ -787,6 +841,8 @@ input[type='checkbox'] { accent-color: var(--signal); }
   .nav { order: 3; width: 100%; flex: none; overflow-x: auto; gap: 18px; padding-bottom: 0; }
   .nav a { padding: 8px 0 10px; white-space: nowrap; }
   .nav a.nav-agent { margin-left: 0; }
+  /* The navigation drops to its own row here, so the switch shares the first row with the brand */
+  .theme-switch { margin-left: auto; }
   .ws { height: auto; }
   .ws-status { gap: 14px 20px; padding: 12px 16px; }
   .ws-title select { max-width: 100%; }

@@ -58,6 +58,35 @@ test('the Live page states that nothing is running instead of looking broken', a
   await expect(page.locator('.notice.error')).toHaveCount(0)
 })
 
+test('the theme switch is on every page, changes the colours and is remembered', async ({ page }) => {
+  // What can only be seen in a browser: that the stylesheet really is keyed on the attribute the
+  // switch sets (the background actually changes), and that the choice survives a reload, which
+  // is the saved value being read back before the first render.
+  const group = page.getByRole('group', { name: 'Colour theme' })
+  const background = () => page.evaluate(() => getComputedStyle(document.body).backgroundColor)
+
+  await page.goto('/')
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark')
+  await expect(group.getByRole('button', { name: 'Dark' })).toHaveAttribute('aria-pressed', 'true')
+  const dark = await background()
+
+  await group.getByRole('button', { name: 'Light' }).click()
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'light')
+  await expect(group.getByRole('button', { name: 'Light' })).toHaveAttribute('aria-pressed', 'true')
+  expect(await background()).not.toBe(dark)
+
+  // Every route keeps the switch and the choice: pages and the two full-width workspaces alike
+  for (const path of ['/pre-race', '/live', '/replay', '/agent', '/settings', '/about']) {
+    await page.goto(path)
+    await expect(page.locator('html')).toHaveAttribute('data-theme', 'light')
+    await expect(group).toBeVisible()
+  }
+
+  await group.getByRole('button', { name: 'Dark' }).click()
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark')
+  expect(await background()).toBe(dark)
+})
+
 test('the Developer Center opens from the footer', async ({ page }) => {
   await page.goto('/')
   await page.locator('.footer').getByRole('link', { name: 'Developer Center' }).click()

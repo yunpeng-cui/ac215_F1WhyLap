@@ -4,9 +4,10 @@
 #
 #   bash deploy/k8s_cd_setup.sh preflight        read only: what exists today (changes nothing)
 #   bash deploy/k8s_cd_setup.sh apply            steps 1 to 6 of the guide; safe to run again
-#   bash deploy/k8s_cd_setup.sh switch-trigger   step 7, after deploy.yml is on main: from then on only
-#                                                the GitHub Actions deploy starts the Cloud Build
-#   bash deploy/k8s_cd_setup.sh unswitch-trigger undo of step 7: a push to main starts the build again
+#   bash deploy/k8s_cd_setup.sh switch-trigger   step 7, after deploy.yml is on main: says how to make the
+#                                                GitHub Actions deploy the only thing that starts the Cloud
+#                                                Build (two clicks in the console), and checks it was done
+#   bash deploy/k8s_cd_setup.sh unswitch-trigger the same for the undo: a push to main starts the build again
 #
 # Run it from a terminal where `gcloud auth list` shows an Owner of ac215-f1whylap (steps 3 to 5 set
 # permissions). No secret value is printed: job variables are listed by NAME only.
@@ -210,36 +211,42 @@ cmd_apply() {
   note "     gh variable set GCP_WORKLOAD_IDENTITY_PROVIDER --repo $REPO --body '$(provider_name)'"
   note "     gh variable set GCP_DEPLOY_SERVICE_ACCOUNT --repo $REPO --body '$DEPLOY_SA'"
   note "   or on github.com: Settings -> Secrets and variables -> Actions -> Variables."
-  note "b. Once .github/workflows/deploy.yml is on main and one deploy has run green:"
-  note "     bash $0 switch-trigger"
+  note "b. Once .github/workflows/deploy.yml is on main and one deploy has run green, step 7 (in the"
+  note "   console; this prints the steps and checks the result):  bash $0 switch-trigger"
 }
 
 # ---------- step 7: who starts the main build ----------
 
+# The branch pattern is changed by hand, in the console. gcloud could not do it for this trigger on
+# 2026-12-11: `gcloud builds triggers update github --branch-pattern` answered INVALID_ARGUMENT, and
+# `export` / `import` exist only in the beta track and were not tried further. One field in a form is
+# not worth a third guess, so this function only says what to set and reports whether it is set.
 set_pattern() {
   discover
   local now
   now=$(trigger_pattern)
   [ -n "$now" ] || die "cannot read the trigger $MAIN_TRIGGER in $REGION"
   if [ "$now" = "$1" ]; then
-    note "$MAIN_TRIGGER already has the branch pattern $1"
+    note "$MAIN_TRIGGER has the branch pattern $1: done"
     return
   fi
-  g builds triggers update github "$MAIN_TRIGGER" --region "$REGION" --branch-pattern "$1" >/dev/null ||
-    die "could not change the trigger; in the console: Cloud Build -> Triggers -> $MAIN_TRIGGER -> Branch: $1"
-  note "$MAIN_TRIGGER: branch pattern $now -> $1"
+  note "$MAIN_TRIGGER has the branch pattern $now. To change it:"
+  note "  1. open https://console.cloud.google.com/cloud-build/triggers;region=$REGION?project=$PROJECT"
+  note "  2. $MAIN_TRIGGER -> Edit -> Branch: $1 -> Save"
+  note "  3. run this command again to check"
+  return 1
 }
 
 cmd_switch_trigger() {
   say "step 7: only the GitHub Actions deploy starts $MAIN_TRIGGER"
-  set_pattern "$MANUAL_PATTERN"
+  set_pattern "$MANUAL_PATTERN" || exit 1
   note "A push to main no longer starts the build by itself: the deploy workflow starts it after the"
   note "tests have passed. Undo: bash $0 unswitch-trigger"
 }
 
 cmd_unswitch_trigger() {
   say "undo of step 7: a push to main starts $MAIN_TRIGGER again"
-  set_pattern "$AUTO_PATTERN"
+  set_pattern "$AUTO_PATTERN" || exit 1
   note "With deploy.yml in place a merge is now built twice (harmless, slower). Only for going back."
 }
 
