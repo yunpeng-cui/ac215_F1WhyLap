@@ -80,7 +80,7 @@ run_service_json() {
   err=$(mktemp)
   if out=$(g run services describe "$RUN_SERVICE" --region "$REGION" --format=json 2>"$err"); then
     printf '%s' "$out"
-  elif grep -qiE 'cannot find|not found|NOT_FOUND' "$err"; then
+  elif grep -qiE 'cannot find service|NOT_FOUND' "$err"; then # gcloud's words for "no such service"
     :
   else
     cat "$err" >&2
@@ -88,26 +88,26 @@ run_service_json() {
   fi
 }
 
-PY_RUN='
-import json, sys
-raw = sys.stdin.read().strip()
-if not raw:
-    print("missing||")
-    sys.exit(0)
-service = json.loads(raw)
-ingress = service.get("metadata", {}).get("annotations", {}).get("run.googleapis.com/ingress", "all")
-containers = service.get("spec", {}).get("template", {}).get("spec", {}).get("containers", [{}])
-state = "off" if ingress == "internal" else "on"
-print(state, containers[0].get("image", ""), service.get("status", {}).get("url", ""), sep="|")
-'
-
-cloudrun_info() { # state|image|url
-  local json
+# Read with grep and sed, not a JSON tool: this also runs inside Cloud Build's gcloud image, which
+# has neither python3 nor jq on its PATH (the first deploy stopped on exactly that).
+#
+# The door: annotation run.googleapis.com/ingress = all | internal | internal-and-cloud-load-balancing.
+# The closing quote in the pattern keeps "run.googleapis.com/ingress-status" from matching.
+cloudrun_state() { # on | off | missing
+  local json ingress
   json=$(run_service_json) || exit 1
-  printf '%s' "$json" | python3 -c "$PY_RUN"
+  if [ -z "$json" ]; then
+    echo missing
+    return
+  fi
+  # `|| true`: a service that never had the annotation set is open to everyone, which is "on"
+  ingress=$(printf '%s' "$json" | grep -o '"run.googleapis.com/ingress": *"[^"]*"' | head -1 | sed 's/.*: *"\(.*\)"/\1/' || true)
+  if [ "$ingress" = internal ]; then echo off; else echo on; fi
 }
 
-cloudrun_state() { cloudrun_info | cut -d'|' -f1; }
+run_field() { # run_field <gcloud format key>: one value of the service, or nothing
+  g run services describe "$RUN_SERVICE" --region "$REGION" --format="value($1)" 2>/dev/null || true
+}
 
 release_ref() { # the release image by digest, or nothing when no build has set the tag yet
   local digest
@@ -141,7 +141,9 @@ cmd_cloudrun_on() {
 
 cmd_status() {
   local state image url status release
-  IFS='|' read -r state image url < <(cloudrun_info)
+  state=$(cloudrun_state)
+  image=$(run_field 'spec.template.spec.containers[0].image')
+  url=$(run_field 'status.url')
   say "Cloud Run ($RUN_SERVICE): ${state}"
   [ -z "$image" ] || note "image:   $image"
   [ -z "$url" ] || note "address: $url"
@@ -173,7 +175,14 @@ cmd_status() {
 # ---------- the fixed name and its certificate ----------
 
 resolved() { # the address the name resolves to right now, or nothing
-  python3 -c 'import socket, sys; print(socket.gethostbyname(sys.argv[1]))' "$HOST" 2>/dev/null || true
+  # Whichever lookup tool the machine has: a Mac has python3 and dig, Cloud Build's image has getent
+  if command -v getent >/dev/null; then
+    getent ahostsv4 "$HOST" 2>/dev/null | awk 'NR==1 {print $1}' || true
+  elif command -v python3 >/dev/null; then
+    python3 -c 'import socket, sys; print(socket.gethostbyname(sys.argv[1]))' "$HOST" 2>/dev/null || true
+  elif command -v dig >/dev/null; then
+    dig +short A "$HOST" 2>/dev/null | grep -E '^[0-9.]+$' | head -1 || true
+  fi
 }
 
 dns_deploy() { # dns_deploy <ip>: publish  name -> ip
