@@ -9,6 +9,18 @@ Now a weekly planner sets timers, the timers start the cluster and the runner, a
 builds its own entry list, stops itself after the chequered flag and takes the cluster down.
 One-time setup: [deploy/LIVE_AUTOMATION_SETUP.md](../deploy/LIVE_AUTOMATION_SETUP.md).
 
+> **Since MS5 (2026-12-11) the automation starts the live run only; it no longer creates or deletes
+> the Kubernetes cluster.** The cluster is started by a person (`make k8s-up`) and stays up until a
+> person deletes it. With the cluster timers on, a cluster started by hand was deleted after the
+> next race. Nothing was lost for the Live page: the runner writes one set of files to the bucket,
+> and every platform that is on reads them (Cloud Run always, GKE whenever a cluster is up).
+>
+> What that changes below: the `k8s-up` and `k8s-down` timers are not set, and step 5 of the runner
+> ("trigger make k8s-down") does nothing. The switch is one variable, `WHYLAP_K8S_TRIGGER`, now
+> absent from the two jobs; the code and its tests are unchanged, and
+> `CLUSTER_TIMERS=1 bash deploy/live_automation_setup.sh apply` turns the old behaviour back on.
+> The rest of this page describes the automation as built, including the cluster part.
+
 ```
 Mon 10:00 UTC   Cloud Scheduler -> whylap-live-planner (scripts/live_planner.py)
                   reads OpenF1 sessions, keeps Grands Prix in the next 8 days,

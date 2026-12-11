@@ -13,6 +13,7 @@ Every pipeline step, the weekly training job and the API print one JSON line per
 * `severity` INFO / WARNING / ERROR, `message` is readable, `event` is the filter key, the rest are fields to search or chart.
 * Locally: `make run`, `make app`, `make pipeline`, `make explain`, `make publish` save everything to `logs/<target>_<time>.log` (git ignored). `docker compose logs -f api` streams the api.
 * Cloud: stdout goes to Cloud Logging by itself. The API (Cloud Run `whylap-demo`) lands as `resource.type="cloud_run_revision"` with the fields under `jsonPayload`; the weekly Vertex AI job as `resource.type="ml_job"`. Nothing to install.
+* GKE: while a cluster is up, the same image writes the same JSON lines there, and they land as `resource.type="k8s_container"` (namespace `whylap`, container `app`). The metrics and alerts below count both platforms, so they keep working when Cloud Run is switched off ([deployment.md](deployment.md)). One difference: GKE marks everything a container writes to stderr as ERROR, including uvicorn's ordinary start-up lines, so for GKE only lines with a `jsonPayload.event` (the app's own) are counted.
 * Code: `src/api-service/monitoring.py` (request log, error log, counters), `src/api-service/checks.py` (data and model checks), `src/data-processor/pipeline_log.py` and `src/model-trainer/pipeline_log.py` (identical helper for the steps and the training job), `scripts/monitoring_config.py` + `scripts/setup_monitoring.sh` (Cloud Monitoring metrics, alerts, dashboard).
 * The containers run uvicorn with `--no-access-log`, so the JSON lines are the only request log.
 
@@ -58,7 +59,7 @@ Because the served models are frozen on historical seasons, "prediction vs outco
 | `GET /api/metrics` | counters since the instance started (requests, errors, latency p50/p95/p99, predictions, agent) plus a `checks` summary | browser |
 | Logs Explorer | every line, with filters | queries below |
 | Cloud Monitoring dashboard "WhyLap monitoring" | requests by status, latency p95, ERROR lines, data checks failed, model checks failed, win Brier per model over time | Monitoring > Dashboards |
-| Monitoring > Alerting | the four policies and any open incident | |
+| Monitoring > Alerting | the five policies and any open incident | |
 
 Logs Explorer queries (project `ac215-f1whylap`, set the time range to 7 days for the one-off events):
 
@@ -69,7 +70,9 @@ jsonPayload.event="model_check" AND jsonPayload.status="failed"    what the mode
 jsonPayload.event="prediction"                                     every forecast served
 jsonPayload.event="http_request" AND jsonPayload.status>=400       client and server errors
 jsonPayload.event="http_error"                                     unhandled exceptions with traceback
-severity>=ERROR AND resource.type="cloud_run_revision"             anything wrong on the API
+severity>=ERROR AND resource.type="cloud_run_revision"             anything wrong on the API (Cloud Run)
+severity>=ERROR AND resource.type="k8s_container" AND jsonPayload.event:*    the same on GKE
+resource.type="k8s_container" AND resource.labels.namespace_name="whylap"    everything the GKE pods wrote
 resource.type="ml_job"                                             the weekly training job
 ```
 
@@ -86,13 +89,14 @@ gcloud logging read 'resource.labels.service_name="whylap-demo" AND jsonPayload.
 
 | Log based metric | Counts | Alert policy (email to the team channel) |
 |---|---|---|
-| `whylap_errors` | ERROR lines from the API or a Vertex AI job | **WhyLap errors (api + training)**: more than 0 in 5 minutes |
+| `whylap_errors` | ERROR lines from the API (Cloud Run or GKE) or a Vertex AI job | **WhyLap errors (api + training)**: more than 0 in 5 minutes |
 | `whylap_data_check_failed` | `data_check` lines with `status=failed` | **WhyLap data check failed** |
 | `whylap_model_check_failed` | `model_check` lines with `status=failed` | **WhyLap model check failed** |
 | `whylap_model_win_brier` (distribution, label `model_id`) | the recomputed win Brier from every `model_check` line | charted on the dashboard, no alert (the check itself alerts) |
 | Cloud Run `request_latencies` | built in | **WhyLap API latency p95 > 10s** for 10 minutes |
+| GKE load balancer `https/total_latencies` | built in | **WhyLap GKE latency p95 > 10s** for 10 minutes (no data while the cluster is down) |
 
-Dashboard "WhyLap monitoring": six charts, one per row above plus requests by status class. Both are defined in `scripts/monitoring_config.py`.
+Dashboard "WhyLap monitoring": eight charts, one per row above plus requests by status class for Cloud Run and for the GKE load balancer. Both are defined in `scripts/monitoring_config.py`. After a change there, run `make monitoring-setup` again: it replaces the metrics, policies and dashboard in place.
 
 ## Retention and privacy
 

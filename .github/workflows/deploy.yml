@@ -1,0 +1,199 @@
+name: deploy
+
+# Continuous deployment. After the `tests` workflow has passed for a push to main, the release is
+# built once and deployed to every platform that is on:
+#
+#   tests (tests.yml) pass on main
+#     -> image     Cloud Build `whylap-main-deploy` (cloudbuild.yaml): restore data, test the API,
+#                  build the image, push it as demo:<commit> and demo:release
+#     -> Cloud Run the same build's last step, if the Cloud Run site is on   (make cloudrun-on / cloudrun-off)
+#     -> GKE       Cloud Build `whylap-k8s` (cloudbuild.k8s.yaml, make k8s-deploy): Pulumi rolls the
+#                  new image out pod by pod, if a cluster is running          (make k8s-up / k8s-down)
+#     -> verify    from this runner: the Deployment's rollout and pods, the Cloud Run revision
+#
+# A platform that is off is skipped and reported as skipped; that is not a failure. With both off
+# the image is still built and tagged, so whichever platform is switched on next starts from it.
+#
+# The heavy steps run inside Google Cloud, where the data bucket and the cluster's credentials
+# already are; this workflow starts them, waits, prints their logs here and checks the result.
+# It holds no key: it signs in with Workload Identity Federation as the service account
+# whylap-gh-deployer, which may start those two builds and read (not change) Cloud Run and GKE.
+# One-time setup: deploy/K8S_CD_SETUP.md. Until its two repository variables exist, this
+# workflow says so and does nothing.
+#
+# `workflow_run` names the tests workflow by its `name:`; renaming that workflow means renaming it
+# here too. A workflow started this way always runs the version of this file that is on main.
+
+on:
+  workflow_run:
+    workflows: [tests]
+    types: [completed]
+    branches: [main]
+  # Deploy the current main again by hand: Actions -> deploy -> Run workflow
+  workflow_dispatch:
+
+# One deploy at a time, and never cancel one halfway: a second merge waits for the first to finish.
+concurrency:
+  group: deploy-main
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+  id-token: write # lets the job prove to Google Cloud which repository and branch it runs for
+
+env:
+  WHYLAP_PROJECT: ac215-f1whylap
+  WHYLAP_REGION: us-east1
+  ZONE: us-east1-b
+  CLUSTER: whylap-k8s
+  RUN_SERVICE: whylap-demo
+  IMAGE_REPO: us-east1-docker.pkg.dev/ac215-f1whylap/whylap/demo
+  K8S_HOST: whylap.endpoints.ac215-f1whylap.cloud.goog
+  # The commit to deploy: the one the tests passed on, or the tip of main for a run by hand
+  SHA: ${{ github.event.workflow_run.head_sha || github.sha }}
+
+jobs:
+  deploy:
+    name: deploy to every platform that is on
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    # Only for main, only after a green test run of a push (not of a pull request), or by hand.
+    if: >-
+      (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main') ||
+      (github.event_name == 'workflow_run' &&
+       github.event.workflow_run.conclusion == 'success' &&
+       github.event.workflow_run.event == 'push' &&
+       github.event.workflow_run.head_repository.full_name == github.repository)
+    steps:
+      - name: Is the deploy set up?
+        id: setup
+        env:
+          PROVIDER: ${{ vars.GCP_WORKLOAD_IDENTITY_PROVIDER }}
+          SERVICE_ACCOUNT: ${{ vars.GCP_DEPLOY_SERVICE_ACCOUNT }}
+        run: |
+          if [ -n "$PROVIDER" ] && [ -n "$SERVICE_ACCOUNT" ]; then
+            echo "ready=true" >> "$GITHUB_OUTPUT"
+            echo "image=${IMAGE_REPO}:${SHA:0:7}" >> "$GITHUB_OUTPUT"
+          else
+            echo "ready=false" >> "$GITHUB_OUTPUT"
+            echo "::warning title=Nothing deployed::Repository variables GCP_WORKLOAD_IDENTITY_PROVIDER and GCP_DEPLOY_SERVICE_ACCOUNT are not set (deploy/K8S_CD_SETUP.md)."
+            echo "**deploy: NOT SET UP** - nothing was deployed. See deploy/K8S_CD_SETUP.md." >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+      - uses: actions/checkout@v4
+        if: steps.setup.outputs.ready == 'true'
+        with:
+          ref: ${{ env.SHA }}
+
+      - name: Sign in to Google Cloud (no stored key)
+        if: steps.setup.outputs.ready == 'true'
+        uses: google-github-actions/auth@v2
+        with:
+          workload_identity_provider: ${{ vars.GCP_WORKLOAD_IDENTITY_PROVIDER }}
+          service_account: ${{ vars.GCP_DEPLOY_SERVICE_ACCOUNT }}
+
+      - uses: google-github-actions/setup-gcloud@v2
+        if: steps.setup.outputs.ready == 'true'
+        with:
+          install_components: kubectl,gke-gcloud-auth-plugin
+
+      # Asked before anything is built, so the run page says from the start where this release goes.
+      - name: Which platforms are on?
+        if: steps.setup.outputs.ready == 'true'
+        id: platforms
+        run: |
+          cloudrun=$(bash deploy/platforms.sh cloudrun-state)
+          gke=$(bash deploy/platforms.sh k8s-state)
+          echo "cloudrun=$cloudrun" >> "$GITHUB_OUTPUT"
+          echo "gke=$gke" >> "$GITHUB_OUTPUT"
+          echo "Cloud Run: $cloudrun    GKE: $gke"
+
+      # cloudbuild.yaml. Its last step deploys to Cloud Run when the site is on and says so when
+      # it is off (it asks again itself, with the same deploy/platforms.sh).
+      - name: Build the release image, and deploy it to Cloud Run if Cloud Run is on
+        if: steps.setup.outputs.ready == 'true'
+        id: image
+        run: bash deploy/run_build.sh whylap-main-deploy "$SHA"
+
+      - name: Check Cloud Run serves this release
+        if: steps.setup.outputs.ready == 'true' && steps.platforms.outputs.cloudrun == 'on'
+        id: cloudrun
+        env:
+          IMAGE: ${{ steps.setup.outputs.image }}
+        run: |
+          serving=$(gcloud run services describe "$RUN_SERVICE" --project "$WHYLAP_PROJECT" --region "$WHYLAP_REGION" \
+            --format='value(spec.template.spec.containers[0].image)')
+          url=$(gcloud run services describe "$RUN_SERVICE" --project "$WHYLAP_PROJECT" --region "$WHYLAP_REGION" \
+            --format='value(status.url)')
+          echo "Cloud Run serves $serving at $url"
+          echo "url=$url" >> "$GITHUB_OUTPUT"
+          [ "$serving" = "$IMAGE" ] || { echo "::error::Cloud Run serves $serving, expected $IMAGE"; exit 1; }
+
+      # cloudbuild.k8s.yaml -> make k8s-deploy -> pulumi up. The build checks once more that the
+      # cluster is there, and does nothing if it was deleted in the meantime: it never creates one.
+      - name: Roll the release out on GKE
+        if: steps.setup.outputs.ready == 'true' && steps.platforms.outputs.gke == 'on'
+        id: gke
+        env:
+          IMAGE: ${{ steps.setup.outputs.image }}
+        run: bash deploy/run_build.sh whylap-k8s "$SHA" "_ACTION=deploy,_IMAGE=$IMAGE"
+
+      # The proof, on this page, that the cluster runs the new image: asked of Kubernetes directly.
+      - name: Check the rollout on the cluster
+        if: steps.setup.outputs.ready == 'true' && steps.platforms.outputs.gke == 'on'
+        id: rollout
+        env:
+          IMAGE: ${{ steps.setup.outputs.image }}
+        run: |
+          if [ "$(bash deploy/platforms.sh k8s-state)" != on ]; then
+            echo "::warning title=GKE::The cluster was deleted while this deploy ran; nothing to check."
+            echo "gone=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          gcloud container clusters get-credentials "$CLUSTER" --zone "$ZONE" --project "$WHYLAP_PROJECT"
+          kubectl rollout status deployment/whylap-app -n whylap --timeout=300s
+          kubectl get deployment,pods -n whylap -o wide
+          running=$(kubectl get deployment whylap-app -n whylap -o jsonpath='{.spec.template.spec.containers[0].image}')
+          echo "the Deployment runs $running"
+          [ "$running" = "$IMAGE" ] || { echo "::error::the Deployment runs $running, expected $IMAGE"; exit 1; }
+          # The public address is a separate matter from the rollout (certificate, DNS), so a slow
+          # answer here is reported and does not fail a deploy that Kubernetes itself confirmed.
+          code=$(curl -s -o /dev/null -m 15 --retry 3 -w '%{http_code}' "https://$K8S_HOST/healthz" || true)
+          echo "GET https://$K8S_HOST/healthz -> ${code:-no answer}"
+          [ "$code" = 200 ] || echo "::warning title=GKE address::https://$K8S_HOST/healthz answered ${code:-nothing}; see make k8s-cert-status"
+
+      - name: Say plainly what this run did
+        if: always() && steps.setup.outputs.ready == 'true'
+        env:
+          IMAGE: ${{ steps.setup.outputs.image }}
+          CLOUDRUN: ${{ steps.platforms.outputs.cloudrun }}
+          GKE: ${{ steps.platforms.outputs.gke }}
+          IMAGE_RESULT: ${{ steps.image.outcome }}
+          CLOUDRUN_RESULT: ${{ steps.cloudrun.outcome }}
+          GKE_RESULT: ${{ steps.gke.outcome }}
+          ROLLOUT_RESULT: ${{ steps.rollout.outcome }}
+          GKE_GONE: ${{ steps.rollout.outputs.gone }}
+          CLOUDRUN_URL: ${{ steps.cloudrun.outputs.url }}
+        run: |
+          line() { # platform, on|off|missing, result of its last step, address
+            case "$2" in
+              on) echo "| $1 | on | $3 | $4 |" ;;
+              "") echo "| $1 | not checked | | |" ;;
+              *) echo "| $1 | $2 | skipped (not a failure) | |" ;;
+            esac
+          }
+          gke_result=$ROLLOUT_RESULT
+          [ "$GKE_RESULT" = success ] || gke_result=$GKE_RESULT
+          [ "$GKE_GONE" != true ] || gke_result="skipped: the cluster was deleted during the deploy"
+          {
+            echo "### deploy of \`${SHA:0:7}\`"
+            echo ""
+            echo "Release image: \`$IMAGE\` (also tagged \`release\`): build **$IMAGE_RESULT**"
+            echo ""
+            echo "| platform | state | deploy | address |"
+            echo "|---|---|---|---|"
+            line "Cloud Run" "$CLOUDRUN" "$CLOUDRUN_RESULT" "$CLOUDRUN_URL"
+            line "GKE" "$GKE" "$gke_result" "https://$K8S_HOST"
+            echo ""
+            echo "A platform that is off is not deployed to: \`make cloudrun-on\` / \`make k8s-up\` start it on the newest release."
+          } >> "$GITHUB_STEP_SUMMARY"

@@ -16,6 +16,16 @@ start + 5 h        k8s-down-<key>-<start>  backstop: make k8s-down again (does n
 
 Grands Prix only - no Sprints, qualifying or practice. Design and reasons: `docs/LIVE_AUTOMATION.md`.
 
+> **Since MS5 (2026-12-11): the two cluster timers are off.** `apply` now sets up the first timer
+> only (the live runner). The planner does not set `k8s-up` / `k8s-down`, and the runner does not
+> start `make k8s-down` when it stops: the cluster is started and stopped by a person, and one that
+> is up shows the live race because its pods read the same bucket folder (step 7 below stays as it
+> is). In the steps below, leave `WHYLAP_K8S_TRIGGER` and `WHYLAP_K8S_TRIGGER_REGION` out of steps 5
+> and 8, or run the script, which does. To get the behaviour drawn above back:
+> `CLUSTER_TIMERS=1 bash deploy/live_automation_setup.sh apply`. Steps 3 and 6 are unchanged: the
+> trigger `whylap-k8s` is now what the deploy after a merge uses
+> ([K8S_CD_SETUP.md](K8S_CD_SETUP.md)).
+
 **Who:** someone with **Owner** on `ac215-f1whylap` (or Project IAM Admin plus admin on Cloud Run,
 Cloud Tasks, Cloud Scheduler, Cloud Build and Service Accounts). **How long:** about an hour.
 **Claude has no access to any of this**; every command below is run by a person.
@@ -291,8 +301,8 @@ gcloud scheduler jobs create http whylap-live-planner-weekly --location $REGION 
 ```bash
 # a. The cluster comes up through Cloud Build, with the live folder mounted (about 10 min, ~$0.15)
 gcloud builds triggers run whylap-k8s --region $REGION --branch='MS4--CI-&-Live' --substitutions=_ACTION=up
-#    the build log ends with the address; then compare the two sites' live status:
-curl -s http://<GKE-IP>/api/live/status ; echo
+#    then compare the two sites' live status (since MS5 the GKE address is fixed and HTTPS):
+curl -s https://whylap.endpoints.ac215-f1whylap.cloud.goog/api/live/status ; echo
 #    It should name the same latest session as the Cloud Run site's /api/live/status.
 
 # b. A rehearsal through the real job, written to the bucket (labelled "Rehearsal" on the page;
@@ -326,7 +336,7 @@ gcloud tasks list --queue whylap-live --location $REGION
 
 Nothing new. The runner makes the same OpenF1 and Ergast (Jolpica) requests as the manual race day
 does today, with the same OpenF1 login, and the planner makes one public calendar request a week.
-The GKE site is plain HTTP, as before: the demo password travels unencrypted while the cluster is up.
+Since MS5 the GKE site is HTTPS on a fixed name (docs/kubernetes.md); until then it was plain HTTP.
 
 ## When something goes wrong on race day
 

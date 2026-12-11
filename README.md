@@ -9,14 +9,16 @@ WhyLap shows win and podium probabilities for every Formula 1 driver before a ra
 collector  ->  processor-prerace  ->  trainer-prerace  \                 Cloud Scheduler (Mon 09:00 UTC)
 FastF1         1 row/driver/race      position + win/podium   publish         -> Vertex AI custom job (retrain image)
            ->  processor-inrace   ->  trainer-inrace   /   (DVC + GCS)        -> candidate bundle in GCS
-               1 row/driver/lap       win/podium per lap        |        GitHub main -> Cloud Build -> Cloud Run
-                                                                v                   (tests, image, deploy)
-                                                 api (FastAPI) + frontend (React)  = whylap-demo
+               1 row/driver/lap       win/podium per lap        |        GitHub main -> Actions: tests, then deploy
+                                                                v                   -> Cloud Build: image
+                                                 api (FastAPI) + frontend (React)   -> Cloud Run and/or GKE
 ```
 
 Each step is its own Docker container (`src/<name>/`). The app serves frozen, DVC-tracked model outputs in `data/artifacts/`; the pipeline writes new versions to `DATA_ROOT` (a local volume or the team bucket `gs://ac215-f1whylap-data`), and `make publish` moves a version into `data/artifacts/`.
 
 **Deployed:** https://whylap-demo-533259670870.us-east1.run.app (Cloud Run `whylap-demo`, HTTP basic auth, user `whylap`; ask the team for the password). Evidence of it running: [docs/evidence](docs/evidence/README.md).
+
+**On Kubernetes:** https://whylap.endpoints.ac215-f1whylap.cloud.goog (GKE, same image and login). It answers only while a cluster is up: the cluster costs money, so a person starts it (`make k8s-up`) and deletes it (`make k8s-down`). Either platform can be switched off; a merge to `main` is deployed to every one that is on ([docs/deployment.md](docs/deployment.md)).
 
 | Section | What it covers |
 |---|---|
@@ -25,7 +27,8 @@ Each step is its own Docker container (`src/<name>/`). The app serves frozen, DV
 | [Application design](docs/APPLICATION_DESIGN.md) | screens, wireframe, user flows, architecture, data flow, sequence diagrams, API contract, code organization |
 | [How to run the ML pipeline](#how-to-run-the-ml-pipeline) | collect → process → train → explain → publish, locally and on Vertex AI |
 | [How to reproduce training runs](#how-to-reproduce-training-runs) | W&B experiment tracking and the Vertex AI job configuration |
-| [How to deploy the service](#how-to-deploy-the-service) | Cloud Build → Cloud Run configuration and commands |
+| [How to deploy the service](#how-to-deploy-the-service) | GitHub Actions → Cloud Build → Cloud Run and GKE: configuration and commands |
+| [Kubernetes and continuous deployment](#kubernetes-and-continuous-deployment-ms5) | the cluster, the fixed HTTPS address, deploy on merge, switching platforms |
 | [How to access the API](#how-to-access-the-api) | endpoints and example calls |
 | [Evidence of a running system](#evidence-of-a-running-system) | screenshots and logs |
 
@@ -95,7 +98,22 @@ If something goes wrong:
 * **Data access.** The app's data is in a private bucket; running it needs a Google account with read access (graders: ask the team). The deployed site needs no setup: https://whylap-demo-533259670870.us-east1.run.app (basic auth).
 * **Driver profiles on the deployed site.** The Cloud Run and GKE image does not include the processed table, so `/api/drivers/{id}/profile` and the agent's profile tool answer 503 there; they work locally (`make up` restores the table).
 * **Live race data** exists only during a race weekend and only in the cloud; locally the Live page shows the calendar.
+* **The Kubernetes site** answers only while a cluster is up, and the very first start waits up to an hour for its HTTPS certificate ([docs/kubernetes.md](docs/kubernetes.md#limits)).
 * **Retraining** leaves a candidate for a person to promote; no candidate has been promoted automatically, by design ([docs/AUTO_RETRAIN.md](docs/AUTO_RETRAIN.md)).
+
+## Kubernetes and continuous deployment (MS5)
+
+| What | How it works | Read |
+|---|---|---|
+| The app on a cluster | GKE, 2 nodes, 2 or more pods, one Pulumi program; `make k8s-up` / `make k8s-down` | [docs/kubernetes.md](docs/kubernetes.md) |
+| A fixed HTTPS address | Gateway with a Google managed certificate on a free `cloud.goog` name; the address used to be plain HTTP and new with every cluster | [docs/kubernetes.md](docs/kubernetes.md#the-address-fixed-and-https) |
+| Scaling by hand | `make k8s-scale REPLICAS=4`, commands and recordings | [docs/kubernetes.md](docs/kubernetes.md#scaling-by-hand), [evidence/ms5-k8s](docs/evidence/ms5-k8s/README.md) |
+| Deploy on merge | GitHub Actions `deploy` runs after `tests` pass on `main`: builds the release once, deploys it to Cloud Run and to the cluster, checks the rollout | [.github/workflows/deploy.yml](.github/workflows/deploy.yml), [docs/deployment.md](docs/deployment.md#continuous-deployment-from-github) |
+| Platforms are switches | Cloud Run on/off (`make cloudrun-on` / `cloudrun-off`), GKE up/down; a merge goes to whichever is on, `make deploy-status` shows which | [docs/deployment.md](docs/deployment.md#continuous-deployment-from-github) |
+| Live races on both | one automatic live run writes to the bucket; every platform that is on shows it. The automation no longer starts or deletes the cluster | [docs/LIVE_AUTOMATION.md](docs/LIVE_AUTOMATION.md) |
+| One-time cloud setup | sign-in from GitHub without a key, permissions, the name and its certificate | [deploy/K8S_CD_SETUP.md](deploy/K8S_CD_SETUP.md) |
+
+Not recorded yet: the MS5 runs themselves (scaling on two nodes, a deploy of a real merge to the cluster). What to record and where it goes: [docs/evidence/ms5-k8s](docs/evidence/ms5-k8s/README.md).
 
 ## How to run the ML pipeline
 
@@ -218,14 +236,26 @@ A run costs one `n1-standard-4` for a few minutes, under a cent. The `train-once
 
 ## How to deploy the service
 
-The API and the built frontend ship as one container (`Dockerfile`) on **Cloud Run** service `whylap-demo` in `us-east1`. Every merge to `main` deploys it: the Cloud Build trigger `whylap-main-deploy` runs `cloudbuild.yaml`:
+The API and the built frontend ship as one container (`Dockerfile`). It runs on **Cloud Run** (service `whylap-demo` in `us-east1`) and on **GKE** (cluster `whylap-k8s`, while one is up). Every merge to `main` is deployed to each platform that is on, by the GitHub Actions workflow [`deploy`](.github/workflows/deploy.yml), which starts once the `tests` workflow has passed for that commit:
+
+| Step of the workflow | Does |
+|---|---|
+| sign in | Workload Identity Federation: no key is stored in GitHub |
+| image | starts the Cloud Build trigger `whylap-main-deploy` (`cloudbuild.yaml`, steps below) and waits for it |
+| Cloud Run | the last step of that build, if the Cloud Run site is on; then checks the revision serves the new image |
+| GKE | starts the Cloud Build trigger `whylap-k8s` (`cloudbuild.k8s.yaml`: `make k8s-deploy`, a `pulumi up`), if a cluster is running; then `kubectl rollout status` and the pods |
+| summary | one row per platform: deployed, or skipped because it is off |
+
+`cloudbuild.yaml`:
 
 | Step | Does |
 |---|---|
 | `restore-versioned-artifacts` | `dvc pull`: the model outputs and explanation packs named by the committed pointers |
 | `test-api` | the API test suite; a failing test stops the deploy |
-| `build-demo-image`, `push-demo-image` | `us-east1-docker.pkg.dev/$PROJECT_ID/whylap/demo:$SHORT_SHA` |
-| `deploy-demo` | `gcloud run deploy whylap-demo` with the settings below |
+| `build-demo-image`, `push-demo-image` | `us-east1-docker.pkg.dev/$PROJECT_ID/whylap/demo:$SHORT_SHA`, also tagged `demo:release` (what `make k8s-up` and `make cloudrun-on` start from) |
+| `deploy-demo` | `gcloud run deploy whylap-demo` with the settings below; skipped while Cloud Run is off |
+
+Switching platforms (`make cloudrun-off`, `make k8s-up`, ...) and what each state costs: [docs/deployment.md](docs/deployment.md#continuous-deployment-from-github). The cluster: [docs/kubernetes.md](docs/kubernetes.md).
 
 | Cloud Run setting | Value |
 |---|---|
@@ -245,7 +275,7 @@ gcloud run deploy whylap-demo --image=us-east1-docker.pkg.dev/ac215-f1whylap/why
 gcloud run services update whylap-demo --region=us-east1 --update-env-vars=DEEPSEEK_API_KEY=...   # once
 ```
 
-One-time project setup (APIs, Artifact Registry, the trigger, Secret Manager option): [docs/deployment.md](docs/deployment.md).
+One-time project setup (APIs, Artifact Registry, the trigger, Secret Manager option): [docs/deployment.md](docs/deployment.md). One-time setup of the deploy workflow and the GKE address: [deploy/K8S_CD_SETUP.md](deploy/K8S_CD_SETUP.md).
 
 ## How to access the API
 
@@ -317,7 +347,7 @@ Screenshots and logs are in [docs/evidence/](docs/evidence/README.md).
 * **Cloud training:** weekly Vertex AI custom job (collect → settle check → refit → candidate with a quality gate), Cloud Scheduler, a separate training image.
 * **Models:** three in-race candidates (conditional logit, EBM, LightGBM, data v0.4) evaluated by expanding-window backtest and tracked in W&B; pre-race `prerace-v0.5`: five models refitted (and calibrated) before every race, 2018-2026 ([docs/prerace-expanding.md](docs/prerace-expanding.md)).
 * **Explainability:** exact SHAP in plain words for every probability; the Race Agent answers "why" from it.
-* **Deployment:** Cloud Build trigger on `main` (tests → image → Cloud Run), basic auth, scale to zero.
+* **Deployment:** Cloud Build trigger on `main` (tests → image → Cloud Run), basic auth, scale to zero. (Since MS5 the trigger is started by the GitHub Actions `deploy` workflow, which also updates GKE.)
 * **Product:** live session following, spoiler-free replays with track animation, commentary, an ML-familiarity setting.
 * **Monitoring:** structured JSON logs, `/api/metrics`, a Cloud Logging error alert.
 
@@ -349,7 +379,10 @@ Older `v0.1` / `baseline-v0.1` runs (6 races of 2024) stay in the bucket. Their 
 | `make test` / `make test-cov` | every suite (collector, processor, trainer, api, frontend) / with the 50% coverage floor CI enforces |
 | `make test-e2e` | Playwright end-to-end in Chromium |
 | `make lint` | ruff and ESLint, as CI runs them |
-| `make k8s-up` / `make k8s-down` | the release image on GKE / delete the cluster ([docs/kubernetes.md](docs/kubernetes.md)) |
+| `make k8s-up` / `make k8s-down` | the release image on GKE, on its fixed HTTPS address / delete the cluster ([docs/kubernetes.md](docs/kubernetes.md)) |
+| `make k8s-scale REPLICAS=4` / `make k8s-status` | more or fewer copies / what runs and where |
+| `make cloudrun-off` / `make cloudrun-on` | close the Cloud Run site (for running on GKE only) / open it again on the newest release |
+| `make deploy-status` | which platform is on, which image each serves, both addresses |
 | `make verify` | validate the compose configuration |
 | `make checks` | data and model checks on the installed artifacts (manifest, nulls, probabilities, prediction vs outcome) |
 | `make monitoring-setup` | create or update the Cloud Monitoring metrics, four alert policies and the dashboard |
@@ -359,7 +392,7 @@ Older `v0.1` / `baseline-v0.1` runs (6 races of 2024) stay in the bucket. Their 
 
 ## Working on it
 
-* One branch per change: `git checkout -b <name>/<topic>` from `main`, PR, one review, merge. `main` deploys to Cloud Run automatically ([docs/deployment.md](docs/deployment.md)).
+* One branch per change: `git checkout -b <name>/<topic>` from `main`, PR, one review, merge. Once the tests have passed on `main`, the merge is deployed automatically to every platform that is on: Cloud Run, and GKE while a cluster is up ([docs/deployment.md](docs/deployment.md)).
 * Each container is a uv project: `cd src/model-trainer && uv add lightgbm`, commit `pyproject.toml` and `uv.lock` together. Never `pip install`.
 * Pre-commit runs ruff (lint + format, line length 120) and file hygiene on every commit. By hand: `uv run pre-commit run --all-files`.
 * CI ([.github/workflows/tests.yml](.github/workflows/tests.yml)) runs on every push and pull request: **lint** (ruff check + format check on `src/`, ESLint on `frontend/`), **docker build** (`docker compose --profile pipeline build`, every image), **tests** (pytest per package with a 50% coverage floor, Vitest + production build, Playwright end to end), and an **all tests** summary table on the run page. Details: [docs/TESTING.md](docs/TESTING.md#what-ci-does), change log: [docs/CI_CHANGELOG.md](docs/CI_CHANGELOG.md).
@@ -387,7 +420,7 @@ Three layers, all as JSON log lines (locally in `logs/<target>_<time>.log`, in t
 * **Model performance:** every served model is re-scored at API start on its held-out races, prediction against real result, and must beat its naive baseline and match `metrics.json` (`model_check`); the weekly training job logs its quality gate; every forecast served is logged.
 * **System health:** every request with status and latency, every unhandled error with its traceback, every pipeline step with duration; `GET /api/metrics` has the counters, `GET /api/checks` the check results.
 
-`make monitoring-setup` creates four email alerts (errors, data check failed, model check failed, latency p95 above 10 s) and the "WhyLap monitoring" dashboard in Cloud Monitoring. Details and queries: [docs/monitoring.md](docs/monitoring.md).
+`make monitoring-setup` creates five email alerts (errors, data check failed, model check failed, latency p95 above 10 s on Cloud Run and on the GKE load balancer) and the "WhyLap monitoring" dashboard in Cloud Monitoring. The log based ones count the API on both platforms, so they keep working when one is switched off. Details and queries: [docs/monitoring.md](docs/monitoring.md).
 
 ## Cloud costs
 
@@ -399,7 +432,8 @@ Three layers, all as JSON log lines (locally in `logs/<target>_<time>.log`, in t
 * [docs/data-versioning.md](docs/data-versioning.md): DVC and version rules, container lineage
 * [docs/deployment.md](docs/deployment.md): Cloud Run, Cloud Build trigger, Race Agent key
 * [docs/monitoring.md](docs/monitoring.md): what is logged, how to read logs and metrics, alerts
-* [docs/kubernetes.md](docs/kubernetes.md): the app on a GKE cluster, manual scaling and what happens when a copy fails, with the commands and recorded logs
+* [docs/kubernetes.md](docs/kubernetes.md): the app on a GKE cluster, its fixed HTTPS address, deploy on merge, manual scaling and what happens when a copy fails, with the commands and recorded logs
+* [deploy/K8S_CD_SETUP.md](deploy/K8S_CD_SETUP.md): one-time Google Cloud setup of the deploy workflow and the GKE address
 * [docs/demo.md](docs/demo.md): demo flow through the app
 * [docs/frontend-data-contract.md](docs/frontend-data-contract.md): API endpoints and DTOs the frontend relies on
 * [frontend/README.md](frontend/README.md): frontend only

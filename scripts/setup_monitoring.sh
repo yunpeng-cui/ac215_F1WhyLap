@@ -6,7 +6,8 @@
 #   metrics    whylap_errors, whylap_data_check_failed, whylap_model_check_failed (counters),
 #              whylap_model_win_brier (distribution of the recomputed win Brier per model)
 #   policies   WhyLap errors (api + training), WhyLap data check failed, WhyLap model check failed,
-#              WhyLap API latency p95 > 10s             -> each emails EMAIL
+#              WhyLap API latency p95 > 10s (Cloud Run), WhyLap GKE latency p95 > 10s  -> each emails EMAIL
+# The API is watched on both platforms it can run on, Cloud Run and GKE (docs/deployment.md).
 #   dashboard  WhyLap monitoring
 set -euo pipefail
 

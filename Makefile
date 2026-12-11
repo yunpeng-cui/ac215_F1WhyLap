@@ -1,7 +1,8 @@
 # Shortcuts for the commands we use most. Each one is just the command underneath.
 
 .PHONY: up run app pipeline explain publish checks monitoring-setup logs-errors logs-checks verify lint test test-cov test-integration test-system test-e2e data-pull data-push data-status down clean \
-        k8s-up k8s-down k8s-preview k8s-init k8s-status k8s-scale \
+        k8s-up k8s-down k8s-preview k8s-init k8s-status k8s-scale k8s-deploy k8s-cert-status k8s-cert-reset \
+        cloudrun-off cloudrun-on deploy-status \
         live-plan-now live-plan-dry live-auto-off live-auto-on
 
 SHELL := /bin/bash
@@ -51,18 +52,22 @@ checks:
 monitoring-setup:
 	bash scripts/setup_monitoring.sh
 
-# Last 20 ERROR lines from the API (Cloud Run) and the training jobs (Vertex AI)
+# Last 20 ERROR lines from the API (Cloud Run, and the GKE pods' own JSON lines) and the training jobs (Vertex AI)
 logs-errors:
-	gcloud logging read '(resource.type="cloud_run_revision" OR resource.type="ml_job") AND severity>=ERROR' --project ac215-f1whylap --limit 20 --format='value(timestamp,jsonPayload.message,textPayload)'
+	gcloud logging read '(resource.type="cloud_run_revision" OR (resource.type="k8s_container" AND resource.labels.namespace_name="whylap" AND jsonPayload.event:*) OR resource.type="ml_job") AND severity>=ERROR' --project ac215-f1whylap --limit 20 --format='value(timestamp,jsonPayload.message,textPayload)'
 
 # Last data and model check results from Cloud Logging
 logs-checks:
 	gcloud logging read 'jsonPayload.event=("data_check" OR "model_check" OR "checks_done")' --project ac215-f1whylap --limit 30 --format='value(timestamp,severity,jsonPayload.message)'
 
 # --- Kubernetes on GKE (docs/kubernetes.md). The cluster costs money while it exists: `make k8s-down` ---
-# Everything is one Pulumi program, deploy/pulumi/__main__.py: the cluster, the secret and the app (k8s/*.yaml).
+# Everything in the cluster is one Pulumi program, deploy/pulumi/__main__.py: the cluster, the secret, the app
+# (k8s/*.yaml) and its public entry (k8s/gateway.yaml). The fixed name and its certificate live outside the
+# cluster so they survive k8s-down; deploy/platforms.sh looks after them.
 K8S_PROJECT ?= ac215-f1whylap
 K8S_STATE_BUCKET ?= ac215-f1whylap-pulumi-state
+# The fixed address of the GKE site: https://$(K8S_HOST). A free name on Google's shared cloud.goog domain.
+K8S_HOST ?= whylap.endpoints.$(K8S_PROJECT).cloud.goog
 REPLICAS ?= 2
 
 # How every Pulumi command below is called:
@@ -72,37 +77,74 @@ REPLICAS ?= 2
 PULUMI_CLI = PULUMI_BACKEND_URL=gs://$(K8S_STATE_BUCKET) PULUMI_CONFIG_PASSPHRASE= PULUMI_SKIP_UPDATE_CHECK=1 \
              PATH="$$PATH:$$HOME/google-cloud-sdk/bin" pulumi --cwd deploy/pulumi --color never
 PULUMI = $(PULUMI_CLI) --stack dev
+# The platform switches and the fixed name (see the head of deploy/platforms.sh for every command)
+PLATFORMS = WHYLAP_PROJECT=$(K8S_PROJECT) K8S_HOST=$(K8S_HOST) PATH="$$PATH:$$HOME/google-cloud-sdk/bin" bash deploy/platforms.sh
 
-# ONE COMMAND: latest release (the image Cloud Run serves) -> cluster, secret, app, public address.
-# Creates what is missing and changes only what differs, so it is safe to run again.  Another image: K8S_IMAGE=...
-# The last line points kubectl at the cluster, for the scale commands below.
+# ONE COMMAND: latest release (the image tagged `release` by the last merge to main) -> cluster, secret, app,
+# HTTPS entry on the fixed name. Creates what is missing and changes only what differs, so it is safe to run
+# again; after a new release it rolls the new image out pod by pod.  Another image: K8S_IMAGE=...
+#   line 2 points kubectl at the cluster, for the scale commands below
+#   line 3 waits for the load balancer and points the name at it (the address is new with every new cluster)
 k8s-up:
-	K8S_IMAGE=$(K8S_IMAGE) $(PULUMI) up --yes
+	K8S_IMAGE=$(K8S_IMAGE) K8S_HOST=$(K8S_HOST) $(PULUMI) up --yes
 	@eval "$$($(PULUMI) stack output get_credentials)"
+	@$(PLATFORMS) dns-point
 
-# ONE COMMAND: delete the app, its load balancer and the cluster, so nothing keeps costing money
+# ONE COMMAND: delete the app, its load balancer and the cluster, so nothing keeps costing money.
+# The name is pointed away first, so it never leads to an address that is no longer ours.
 k8s-down:
+	-@$(PLATFORMS) dns-park
 	$(PULUMI) destroy --yes
+
+# What the deploy after a merge to main runs (cloudbuild.k8s.yaml, _ACTION=deploy): update the cluster if there
+# is one, and do nothing if there is none. It never creates a cluster: only a person does, with `make k8s-up`.
+k8s-deploy:
+	@state="$$($(PLATFORMS) k8s-state)" || exit 1; \
+	if [ "$$state" = on ]; then \
+	  $(MAKE) k8s-up K8S_IMAGE=$(K8S_IMAGE); \
+	else \
+	  echo "GKE: the cluster is down, so nothing was deployed there (make k8s-up starts it, on the newest release)"; \
+	fi
 
 # Show what `make k8s-up` would create, change or delete, without doing it
 k8s-preview:
-	K8S_IMAGE=$(K8S_IMAGE) $(PULUMI) preview
+	K8S_IMAGE=$(K8S_IMAGE) K8S_HOST=$(K8S_HOST) $(PULUMI) preview
 
-# Once per Google Cloud project: create the state bucket and the `dev` stack
+# Once per Google Cloud project: the state bucket, the `dev` stack, the fixed name and its certificate
 k8s-init:
 	gcloud storage buckets describe gs://$(K8S_STATE_BUCKET) --project $(K8S_PROJECT) >/dev/null 2>&1 || \
 	  gcloud storage buckets create gs://$(K8S_STATE_BUCKET) --project $(K8S_PROJECT) --location us-east1 --uniform-bucket-level-access
 	$(PULUMI_CLI) stack select dev --create
+	@$(PLATFORMS) edge-init
 
-# What runs, how many copies, and on which node
+# The HTTPS certificate: its state and expiry / throw it away and ask Google for a new one
+k8s-cert-status:
+	@$(PLATFORMS) cert-status
+k8s-cert-reset:
+	@$(PLATFORMS) cert-reset
+
+# What runs, how many copies, on which node, and the public entry with its address
 k8s-status:
-	kubectl get deployment,pods,service -n whylap -o wide
+	kubectl get deployment,pods,service,gateway,httproute -n whylap -o wide
 
 # Ask for more or fewer copies by hand:  make k8s-scale REPLICAS=5
 k8s-scale:
 	kubectl scale deployment whylap-app -n whylap --replicas=$(REPLICAS)
 	kubectl rollout status deployment/whylap-app -n whylap --timeout=300s
 	kubectl get pods -n whylap -o wide
+
+# --- Which platform serves the app (docs/deployment.md) ---
+# A merge to main is deployed to every platform that is on: Cloud Run while its site is open, GKE while a
+# cluster exists. Each is switched separately; with both off a merge still builds and tags the release.
+# Close the Cloud Run site: the address answers 404, nothing runs, nothing is billed. Settings are kept.
+cloudrun-off:
+	@$(PLATFORMS) cloudrun-off
+# Open it again, on the newest release
+cloudrun-on:
+	@$(PLATFORMS) cloudrun-on
+# Which platform is on, which image each serves, and both addresses
+deploy-status:
+	@$(PLATFORMS) status
 
 # --- Race-day automation (deploy/LIVE_AUTOMATION_SETUP.md) ---
 # Run the weekly planner now instead of waiting for Monday: sets the timers for races in the next 8 days.

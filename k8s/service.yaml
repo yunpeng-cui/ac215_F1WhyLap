@@ -1,5 +1,9 @@
-# One stable address in front of all the pods. Requests are spread over the pods that are ready,
-# so scaling up or losing a pod changes nothing for the caller.
+# One stable address in front of all the pods, inside the cluster. Requests are spread over the
+# pods that are ready, so scaling up or losing a pod changes nothing for the caller.
+#
+# The public entry is the Gateway in k8s/gateway.yaml; its route sends traffic to this Service.
+# (Until MS5 this Service was itself public, `type: LoadBalancer`: plain HTTP on an address that
+# changed with every new cluster.)
 apiVersion: v1
 kind: Service
 metadata:
@@ -8,7 +12,7 @@ metadata:
   labels:
     app: whylap-app
 spec:
-  type: LoadBalancer      # GKE gives the Service a public IP through a Google Cloud load balancer
+  type: ClusterIP         # reachable inside the cluster only
   selector:
     app: whylap-app       # send traffic to pods with this label
   ports:

@@ -10,6 +10,7 @@ repos:
       - id: trailing-whitespace
       - id: end-of-file-fixer
       - id: check-yaml
+        args: ["--allow-multiple-documents"]   # k8s/gateway.yaml holds five objects, separated by ---
       - id: check-toml
       - id: check-json
       - id: check-merge-conflict

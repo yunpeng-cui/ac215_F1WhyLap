@@ -11,9 +11,21 @@ from pathlib import Path
 
 def main(out: Path, service: str, channel: str) -> None:
     out.mkdir(parents=True, exist_ok=True)
-    # Our log lines come from the API on Cloud Run and the weekly retrain job on Vertex AI
+    # Our log lines come from the API and the weekly retrain job on Vertex AI. The API runs on Cloud
+    # Run and, while a cluster is up, on GKE as well (container "app" of the pods in namespace whylap,
+    # k8s/deployment.yaml): the same image writes the same JSON lines in both places. Either platform
+    # can be switched off (docs/deployment.md), so both are watched; one that is off simply logs nothing.
     api = f'resource.type="cloud_run_revision" AND resource.labels.service_name="{service}"'
-    ours = f'(({api}) OR resource.type="ml_job")'
+    # `jsonPayload.event:*` keeps to the JSON lines the app writes itself (monitoring.py: every one has
+    # an `event`). GKE marks anything a container writes to stderr as ERROR, and uvicorn writes its
+    # ordinary start-up lines there, so without this every new pod would look like an error.
+    gke = (
+        'resource.type="k8s_container" AND resource.labels.namespace_name="whylap" '
+        'AND resource.labels.container_name="app" AND jsonPayload.event:*'
+    )
+    # The Gateway's load balancer (k8s/gateway.yaml); it is the only HTTPS load balancer in the project
+    gke_lb = 'resource.type="https_lb_rule"'
+    ours = f'(({api}) OR ({gke}) OR resource.type="ml_job")'
     run = f'resource.type="cloud_run_revision" resource.label.service_name="{service}"'
 
     # 1. log based metrics: three counters and one distribution (the recomputed win Brier per model)
@@ -62,7 +74,7 @@ def main(out: Path, service: str, channel: str) -> None:
                     "displayName": title,
                     "conditionThreshold": {
                         "filter": f'metric.type="logging.googleapis.com/user/{metric}" '
-                        'AND resource.type=one_of("cloud_run_revision", "ml_job")',
+                        'AND resource.type=one_of("cloud_run_revision", "k8s_container", "ml_job")',
                         "comparison": "COMPARISON_GT",
                         "thresholdValue": 0,
                         "duration": "0s",
@@ -80,12 +92,39 @@ def main(out: Path, service: str, channel: str) -> None:
             "documentation": {"mimeType": "text/markdown", "content": doc + " See docs/monitoring.md."},
         }
 
+    def latency_policy(display: str, title: str, metric_filter: str, doc: str) -> dict:
+        return {
+            "displayName": display,
+            "combiner": "OR",
+            "conditions": [
+                {
+                    "displayName": title,
+                    "conditionThreshold": {
+                        "filter": metric_filter,
+                        "comparison": "COMPARISON_GT",
+                        "thresholdValue": 10000,
+                        "duration": "600s",
+                        "aggregations": [
+                            {
+                                "alignmentPeriod": "60s",
+                                "perSeriesAligner": "ALIGN_PERCENTILE_95",
+                                "crossSeriesReducer": "REDUCE_MEAN",
+                            }
+                        ],
+                    },
+                }
+            ],
+            "notificationChannels": [channel],
+            "documentation": {"mimeType": "text/markdown", "content": doc},
+        }
+
     policies = [
         count_policy(
             "WhyLap errors (api + training)",
             "whylap_errors",
-            f"ERROR log lines on {service} or a Vertex AI job",
-            "An ERROR line was logged by the API (http_error, 5xx) or the weekly training job (step_failed, gate). "
+            f"ERROR log lines on {service}, the GKE pods or a Vertex AI job",
+            "An ERROR line was logged by the API on Cloud Run or GKE (http_error, 5xx) or the weekly training job "
+            "(step_failed, gate). "
             "Logs Explorer: severity>=ERROR.",
         ),
         count_policy(
@@ -104,36 +143,24 @@ def main(out: Path, service: str, channel: str) -> None:
             "the naive baseline, or differs from metrics.json. "
             'Logs Explorer: jsonPayload.event="model_check" AND jsonPayload.status="failed".',
         ),
-        {
-            "displayName": "WhyLap API latency p95 > 10s",
-            "combiner": "OR",
-            "conditions": [
-                {
-                    "displayName": "Cloud Run request latency p95 over 10 s for 10 minutes",
-                    "conditionThreshold": {
-                        "filter": f'metric.type="run.googleapis.com/request_latencies" AND {api}',
-                        "comparison": "COMPARISON_GT",
-                        "thresholdValue": 10000,
-                        "duration": "600s",
-                        "aggregations": [
-                            {
-                                "alignmentPeriod": "60s",
-                                "perSeriesAligner": "ALIGN_PERCENTILE_95",
-                                "crossSeriesReducer": "REDUCE_MEAN",
-                            }
-                        ],
-                    },
-                }
-            ],
-            "notificationChannels": [channel],
-            "documentation": {
-                "mimeType": "text/markdown",
-                "content": "The API answered slowly for 10 minutes (p95 above 10 s; a cold start alone takes "
-                "3 to 5 s and does not count). Check Cloud Run > Metrics for instance count and memory, "
-                "and Logs Explorer "
-                'jsonPayload.event="http_request" AND jsonPayload.duration_ms>10000. See docs/monitoring.md.',
-            },
-        },
+        latency_policy(
+            "WhyLap API latency p95 > 10s",
+            "Cloud Run request latency p95 over 10 s for 10 minutes",
+            f'metric.type="run.googleapis.com/request_latencies" AND {api}',
+            "The API on Cloud Run answered slowly for 10 minutes (p95 above 10 s; a cold start alone takes "
+            "3 to 5 s and does not count). Check Cloud Run > Metrics for instance count and memory, "
+            "and Logs Explorer "
+            'jsonPayload.event="http_request" AND jsonPayload.duration_ms>10000. See docs/monitoring.md.',
+        ),
+        latency_policy(
+            "WhyLap GKE latency p95 > 10s",
+            "GKE load balancer latency p95 over 10 s for 10 minutes",
+            f'metric.type="loadbalancing.googleapis.com/https/total_latencies" AND {gke_lb}',
+            "The site on GKE answered slowly for 10 minutes (p95 above 10 s, measured at the Gateway's load "
+            "balancer). Check the pods (make k8s-status, kubectl top pods -n whylap) and Logs Explorer "
+            'resource.type="k8s_container" AND jsonPayload.event="http_request" AND jsonPayload.duration_ms>10000. '
+            "No data while the cluster is down. See docs/monitoring.md.",
+        ),
     ]
     for i, policy in enumerate(policies, 1):
         (out / f"policy-{i}.json").write_text(json.dumps(policy, indent=2))
@@ -178,6 +205,19 @@ def main(out: Path, service: str, channel: str) -> None:
                 chart(
                     "API latency p95 (ms)",
                     f'metric.type="run.googleapis.com/request_latencies" {run}',
+                    "ALIGN_PERCENTILE_95",
+                    "REDUCE_MEAN",
+                ),
+                chart(
+                    "GKE: requests per 5 min at the load balancer, by status class (empty while the cluster is down)",
+                    f'metric.type="loadbalancing.googleapis.com/https/request_count" {gke_lb}',
+                    "ALIGN_SUM",
+                    "REDUCE_SUM",
+                    ["metric.label.response_code_class"],
+                ),
+                chart(
+                    "GKE: latency p95 at the load balancer (ms)",
+                    f'metric.type="loadbalancing.googleapis.com/https/total_latencies" {gke_lb}',
                     "ALIGN_PERCENTILE_95",
                     "REDUCE_MEAN",
                 ),
