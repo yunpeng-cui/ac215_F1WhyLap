@@ -175,4 +175,5 @@ itself: to Cloud Run only, and at the same time as the tests, so a failing test 
 | `bash -n` on the four shell scripts | pass |
 | `deploy/platforms.sh` and `deploy/run_build.sh` against a stand-in `gcloud`, `kubectl` and `curl`: every state (on, off, missing, unreadable), name pointing and parking, certificate create and reset, build success and failure | pass |
 | `make -n` and a mocked run of `k8s-deploy`, cluster down and cluster up | pass |
-| Against Google Cloud: `make k8s-up` on the new cluster and Gateway, the certificate, one real `deploy` run | **not yet run**; it needs the one-time setup and a person with access ([evidence/ms5-k8s](evidence/ms5-k8s/README.md)) |
+| Against Google Cloud, 2026-12-11: `make k8s-up` on the new cluster and Gateway (certificate `ACTIVE` the same afternoon), then two real `deploy` runs | run #1 failed at the Cloud Run step: `deploy/platforms.sh` called `python3`, which Cloud Build's `gcloud` image does not have. Fixed (it reads the state with `grep` and `sed`). Run #2 green: Cloud Run and GKE both on `demo:f600ab0`, 2 of 2 pods ready |
+| Not recorded as files yet | the MS5 evidence logs and screenshots ([evidence/ms5-k8s](evidence/ms5-k8s/README.md)) |

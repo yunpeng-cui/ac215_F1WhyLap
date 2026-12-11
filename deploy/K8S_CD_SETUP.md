@@ -25,9 +25,14 @@ this**; every command below is run by a person.
 ```bash
 bash deploy/k8s_cd_setup.sh preflight        # read only: what exists today
 bash deploy/k8s_cd_setup.sh apply            # steps 1 to 6, safe to run again
-# then set the two repository variables it prints (step a), merge, watch one deploy, and:
-bash deploy/k8s_cd_setup.sh switch-trigger   # step 7
+# then set the two repository variables it prints (step a), merge, watch one deploy, and do step 7
+# in the console; this prints the steps and checks the result:
+bash deploy/k8s_cd_setup.sh switch-trigger
 ```
+
+**Done on 2026-12-11** (Yunpeng, project Owner): `apply`, the two repository variables, the first
+`make k8s-up` with the certificate, and step 7. First green `deploy` run: #2, commit `f600ab0`,
+both platforms.
 
 The steps below are what the script runs, kept as the reference and for the undo commands.
 
@@ -174,14 +179,18 @@ Do this after `deploy.yml` is on `main` and one deploy has run green. Until then
 still starts `whylap-main-deploy` by itself, as before, and the workflow starts it a second time
 (harmless: the same image, deployed twice).
 
-```bash
-gcloud builds triggers update github whylap-main-deploy --region $REGION \
-  --branch-pattern '^only-started-by-github-actions$'
-```
+In the console (gcloud could not change this trigger: `gcloud builds triggers update github
+--branch-pattern` answered `INVALID_ARGUMENT`):
+
+1. Open [Cloud Build, Triggers](https://console.cloud.google.com/cloud-build/triggers;region=us-east1?project=ac215-f1whylap), region `us-east1`.
+2. `whylap-main-deploy`, Edit.
+3. Branch: `^only-started-by-github-actions$` (it was `^main$`). Save.
+
+`bash deploy/k8s_cd_setup.sh switch-trigger` prints these steps and then confirms the pattern.
 
 * **What changes:** the build no longer starts on a push. It starts when the `deploy` workflow asks,
   which is after every test job has passed. Before this, a merge was deployed even when a test failed.
-* **Undo:** `bash deploy/k8s_cd_setup.sh unswitch-trigger` (branch pattern `^main$` again).
+* **Undo:** set Branch back to `^main$` the same way (`bash deploy/k8s_cd_setup.sh unswitch-trigger` checks it).
 
 ## Test it
 

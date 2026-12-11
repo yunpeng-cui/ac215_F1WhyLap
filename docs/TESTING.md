@@ -323,4 +323,5 @@ Stated rather than left to be discovered:
   `test_agent.py` and by the system tests.
 - **Nothing tests the Kubernetes manifests, the Pulumi program or the deploy workflow.** They are
   exercised by deploying. The deploy scripts (`deploy/platforms.sh`, `deploy/run_build.sh`) were
-  run against a stand-in `gcloud` while they were written, not against Google Cloud in CI.
+  run against a stand-in `gcloud` while they were written, and the stand-in had `python3` where
+  Cloud Build's image has none: the first real deploy failed on that, the second was green.
