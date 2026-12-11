@@ -16,7 +16,9 @@ concurrency:
 env:
   # Matches `requires-python` in every package, and the image Cloud Build tests in.
   PYTHON_VERSION: "3.12"
-  COVERAGE_FLOOR: "50"
+  # MS5: at least 70% of lines for API and backend code (MS4's floor was 50). Enforced per package
+  # with `--cov-fail-under`, on every package job and on the API integration suite below.
+  COVERAGE_FLOOR: "70"
   # Same ruff as the `ruff-pre-commit` rev in .pre-commit-config.yaml. Bump the two together.
   RUFF_VERSION: "0.17.0"
   # DVC phones home after a successful command, and the detached daemon it spawns to do it
@@ -140,6 +142,110 @@ jobs:
             src/${{ matrix.package }}/coverage.xml
             src/${{ matrix.package }}/junit.xml
           if-no-files-found: warn
+
+  # MS5: integration tests of the exposed API on every push and every pull request, with no secrets.
+  #
+  # The `api` job below tests against the real DVC-restored artifacts, which needs GCP_SA_KEY; when
+  # the secret is missing it is skipped, and then no API test would run at all. This job cannot be
+  # skipped: `integration_tests/conftest.py` builds a small synthetic artifact tree (two races, four
+  # drivers, an explanation pack, a live session) in a temporary folder, starts the real service
+  # with uvicorn on a localhost port, and calls every route over HTTP with httpx. Only OpenF1's
+  # calendar and the Race Agent's language model are replaced; everything else is the real code.
+  # The coverage it reports is the coverage of the running service, and it carries the same floor.
+  api-integration:
+    name: api-service (HTTP integration, no secrets)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: astral-sh/setup-uv@v5
+        with:
+          enable-cache: true
+          cache-dependency-glob: src/api-service/uv.lock
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+
+      - name: Install the API exactly as locked
+        working-directory: src/api-service
+        run: uv sync --frozen
+
+      - name: Start the API and test every route over HTTP
+        working-directory: src/api-service
+        run: |
+          uv run pytest integration_tests \
+            --cov=. \
+            --cov-config=${{ github.workspace }}/.coveragerc \
+            --cov-report=term-missing \
+            --cov-report=xml:coverage.xml \
+            --cov-fail-under=${{ env.COVERAGE_FLOOR }} \
+            --junitxml=junit.xml \
+            -q
+
+      - name: Keep the reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: coverage-api-integration
+          path: |
+            src/api-service/coverage.xml
+            src/api-service/junit.xml
+          if-no-files-found: warn
+
+  # MS5: the retrain and live-automation images run code from scripts/ (retrain_job, weekly_job,
+  # live_runner, live_planner, live_auto, gcp_rest, race_ready). Its tests live in the trainer and
+  # collector suites, because that is whose environment the code imports - so they already run in
+  # `packages`. This job runs them once more with coverage measured on scripts/ itself and puts the
+  # figure in the run summary. Reported, not enforced: most of scripts/ is one-off operator tooling
+  # (backfills, comparisons, publishing by hand), listed module by module in docs/TESTING.md.
+  scripts:
+    name: scripts (retrain + live-automation images)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      COVERAGE_FILE: ${{ github.workspace }}/.coverage.scripts
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: astral-sh/setup-uv@v5
+        with:
+          enable-cache: true
+          cache-dependency-glob: |
+            src/model-trainer/uv.lock
+            src/data-collector/uv.lock
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+
+      - name: Retrain and race-day tests (trainer environment)
+        working-directory: src/model-trainer
+        run: |
+          uv sync --frozen
+          uv run pytest -q \
+            tests/test_live_runner_auto.py tests/test_weekly_job.py tests/test_race_ready.py tests/test_retrain_gate.py \
+            --cov=${{ github.workspace }}/scripts --cov-config=${{ github.workspace }}/.coveragerc --cov-report=
+
+      - name: Live automation tests (collector environment)
+        working-directory: src/data-collector
+        run: |
+          uv sync --frozen
+          uv run pytest -q tests/test_live_automation.py \
+            --cov=${{ github.workspace }}/scripts --cov-config=${{ github.workspace }}/.coveragerc \
+            --cov-append --cov-report=term --cov-report=xml:${{ github.workspace }}/coverage-scripts.xml
+
+      - name: Put the figure in the run summary
+        if: always()
+        working-directory: src/data-collector
+        run: |
+          {
+            echo "**scripts/** coverage (reported, not enforced):"
+            echo '```'
+            uv run coverage report --rcfile=${{ github.workspace }}/.coveragerc | tail -n 25
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
 
   # The API suite needs the DVC-tracked artifacts: 24 of its tests read real predictions,
   # explanation packs and the processed table, the same files the deployed service reads. They
@@ -363,7 +469,7 @@ jobs:
   summary:
     name: all tests
     runs-on: ubuntu-latest
-    needs: [lint, build, packages, api, frontend, e2e]
+    needs: [lint, build, packages, api-integration, scripts, api, frontend, e2e]
     if: always()
     steps:
       - name: Report
@@ -373,6 +479,8 @@ jobs:
           echo "| lint (ruff + ESLint) | ${{ needs.lint.result }} |" >> "$GITHUB_STEP_SUMMARY"
           echo "| docker build | ${{ needs.build.result }} |" >> "$GITHUB_STEP_SUMMARY"
           echo "| backend packages | ${{ needs.packages.result }} |" >> "$GITHUB_STEP_SUMMARY"
+          echo "| api-service HTTP integration (no secrets) | ${{ needs.api-integration.result }} |" >> "$GITHUB_STEP_SUMMARY"
+          echo "| scripts (retrain + live images) | ${{ needs.scripts.result }} |" >> "$GITHUB_STEP_SUMMARY"
           echo "| api-service | ${{ needs.api.result }} |" >> "$GITHUB_STEP_SUMMARY"
           echo "| frontend | ${{ needs.frontend.result }} |" >> "$GITHUB_STEP_SUMMARY"
           echo "| e2e (browser) | ${{ needs.e2e.result }} |" >> "$GITHUB_STEP_SUMMARY"
@@ -384,6 +492,8 @@ jobs:
           needs.lint.result != 'success' ||
           needs.build.result != 'success' ||
           needs.packages.result != 'success' ||
+          needs.api-integration.result != 'success' ||
+          needs.scripts.result != 'success' ||
           needs.frontend.result != 'success' ||
           (needs.api.result != 'success' && needs.api.result != 'skipped') ||
           (needs.e2e.result != 'success' && needs.e2e.result != 'skipped')

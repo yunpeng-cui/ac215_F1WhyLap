@@ -1,6 +1,6 @@
 # Shortcuts for the commands we use most. Each one is just the command underneath.
 
-.PHONY: up run app pipeline explain publish checks monitoring-setup logs-errors logs-checks verify lint test test-cov test-integration test-system test-e2e data-pull data-push data-status down clean \
+.PHONY: up run app pipeline explain publish checks monitoring-setup logs-errors logs-checks verify lint test test-cov test-integration test-api-integration test-scripts-cov test-system test-e2e data-pull data-push data-status down clean \
         k8s-up k8s-down k8s-preview k8s-init k8s-status k8s-scale k8s-deploy k8s-cert-status k8s-cert-reset \
         cloudrun-off cloudrun-on deploy-status \
         live-plan-now live-plan-dry live-auto-off live-auto-on
@@ -187,7 +187,8 @@ test:
 
 # The same runs with coverage, and the same floor CI enforces, so a surprise happens here rather
 # than on a pull request.
-COVERAGE_FLOOR ?= 50
+# MS5 raised it from 50 to 70 (the brief: at least 70% of lines for API and backend code).
+COVERAGE_FLOOR ?= 70
 test-cov:
 	cd src/data-collector && uv run pytest tests -q --cov=. --cov-config=$(PWD)/.coveragerc --cov-fail-under=$(COVERAGE_FLOOR)
 	cd src/data-processor && uv run pytest tests -q --cov=. --cov-config=$(PWD)/.coveragerc --cov-fail-under=$(COVERAGE_FLOOR)
@@ -197,6 +198,17 @@ test-cov:
 # One category at a time, for when a seam or a journey is what you are working on.
 test-integration:
 	cd src/data-collector && uv run pytest -q -m integration
+
+# The API started for real (uvicorn, real HTTP) against a synthetic artifact tree it builds itself.
+# Needs no `make data-pull` and no credentials - this is the suite CI runs on every pull request.
+test-api-integration:
+	cd src/api-service && uv run pytest integration_tests -q --cov=. --cov-config=$(PWD)/.coveragerc --cov-fail-under=$(COVERAGE_FLOOR)
+
+# Coverage of scripts/ (the retrain and live-automation images' code), from the tests that exercise
+# it in the trainer and collector suites. Reported, not enforced: see docs/TESTING.md.
+test-scripts-cov:
+	cd src/model-trainer  && COVERAGE_FILE=$(PWD)/.coverage.scripts uv run pytest -q tests/test_live_runner_auto.py tests/test_weekly_job.py tests/test_race_ready.py tests/test_retrain_gate.py --cov=$(PWD)/scripts --cov-config=$(PWD)/.coveragerc --cov-report=
+	cd src/data-collector && COVERAGE_FILE=$(PWD)/.coverage.scripts uv run pytest -q tests/test_live_automation.py --cov=$(PWD)/scripts --cov-config=$(PWD)/.coveragerc --cov-append --cov-report=term
 test-system:
 	cd src/api-service && WHYLAP_EXPLANATION_ROOT=$(PWD)/data/artifacts/explanations uv run pytest -q -m system
 

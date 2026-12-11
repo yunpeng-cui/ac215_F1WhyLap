@@ -22,6 +22,10 @@ dev = [
 # Let tests import the module next to them (e.g. `import main`)
 [tool.pytest.ini_options]
 pythonpath = ["."]
+# A bare `pytest` runs the real-data suite only. `integration_tests/` points `main` at synthetic
+# artifacts before importing it, so it needs a process of its own: `pytest integration_tests`
+# (or `make test-api-integration`). The two cannot share one process - see its conftest.py.
+testpaths = ["tests"]
 # Three levels, so CI can report them apart and a developer can run one:
 #   (unmarked)    unit - one function or class, inputs built in the test
 #   integration   two or more components meeting, real code on both sides
