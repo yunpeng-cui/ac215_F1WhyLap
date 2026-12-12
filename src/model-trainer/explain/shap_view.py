@@ -20,6 +20,8 @@ parts cancel, the sentence says so instead of naming the largest one.
 
 from __future__ import annotations
 
+import re
+
 POINT = 100.0
 VERSION = 1
 # A factor below a third of a point is not worth naming to a viewer.
@@ -135,7 +137,23 @@ PRERACE_LABELS = {
     "PriorRaceCount": "races so far this season",
     "QualiPositionMissing": "no qualifying position",
     "Q1Missing": "no Q1 lap time",
+    # Longer-window history added with prerace-v0.5 (train_prerace_expanding.py)
+    "DriverFormLong": "longer-run results",
+    "DriverPodiumRateLong": "podium record",
+    "DriverDNFRateLong": "retirement record",
+    "TeamFormLong": "team's longer-run results",
+    "TeamQualiGap3": "team's recent qualifying pace",
+    "TeammateQualiGap": "qualifying gap to teammate",
 }
+
+
+def prerace_label(feature: str) -> str:
+    """Plain label for a pre-race feature. A feature added to a model before it gets a label here is
+    shown split into words ("DriverFormLong" -> "driver form long"), never as a raw column name."""
+    feature = feature.removeprefix("shap_")
+    if feature in PRERACE_LABELS:
+        return PRERACE_LABELS[feature]
+    return re.sub(r"(?<=[a-z0-9])(?=[A-Z])|(?<=[A-Z])(?=[A-Z][a-z])", " ", feature).lower()
 
 
 def prerace_plain(name: str, probability: float, reference: float, factors: list[dict]) -> str:

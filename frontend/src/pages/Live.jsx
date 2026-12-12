@@ -628,7 +628,7 @@ export default function Live() {
             <div className="rail-section rail-track">
               <div className="track-head">
                 <b>{track.circuit} · on track</b>
-                <span className="small muted mono">{advanced ? `${samples} samples` : order.length ? `${order.length} running` : ''}</span>
+                <span className="small muted mono">{advanced ? `${samples} samples` : (snapshot?.drivers?.length || order.length) ? `${snapshot?.drivers?.length || order.length} running` : ''}</span>
               </div>
               <TrackMap manifest={track} bufferRef={buffer} nowRef={nowRef} selectedNumber={selectedNumber}
                 onSelect={selectByCar} onOrder={setOrder} pitFlashes={null} onHover={setHovered} compact />
