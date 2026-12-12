@@ -366,6 +366,46 @@ def test_prerace_shap_is_attached_when_installed(tmp_path, monkeypatch):
     assert "model" not in top["plain"].lower()
 
 
+def test_prerace_factor_labels_are_never_raw_column_names(tmp_path, monkeypatch):
+    # prerace-v0.5 added features before they had labels, and the page showed
+    # "Held back by shap_DriverDNFRateLong" to every viewer. A feature without a label is now shown
+    # as words, and the features the served models use all have one.
+    rows = main.race_rows(main.load_prerace(), "2024_20")
+    shap = rows[["Season", "Round", "DriverId"]].copy()
+    shap["model"] = "original"
+    shap["referenceProbability"] = 0.05
+    shap["winProbability"] = rows["original_WinProbability"].to_numpy()
+    shap["shap_DriverDNFRateLong"] = -0.02
+    shap["shap_TeamQualiGap3"] = 0.01
+    shap["shap_SomeFutureFeature"] = 0.004
+    shap["shap_GridPosition"] = shap["winProbability"] - 0.05 + 0.006
+    shap.to_parquet(tmp_path / "shap.parquet")
+    monkeypatch.setattr(main, "PRERACE_DIR", tmp_path)
+    main.load_prerace_shap.cache_clear()
+    try:
+        drivers = client.get("/api/races/2024_20/prerace?model_id=original").json()["drivers"]
+    finally:
+        main.load_prerace_shap.cache_clear()
+    labels = {f["feature"]: f["label"] for f in drivers[0]["shap"]["factors"]}
+    assert labels["DriverDNFRateLong"] == "retirement record"
+    assert labels["TeamQualiGap3"] == "team's recent qualifying pace"
+    assert labels["SomeFutureFeature"] == "some future feature"
+    assert not any(
+        "shap_" in d["shap"]["plain"] or any("shap_" in f["label"] for f in d["shap"]["factors"]) for d in drivers
+    )
+
+
+def test_every_served_prerace_feature_has_a_written_label():
+    # The fallback keeps a raw name off the page; this keeps the wording deliberate.
+    table = main.load_prerace_shap()
+    if table is None:
+        pytest.skip("no pre-race SHAP table installed")
+    labels = main._shap_view().PRERACE_LABELS
+    features = {c.removeprefix("shap_") for c in table.columns if c.startswith("shap_")}
+    missing = sorted(features - set(labels))
+    assert not missing, f"add these to PRERACE_LABELS in explain/shap_view.py: {missing}"
+
+
 def test_catalog_lists_which_models_explain_each_race(tmp_path, monkeypatch):
     # One of each spelling on purpose: packs published before gzip are still valid, and a race
     # must not be reported as unexplained because of how its file happens to be stored.

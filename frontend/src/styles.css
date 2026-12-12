@@ -115,6 +115,7 @@ code { font-family: var(--mono); font-size: 12px; color: var(--ink-2); }
 .nav a.nav-agent.active { border-color: var(--signal); }
 .nav-agent-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--signal); box-shadow: 0 0 0 3px var(--signal-soft); }
 .theme-switch { flex: none; }
+.theme-switch button { min-height: 30px; }
 
 .main { max-width: 1320px; margin: 0 auto; padding: 36px 32px 48px; }
 .main-workspace { max-width: none; padding: 0; }
@@ -254,6 +255,10 @@ input[type='checkbox'] { accent-color: var(--signal); }
 .prob-chart .pc-line.faint.muted polyline:not(.pc-hit) { opacity: .14; }
 .prob-chart .pc-tag { font: 600 11px var(--mono); cursor: pointer; paint-order: stroke; stroke: var(--bg); stroke-width: 3px; }
 .prob-chart .pc-tag.muted { opacity: .4; }
+.prob-chart .pc-tag { fill: var(--tag, var(--ink)); }
+/* Light theme: team colours such as Mercedes cyan are too pale as text on white, so the label is
+   mixed towards black. Only the text: the halo behind it stays the page colour. */
+:root[data-theme='light'] .prob-chart .pc-tag { fill: color-mix(in srgb, var(--tag, var(--ink)) 62%, #000); }
 .prob-chart .chart-edge { stroke: var(--line-3); stroke-dasharray: 2 4; }
 .prob-chart .pc-future { fill: url(#pc-hatch); }
 .prob-chart .pc-hatch-line { stroke: rgba(255, 255, 255, .035); stroke-width: 3; }
@@ -365,13 +370,15 @@ input[type='checkbox'] { accent-color: var(--signal); }
 .ws-notices:not(:empty) { padding: 10px 24px; border-bottom: 1px solid var(--line); }
 .ws-notices .start-lights { margin: 0; }
 
-.lap-rail { display: flex; align-items: flex-end; gap: 2px; height: 30px; flex: 1 1 260px; min-width: 180px; }
-.lap-tick { flex: 1; min-width: 2px; height: 12px; padding: 0; border: 0; background: var(--ink-2); position: relative; cursor: pointer; }
+.lap-rail { display: flex; align-items: flex-end; gap: 2px; height: 30px; flex: 1 1 260px; min-width: 180px; touch-action: pan-y; }
+/* Each lap is a 30px-tall target; the visible bar is the lower part of it (background-clip). A
+   4px-wide, 12px-tall button was too small to hit, and on a phone could not be hit at all. */
+.lap-tick { --bar-top: 18px; flex: 1; min-width: 2px; height: 30px; padding: var(--bar-top) 0 0; border: 0; background: var(--ink-2); background-clip: content-box; position: relative; cursor: pointer; }
 .lap-tick.future { background: transparent; border-bottom: 1px solid var(--dim); cursor: default; }
-.lap-tick.view { background: var(--signal); height: 22px; }
-.lap-tick.now { height: 18px; background: var(--ink); }
-.lap-tick.moment::before { content: ''; position: absolute; left: 50%; top: -9px; width: 4px; height: 4px; transform: translateX(-50%) rotate(45deg); background: var(--signal); }
-.lap-tick:not(.future):hover { background: var(--ink); height: 18px; }
+.lap-tick.view { background-color: var(--signal); --bar-top: 8px; }
+.lap-tick.now { --bar-top: 12px; background-color: var(--ink); }
+.lap-tick.moment::before { content: ''; position: absolute; left: 50%; top: calc(var(--bar-top) - 9px); width: 4px; height: 4px; transform: translateX(-50%) rotate(45deg); background: var(--signal); }
+.lap-tick:not(.future):hover { background-color: var(--ink); --bar-top: 12px; }
 
 .ws-grid { display: grid; grid-template-columns: 336px minmax(0, 1fr) 400px; min-height: 0; }
 .ws-tower { border-right: 1px solid var(--line); display: flex; flex-direction: column; min-height: 0; }
@@ -602,7 +609,8 @@ input[type='checkbox'] { accent-color: var(--signal); }
 .prestart-driver { padding: 14px 14px 12px 0; display: grid; grid-template-columns: 1fr auto; align-items: baseline; }
 .prestart-driver + .prestart-driver { padding-left: 14px; border-left: 1px solid var(--line); }
 .prestart-driver b { font-size: 17px; letter-spacing: .03em; }
-.prestart-driver span, .prestart-driver small { color: var(--ink-3); font-size: 11px; }
+.prestart-driver span, .prestart-driver small { color: var(--ink-3); font-size: 11px; white-space: nowrap; }
+.prestart-driver small { padding-left: 6px; }
 .prestart-driver strong { font: 500 24px var(--mono); margin-top: 10px; }
 
 /* start lights */
@@ -841,6 +849,23 @@ input[type='checkbox'] { accent-color: var(--signal); }
   .nav { order: 3; width: 100%; flex: none; overflow-x: auto; gap: 18px; padding-bottom: 0; }
   .nav a { padding: 8px 0 10px; white-space: nowrap; }
   .nav a.nav-agent { margin-left: 0; }
+  /* The links scroll sideways here; fading the right edge shows there is more (Settings) */
+  .nav { -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 28px), transparent); mask-image: linear-gradient(to right, #000 calc(100% - 28px), transparent); padding-right: 24px; }
+  .theme-switch button { min-height: 36px; padding: 0 12px; }
+  /* Bottom bar: wraps onto a second line instead of running off the screen. The workspace pages
+     have no page footer, so the disclaimer stays here. */
+  .ws-drawers { flex-wrap: wrap; overflow-x: visible; }
+  .ws-drawers > button { min-height: 40px; }
+  .ws-foot { padding: 6px 8px; }
+  .ws-foot + .ws-foot-note { border-left: 0; }
+  /* One scroll on a phone, not a scrolling list inside a scrolling page */
+  .tower-list { max-height: none; overflow-y: visible; }
+  /* Tables fit by wrapping headers and dropping the columns marked as secondary */
+  .table th { white-space: normal; }
+  .table td, .table th { padding-left: 6px; padding-right: 6px; }
+  .hide-sm { display: none; }
+  .bar-cell { min-width: 96px; gap: 6px; }
+  .bar-cell span { width: 44px; }
   /* The navigation drops to its own row here, so the switch shares the first row with the brand */
   .theme-switch { margin-left: auto; }
   .ws { height: auto; }

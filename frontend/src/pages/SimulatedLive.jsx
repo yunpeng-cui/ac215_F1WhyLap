@@ -673,7 +673,9 @@ export default function SimulatedLive() {
           <div className="rail-section rail-track">
             <div className="track-head">
               <b>{track.circuit} · on track</b>
-              <span className="small muted mono">{order.length ? `${order.length} running` : ''}</span>
+              {/* Cars in this lap's timing, not dots on the map: the map keeps a retired car where it
+                  stopped, so counting dots read "20 running" over an 18-car running order. */}
+              <span className="small muted mono">{(snapshot?.drivers?.length || order.length) ? `${snapshot?.drivers?.length || order.length} running` : ''}</span>
             </div>
             <TrackMap
               manifest={track}

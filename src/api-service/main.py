@@ -383,7 +383,7 @@ def prerace_shap(selected_race_id: str, model_id: str) -> dict[str, dict]:
     for row in rows.to_dict("records"):
         factors = sorted(
             (
-                {"feature": c.removeprefix("shap_"), "label": shap_view.PRERACE_LABELS.get(c.removeprefix("shap_"), c),
+                {"feature": c.removeprefix("shap_"), "label": shap_view.prerace_label(c),
                  "points": float(v)}
                 for c, v in row.items() if c.startswith("shap_") and pd.notna(v)
             ),

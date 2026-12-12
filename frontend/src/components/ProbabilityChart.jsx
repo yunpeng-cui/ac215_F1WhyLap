@@ -1,4 +1,4 @@
-import { memo, useState } from 'react'
+import { memo, useEffect, useRef, useState } from 'react'
 
 const WIDTH = 760
 const HEIGHT = 260
@@ -53,7 +53,17 @@ function ProbabilityChartInner({
   inspectLap, onLapClick, moments,
 }) {
   const [hover, setHover] = useState(null)
+  const svgRef = useRef(null)
   const span = Math.max(totalLaps || 0, throughLap || 0, 1)
+  // On a phone the chart keeps a readable width and its container scrolls sideways (styles.css).
+  // Keep the newest lap in view as the race moves, rather than leaving the reader at lap 1 while
+  // the lines grow off-screen. Nothing happens where the chart fits.
+  useEffect(() => {
+    const box = svgRef.current?.parentElement
+    if (!box || box.scrollWidth <= box.clientWidth + 1) return
+    const at = ((LEFT + (Math.min(throughLap || 0, span) / span) * (WIDTH - LEFT - RIGHT)) / WIDTH) * box.scrollWidth
+    box.scrollLeft = Math.max(0, at - box.clientWidth * 0.7)
+  }, [throughLap, span])
   const x = (lap) => LEFT + (Math.min(lap, span) / span) * (WIDTH - LEFT - RIGHT)
   const y = (value) => TOP + (1 - value) * (HEIGHT - TOP - BOTTOM)
 
@@ -154,7 +164,7 @@ function ProbabilityChartInner({
 
   const edge = throughLap > 0 ? x(Math.min(throughLap + 1, span)) : LEFT
   return (
-    <svg viewBox={`0 0 ${WIDTH} ${HEIGHT}`} className="chart prob-chart" role="img"
+    <svg ref={svgRef} viewBox={`0 0 ${WIDTH} ${HEIGHT}`} className="chart prob-chart" role="img"
       aria-label={`${metric} probability by lap, through lap ${throughLap}`}>
       <defs>
         <pattern id="pc-hatch" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
@@ -221,7 +231,7 @@ function ProbabilityChartInner({
       {tags.map((tag) => (
         <text key={tag.key} x={tag.x} y={tag.y + 4}
           className={`pc-tag ${!byModel && selectedId && selectedId !== tag.driverId ? 'muted' : ''}`}
-          style={{ fill: tag.colour }}
+          style={{ '--tag': tag.colour }}
           onClick={() => onSelect?.(tag.driverId)}>{tag.label}</text>
       ))}
       {inspectLap ? <line className="pc-inspect" x1={x(inspectLap + 0.5)} x2={x(inspectLap + 0.5)} y1={TOP} y2={HEIGHT - BOTTOM} /> : null}
