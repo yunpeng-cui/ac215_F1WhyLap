@@ -1,0 +1,117 @@
+# MS5 Kubernetes 3: GitHub Actions deployed a merge to main to the cluster
+# Recorded 2026-12-11T21:39:29Z, repository at 1c9576c
+
+# the latest green run of .github/workflows/deploy.yml: run 48874372823, commit 1c9576c
+
+$ git log -1 --format=%h %s (%ci) 1c9576c932cfe3891556ee3a55856ba024db99e8
+1c9576c Merge pull request #36 from yunpeng-cui/feature/theme-switch (2026-12-11 15:54:18 -0500)
+
+$ gh run view 48874372823
+
+✓ main deploy yunpeng-cui/ac215_F1WhyLap#12 · 48874372823
+Triggered via workflow_run about 40 minutes ago
+
+JOBS
+✓ deploy to every platform that is on in 15m3s (ID 150299057721)
+
+ANNOTATIONS
+! Node.js 20 is deprecated. The following actions target Node.js 20 but are being forced to run on Node.js 24: actions/checkout@v4, google-github-actions/auth@v2, google-github-actions/setup-gcloud@v2. For more information see: https://github.blog/changelog/2025-09-19-deprecation-of-node-20-on-github-actions-runners/
+deploy to every platform that is on: .github#2
+
+
+For more information about the job, try: gh run view --job=150299057721
+View this run on GitHub: https://github.com/yunpeng-cui/ac215_F1WhyLap/actions/runs/48874372823
+
+# what its step "Check the rollout on the cluster" printed (kubectl, run from the GitHub runner)
+$ gh run view 48874372823 --log   (that step only)
+﻿2026-12-11T21:13:34.9019379Z ##[group]Run if [ "$(bash deploy/platforms.sh k8s-state)" != on ]; then
+2026-12-11T21:13:34.9020179Z ^[[36;1mif [ "$(bash deploy/platforms.sh k8s-state)" != on ]; then^[[0m
+2026-12-11T21:13:34.9021053Z ^[[36;1m  echo "::warning title=GKE::The cluster was deleted while this deploy ran; nothing to check."^[[0m
+2026-12-11T21:13:34.9021843Z ^[[36;1m  echo "gone=true" >> "$GITHUB_OUTPUT"^[[0m
+2026-12-11T21:13:34.9022256Z ^[[36;1m  exit 0^[[0m
+2026-12-11T21:13:34.9022560Z ^[[36;1mfi^[[0m
+2026-12-11T21:13:34.9023514Z ^[[36;1mgcloud container clusters get-credentials "$CLUSTER" --zone "$ZONE" --project "$WHYLAP_PROJECT"^[[0m
+2026-12-11T21:13:34.9024543Z ^[[36;1mkubectl rollout status deployment/whylap-app -n whylap --timeout=300s^[[0m
+2026-12-11T21:13:34.9025282Z ^[[36;1mkubectl get deployment,pods -n whylap -o wide^[[0m
+2026-12-11T21:13:34.9026170Z ^[[36;1mrunning=$(kubectl get deployment whylap-app -n whylap -o jsonpath='{.spec.template.spec.containers[0].image}')^[[0m
+2026-12-11T21:13:34.9027022Z ^[[36;1mecho "the Deployment runs $running"^[[0m
+2026-12-11T21:13:34.9027837Z ^[[36;1m[ "$running" = "$IMAGE" ] || { echo "::error::the Deployment runs $running, expected $IMAGE"; exit 1; }^[[0m
+2026-12-11T21:13:34.9028886Z ^[[36;1m# The public address is a separate matter from the rollout (certificate, DNS), so a slow^[[0m
+2026-12-11T21:13:34.9030198Z ^[[36;1m# answer here is reported and does not fail a deploy that Kubernetes itself confirmed.^[[0m
+2026-12-11T21:13:34.9031268Z ^[[36;1mcode=$(curl -s -o /dev/null -m 15 --retry 3 -w '%{http_code}' "https://$K8S_HOST/healthz" || true)^[[0m
+2026-12-11T21:13:34.9032121Z ^[[36;1mecho "GET https://$K8S_HOST/healthz -> ${code:-no answer}"^[[0m
+2026-12-11T21:13:34.9033705Z ^[[36;1m[ "$code" = 200 ] || echo "::warning title=GKE address::https://$K8S_HOST/healthz answered ${code:-nothing}; see make k8s-cert-status"^[[0m
+2026-12-11T21:13:34.9064158Z shell: /usr/bin/bash -e {0}
+2026-12-11T21:13:34.9064569Z env:
+2026-12-11T21:13:34.9064903Z   WHYLAP_PROJECT: ac215-f1whylap
+2026-12-11T21:13:34.9065318Z   WHYLAP_REGION: us-east1
+2026-12-11T21:13:34.9065711Z   ZONE: us-east1-b
+2026-12-11T21:13:34.9066022Z   CLUSTER: whylap-k8s
+2026-12-11T21:13:34.9066346Z   RUN_SERVICE: whylap-demo
+2026-12-11T21:13:34.9066830Z   IMAGE_REPO: us-east1-docker.pkg.dev/ac215-f1whylap/whylap/demo
+2026-12-11T21:13:34.9067465Z   K8S_HOST: whylap.endpoints.ac215-f1whylap.cloud.goog
+2026-12-11T21:13:34.9068013Z   SHA: 1c9576c932cfe3891556ee3a55856ba024db99e8
+2026-12-11T21:13:34.9068919Z   CLOUDSDK_AUTH_CREDENTIAL_FILE_OVERRIDE: /home/runner/work/ac215_F1WhyLap/ac215_F1WhyLap/gha-creds-f9fc3832e2df10b6.json
+2026-12-11T21:13:34.9070198Z   GOOGLE_APPLICATION_CREDENTIALS: /home/runner/work/ac215_F1WhyLap/ac215_F1WhyLap/gha-creds-f9fc3832e2df10b6.json
+2026-12-11T21:13:34.9071283Z   GOOGLE_GHA_CREDS_PATH: /home/runner/work/ac215_F1WhyLap/ac215_F1WhyLap/gha-creds-f9fc3832e2df10b6.json
+2026-12-11T21:13:34.9071915Z   CLOUDSDK_CORE_PROJECT: ac215-f1whylap
+2026-12-11T21:13:34.9072182Z   CLOUDSDK_PROJECT: ac215-f1whylap
+2026-12-11T21:13:34.9072432Z   GCLOUD_PROJECT: ac215-f1whylap
+2026-12-11T21:13:34.9072695Z   GCP_PROJECT: ac215-f1whylap
+2026-12-11T21:13:34.9073242Z   GOOGLE_CLOUD_PROJECT: ac215-f1whylap
+2026-12-11T21:13:34.9073571Z   CLOUDSDK_METRICS_ENVIRONMENT: github-actions-setup-gcloud
+2026-12-11T21:13:34.9073931Z   CLOUDSDK_METRICS_ENVIRONMENT_VERSION: 2.2.1
+2026-12-11T21:13:34.9074303Z   IMAGE: us-east1-docker.pkg.dev/ac215-f1whylap/whylap/demo:1c9576c
+2026-12-11T21:13:34.9074658Z ##[endgroup]
+2026-12-11T21:13:36.5338464Z Fetching cluster endpoint and auth data.
+2026-12-11T21:13:37.1417344Z kubeconfig entry generated for whylap-k8s.
+2026-12-11T21:13:38.4705478Z deployment "whylap-app" successfully rolled out
+2026-12-11T21:13:38.9300037Z NAME                         READY   UP-TO-DATE   AVAILABLE   AGE    CONTAINERS   IMAGES                                                       SELECTOR
+2026-12-11T21:13:38.9301746Z deployment.apps/whylap-app   2/2     2            2           103m   app          us-east1-docker.pkg.dev/ac215-f1whylap/whylap/demo:1c9576c   app=whylap-app
+2026-12-11T21:13:38.9303197Z
+2026-12-11T21:13:38.9303736Z NAME                              READY   STATUS    RESTARTS   AGE     IP            NODE                                        NOMINATED NODE   READINESS GATES
+2026-12-11T21:13:38.9305017Z pod/whylap-app-8569547b96-4299s   2/2     Running   0          2m39s   10.120.1.15   gke-whylap-k8s-default-pool-6777bbe8-fdt5   <none>           1/1
+2026-12-11T21:13:38.9306404Z pod/whylap-app-8569547b96-wpxjm   2/2     Running   0          78s     10.120.0.8    gke-whylap-k8s-default-pool-6777bbe8-ghss   <none>           1/1
+2026-12-11T21:13:39.2548038Z the Deployment runs us-east1-docker.pkg.dev/ac215-f1whylap/whylap/demo:1c9576c
+2026-12-11T21:13:39.4221989Z GET https://whylap.endpoints.ac215-f1whylap.cloud.goog/healthz -> 200
+
+# the builds Google Cloud ran for that commit: one for the image and Cloud Run, one for the cluster
+
+$ gcloud builds list --project ac215-f1whylap --region us-east1 --filter=substitutions.SHORT_SHA=1c9576c --format=table(createTime.date('%Y-%m-%d %H:%M'),status,substitutions.TRIGGER_NAME,substitutions._ACTION)
+CREATE_TIME: 2026-12-11 21:09
+STATUS: SUCCESS
+TRIGGER_NAME: whylap-k8s
+_ACTION: deploy
+
+CREATE_TIME: 2026-12-11 20:59
+STATUS: SUCCESS
+TRIGGER_NAME: whylap-main-deploy
+_ACTION:
+
+# the cluster: one new revision per deploy, and the image it runs now
+
+$ kubectl rollout history deployment/whylap-app -n whylap
+deployment.apps/whylap-app
+REVISION  CHANGE-CAUSE
+1         <none>
+2         <none>
+3         <none>
+
+
+$ kubectl get deployment whylap-app -n whylap -o jsonpath={.spec.template.spec.containers[0].image}{'\n'}
+us-east1-docker.pkg.dev/ac215-f1whylap/whylap/demo:1c9576c
+
+$ make -s deploy-status
+
+== Cloud Run (whylap-demo): on
+   image:   us-east1-docker.pkg.dev/ac215-f1whylap/whylap/demo:1c9576c
+   address: https://whylap-demo-nccze26n5q-ue.a.run.app
+
+== GKE (whylap-k8s): on (RUNNING)
+   address: https://whylap.endpoints.ac215-f1whylap.cloud.goog  (answers only while the cluster is up)
+   costs money for as long as it exists; delete it with make k8s-down
+   image:   us-east1-docker.pkg.dev/ac215-f1whylap/whylap/demo:1c9576c
+   copies:  2/2 ready
+
+== newest release (what a merge to main built last)
+   us-east1-docker.pkg.dev/ac215-f1whylap/whylap/demo@sha256:4ebb5d439a6ef7ecda66b65c352f0c85d45cb986373569a1ac30fb479566314c

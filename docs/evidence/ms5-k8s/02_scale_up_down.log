@@ -1,0 +1,78 @@
+# MS5 Kubernetes 2: scaling the number of copies up and down by hand
+# Recorded 2026-12-11T21:36:26Z, repository at 1c9576c
+
+# before: copies, and how much CPU and memory is already promised on each node
+
+$ kubectl get deployment whylap-app -n whylap
+NAME         READY   UP-TO-DATE   AVAILABLE   AGE
+whylap-app   2/2     2            2           126m
+
+$ kubectl get pods -n whylap -o wide
+NAME                          READY   STATUS    RESTARTS   AGE   IP            NODE                                        NOMINATED NODE   READINESS GATES
+whylap-app-8569547b96-4299s   2/2     Running   0          25m   10.120.1.15   gke-whylap-k8s-default-pool-6777bbe8-fdt5   <none>           1/1
+whylap-app-8569547b96-wpxjm   2/2     Running   0          24m   10.120.0.8    gke-whylap-k8s-default-pool-6777bbe8-ghss   <none>           1/1
+
+$ kubectl describe nodes | grep -A 7 "Allocated resources"
+Allocated resources:
+  (Total limits may be over 100 percent, i.e., overcommitted.)
+  Resource           Requests          Limits
+  --------           --------          ------
+  cpu                901m (95%)        12093m (1286%)
+  memory             1989282688 (67%)  10031610368 (341%)
+  ephemeral-storage  100Mi (2%)        100Mi (2%)
+  hugepages-1Gi      0 (0%)            0 (0%)
+--
+Allocated resources:
+  (Total limits may be over 100 percent, i.e., overcommitted.)
+  Resource           Requests          Limits
+  --------           --------          ------
+  cpu                699m (74%)        9050m (962%)
+  memory             1591038208 (54%)  6511175168 (221%)
+  ephemeral-storage  100Mi (2%)        100Mi (2%)
+  hugepages-1Gi      0 (0%)            0 (0%)
+
+$ kubectl top pods -n whylap
+NAME                          CPU(cores)   MEMORY(bytes)
+whylap-app-8569547b96-4299s   7m           352Mi
+whylap-app-8569547b96-wpxjm   6m           342Mi
+
+# ---- up: 2 -> 3 copies ----
+
+$ kubectl scale deployment whylap-app -n whylap --replicas=3
+deployment.apps/whylap-app scaled
+
+$ kubectl rollout status deployment/whylap-app -n whylap --timeout=150s
+Waiting for deployment "whylap-app" rollout to finish: 2 of 3 updated replicas are available...
+deployment "whylap-app" successfully rolled out
+
+# all 3 copies ready 28 seconds after the scale command
+
+$ kubectl get deployment whylap-app -n whylap
+NAME         READY   UP-TO-DATE   AVAILABLE   AGE
+whylap-app   3/3     3            3           126m
+
+$ kubectl get pods -n whylap -o wide
+NAME                          READY   STATUS    RESTARTS   AGE   IP            NODE                                        NOMINATED NODE   READINESS GATES
+whylap-app-8569547b96-4299s   2/2     Running   0          25m   10.120.1.15   gke-whylap-k8s-default-pool-6777bbe8-fdt5   <none>           1/1
+whylap-app-8569547b96-978hf   2/2     Running   0          28s   10.120.0.10   gke-whylap-k8s-default-pool-6777bbe8-ghss   <none>           1/1
+whylap-app-8569547b96-wpxjm   2/2     Running   0          24m   10.120.0.8    gke-whylap-k8s-default-pool-6777bbe8-ghss   <none>           1/1
+
+# ---- down: 3 -> 2 copies ----
+
+$ kubectl scale deployment whylap-app -n whylap --replicas=2
+deployment.apps/whylap-app scaled
+
+$ kubectl rollout status deployment/whylap-app -n whylap --timeout=150s
+deployment "whylap-app" successfully rolled out
+
+# all 2 copies ready 1 seconds after the scale command
+
+$ kubectl get deployment whylap-app -n whylap
+NAME         READY   UP-TO-DATE   AVAILABLE   AGE
+whylap-app   2/2     2            2           127m
+
+$ kubectl get pods -n whylap -o wide
+NAME                          READY   STATUS        RESTARTS   AGE   IP            NODE                                        NOMINATED NODE   READINESS GATES
+whylap-app-8569547b96-4299s   2/2     Running       0          26m   10.120.1.15   gke-whylap-k8s-default-pool-6777bbe8-fdt5   <none>           1/1
+whylap-app-8569547b96-978hf   2/2     Terminating   0          87s   10.120.0.10   gke-whylap-k8s-default-pool-6777bbe8-ghss   <none>           1/1
+whylap-app-8569547b96-wpxjm   2/2     Running       0          25m   10.120.0.8    gke-whylap-k8s-default-pool-6777bbe8-ghss   <none>           1/1

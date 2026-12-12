@@ -4,7 +4,7 @@ config:
   gcp:project: ac215-f1whylap
   gcp:zone: us-east1-b # one zone: cheaper than a regional cluster, enough for a demo
   whylap-k8s:clusterName: whylap-k8s
-  whylap-k8s:nodeCount: "2" # machines in the cluster (3 until MS5; 2 run the app and a 2 -> 4 scaling demo)
+  whylap-k8s:nodeCount: "2" # machines in the cluster (3 until MS5; 2 run the app, with room for a third copy)
   whylap-k8s:machineType: e2-medium # 2 shared vCPU, 4 GB each
   whylap-k8s:diskSizeGb: "20"
   whylap-k8s:diskType: pd-standard # the boot disk only holds the system and the image; no need for SSD

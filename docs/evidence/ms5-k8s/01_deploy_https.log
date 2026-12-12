@@ -1,0 +1,55 @@
+# MS5 Kubernetes 1: the application runs on a GKE cluster, on a fixed HTTPS address
+# Recorded 2026-12-11T21:36:21Z, repository at 1c9576c
+
+$ kubectl get nodes
+NAME                                        STATUS   ROLES    AGE    VERSION
+gke-whylap-k8s-default-pool-6777bbe8-fdt5   Ready    <none>   126m   v1.36.6-gke.1146000
+gke-whylap-k8s-default-pool-6777bbe8-ghss   Ready    <none>   126m   v1.36.6-gke.1146000
+
+$ kubectl get deployment,pods,service,gateway,httproute -n whylap -o wide
+NAME                         READY   UP-TO-DATE   AVAILABLE   AGE    CONTAINERS   IMAGES                                                       SELECTOR
+deployment.apps/whylap-app   2/2     2            2           126m   app          us-east1-docker.pkg.dev/ac215-f1whylap/whylap/demo:1c9576c   app=whylap-app
+
+NAME                              READY   STATUS    RESTARTS   AGE   IP            NODE                                        NOMINATED NODE   READINESS GATES
+pod/whylap-app-8569547b96-4299s   2/2     Running   0          25m   10.120.1.15   gke-whylap-k8s-default-pool-6777bbe8-fdt5   <none>           1/1
+pod/whylap-app-8569547b96-wpxjm   2/2     Running   0          24m   10.120.0.8    gke-whylap-k8s-default-pool-6777bbe8-ghss   <none>           1/1
+
+NAME                 TYPE        CLUSTER-IP       EXTERNAL-IP   PORT(S)   AGE    SELECTOR
+service/whylap-app   ClusterIP   34.118.233.186   <none>        80/TCP    126m   app=whylap-app
+
+NAME                                       CLASS                            ADDRESS        PROGRAMMED   AGE
+gateway.gateway.networking.k8s.io/whylap   gke-l7-global-external-managed   34.36.12.153   True         123m
+
+NAME                                                           HOSTNAMES   AGE
+httproute.gateway.networking.k8s.io/whylap-app                             123m
+httproute.gateway.networking.k8s.io/whylap-redirect-to-https               123m
+
+# /healthz needs no login: 200 means the pods serve
+
+$ curl -s -o /dev/null -w HTTP %{http_code}\n https://whylap.endpoints.ac215-f1whylap.cloud.goog/healthz
+HTTP 200
+
+# the site itself asks for the demo login: 401 without it
+
+$ curl -s -o /dev/null -w HTTP %{http_code}\n https://whylap.endpoints.ac215-f1whylap.cloud.goog/
+HTTP 401
+
+# plain HTTP only redirects to HTTPS
+
+$ curl -s -o /dev/null -w HTTP %{http_code} -> %{redirect_url}\n http://whylap.endpoints.ac215-f1whylap.cloud.goog/
+HTTP 301 -> https://whylap.endpoints.ac215-f1whylap.cloud.goog:443/
+
+$ make -s deploy-status
+
+== Cloud Run (whylap-demo): on
+   image:   us-east1-docker.pkg.dev/ac215-f1whylap/whylap/demo:1c9576c
+   address: https://whylap-demo-nccze26n5q-ue.a.run.app
+
+== GKE (whylap-k8s): on (RUNNING)
+   address: https://whylap.endpoints.ac215-f1whylap.cloud.goog  (answers only while the cluster is up)
+   costs money for as long as it exists; delete it with make k8s-down
+   image:   us-east1-docker.pkg.dev/ac215-f1whylap/whylap/demo:1c9576c
+   copies:  2/2 ready
+
+== newest release (what a merge to main built last)
+   us-east1-docker.pkg.dev/ac215-f1whylap/whylap/demo@sha256:4ebb5d439a6ef7ecda66b65c352f0c85d45cb986373569a1ac30fb479566314c

@@ -107,7 +107,7 @@ If something goes wrong:
 |---|---|---|
 | The app on a cluster | GKE, 2 nodes, 2 or more pods, one Pulumi program; `make k8s-up` / `make k8s-down` | [docs/kubernetes.md](docs/kubernetes.md) |
 | A fixed HTTPS address | Gateway with a Google managed certificate on a free `cloud.goog` name; the address used to be plain HTTP and new with every cluster | [docs/kubernetes.md](docs/kubernetes.md#the-address-fixed-and-https) |
-| Scaling by hand | `make k8s-scale REPLICAS=4`, commands and recordings | [docs/kubernetes.md](docs/kubernetes.md#scaling-by-hand), [evidence/ms5-k8s](docs/evidence/ms5-k8s/README.md) |
+| Scaling by hand | `make k8s-scale REPLICAS=3`, commands and recordings | [docs/kubernetes.md](docs/kubernetes.md#scaling-by-hand), [evidence/ms5-k8s](docs/evidence/ms5-k8s/README.md) |
 | Deploy on merge | GitHub Actions `deploy` runs after `tests` pass on `main`: builds the release once, deploys it to Cloud Run and to the cluster, checks the rollout | [.github/workflows/deploy.yml](.github/workflows/deploy.yml), [docs/deployment.md](docs/deployment.md#continuous-deployment-from-github) |
 | Platforms are switches | Cloud Run on/off (`make cloudrun-on` / `cloudrun-off`), GKE up/down; a merge goes to whichever is on, `make deploy-status` shows which | [docs/deployment.md](docs/deployment.md#continuous-deployment-from-github) |
 | Live races on both | one automatic live run writes to the bucket; every platform that is on shows it. The automation no longer starts or deletes the cluster | [docs/LIVE_AUTOMATION.md](docs/LIVE_AUTOMATION.md) |
@@ -380,7 +380,7 @@ Older `v0.1` / `baseline-v0.1` runs (6 races of 2024) stay in the bucket. Their 
 | `make test-e2e` | Playwright end-to-end in Chromium |
 | `make lint` | ruff and ESLint, as CI runs them |
 | `make k8s-up` / `make k8s-down` | the release image on GKE, on its fixed HTTPS address / delete the cluster ([docs/kubernetes.md](docs/kubernetes.md)) |
-| `make k8s-scale REPLICAS=4` / `make k8s-status` | more or fewer copies / what runs and where |
+| `make k8s-scale REPLICAS=3` / `make k8s-status` | more or fewer copies / what runs and where |
 | `make cloudrun-off` / `make cloudrun-on` | close the Cloud Run site (for running on GKE only) / open it again on the newest release |
 | `make deploy-status` | which platform is on, which image each serves, both addresses |
 | `make verify` | validate the compose configuration |
