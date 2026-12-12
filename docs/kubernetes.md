@@ -145,12 +145,12 @@ cluster) for about $10 a year; not needed for this project.
 ## Scaling by hand
 
 ```bash
-kubectl scale deployment whylap-app -n whylap --replicas=4    # more copies
+kubectl scale deployment whylap-app -n whylap --replicas=3    # more copies
 kubectl scale deployment whylap-app -n whylap --replicas=2    # fewer copies
 kubectl get deployment,pods -n whylap -o wide                 # what runs, and on which node
 ```
 
-or `make k8s-scale REPLICAS=4` and `make k8s-status`. A manual scale is temporary: the lasting
+or `make k8s-scale REPLICAS=3` and `make k8s-status`. A manual scale is temporary: the lasting
 number of copies is `replicas` in `k8s/deployment.yaml`, and the next deploy sets it back.
 
 Recorded on 2026-11-21, on the three-node cluster of MS4 ([02_scale_up_down.log](evidence/ms4-k8s/02_scale_up_down.log)):
@@ -161,9 +161,12 @@ Recorded on 2026-11-21, on the three-node cluster of MS4 ([02_scale_up_down.log]
 | Up | `kubectl scale ... --replicas=5` | `5/5` ready about 8 seconds later, on all 3 nodes |
 | Down | `kubectl scale ... --replicas=2` | `2/2`; three pods removed, the two left are on different nodes |
 
-With two nodes there is room for about four copies (see the CPU note below), so the MS5 recording
-scales 2 to 4 and back: [evidence/ms5-k8s](evidence/ms5-k8s/README.md). For a five-copy
-demonstration set `nodeCount: "3"` in `Pulumi.dev.yaml` and run `make k8s-up`.
+With two nodes there is room for three copies, so the MS5 recording scales 2 to 3 and back:
+[evidence/ms5-k8s](evidence/ms5-k8s/README.md). Measured on 2026-12-11 with two copies running:
+the nodes had 39m and 241m of CPU left to promise (GKE's own pods, including those of the Gateway
+and of logging and monitoring, take most of an `e2-medium`), and one copy asks for 150m. A fourth
+copy stayed `Pending` with "Insufficient cpu". For more copies set `nodeCount: "3"` in
+`Pulumi.dev.yaml` and run `make k8s-up`, or lower the CPU requests in `k8s/deployment.yaml`.
 
 ## If one copy fails
 
@@ -194,7 +197,7 @@ readiness probe then takes that pod out of the Service until it answers again.
 * **Spread over nodes.** `topologySpreadConstraints` prefers different nodes for the copies, so
   losing one node does not lose every copy.
 * **Two nodes, not three.** Three were for the MS4 demonstration (five copies on three machines).
-  Two run the default two copies on separate machines for a third less.
+  Two run the default two copies on separate machines for a third less, with room for one more.
 * **CPU request 100m.** With 250m the fifth pod stayed `Pending` ("Insufficient cpu"): an
   `e2-medium` node offers 940m and GKE's own pods already use 300 to 750m. An idle pod was
   measured at about 5m CPU and 260Mi with `kubectl top pods`. Each pod also carries the small
