@@ -125,7 +125,7 @@ cmd_cloudrun_off() {
 }
 
 cmd_cloudrun_on() {
-  [ "$(cloudrun_state)" != missing ] || die "there is no Cloud Run service $RUN_SERVICE (docs/deployment.md, one-time deployment)"
+  [ "$(cloudrun_state)" != missing ] || die "there is no Cloud Run service $RUN_SERVICE (docs/guides/deployment.md, one-time deployment)"
   local image
   image=$(release_ref)
   say "opening the Cloud Run site"

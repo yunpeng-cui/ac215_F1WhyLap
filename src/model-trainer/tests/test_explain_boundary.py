@@ -6,7 +6,7 @@ can enforce on its own. The explanation layer is given two snapshots and nothing
 tests hold it to that by constructing two futures and comparing what comes out of the past.
 
 The stronger form, a point-in-time join on `event_time` and `available_at`, belongs to whatever
-feeds snapshots in; it is written up in `docs/INTERPRETABILITY_DESIGN.md` and is not implemented
+feeds snapshots in; it is written up in `docs/design/INTERPRETABILITY_DESIGN.md` and is not implemented
 here. What is implemented is the property that makes that join worth doing: given the same
 prefix, this layer is deterministic.
 """

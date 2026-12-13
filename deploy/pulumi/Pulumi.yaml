@@ -1,5 +1,5 @@
 # Pulumi project: the Google Cloud resources of the Kubernetes deployment (the GKE cluster).
-# The app itself is deployed onto the cluster with kubectl from k8s/ (see docs/kubernetes.md).
+# The app itself is deployed onto the cluster with kubectl from k8s/ (see docs/guides/kubernetes.md).
 name: whylap-k8s
 description: GKE cluster for the WhyLap app
 runtime:

@@ -6,7 +6,7 @@ from* - and hands back the same object either way, so that `decompose` and every
 are written once.
 
 The three differ in how much work the answer takes, and the difference is the practical form of
-the argument in `docs/INTERPRETABILITY_DESIGN.md`:
+the argument in `docs/design/INTERPRETABILITY_DESIGN.md`:
 
     conditional logit   w_j * x_ij           read off the coefficients; exact by definition
     EBM                 f_j(x_ij)            read off the shape functions; exact by definition

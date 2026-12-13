@@ -106,7 +106,7 @@ def grid_from_classification(rows: list[dict]) -> dict[str, int]:
 
     Rows are `live_runner.qualifying_rows`, already sorted with unclassified cars last. An
     unclassified car goes to the back rather than to 0: grid 0 means a pit lane start, which is a
-    stewards' decision and not something to read into an empty qualifying row (docs/LIVE_RUNBOOK.md).
+    stewards' decision and not something to read into an empty qualifying row (docs/guides/LIVE_RUNBOOK.md).
     Penalties are not in this feed - which is why a hand-written override file wins over this.
     """
     grid: dict[str, int] = {}
@@ -134,7 +134,7 @@ def total_laps(circuit: str, table: dict[str, int]) -> int:
 class RunnerLock:
     """One runner per session.
 
-    Two runners publishing to the same session folder interleave their writes (docs/LIVE_RUNBOOK.md).
+    Two runners publishing to the same session folder interleave their writes (docs/guides/LIVE_RUNBOOK.md).
     On Cloud Run the lock is a small object in the data bucket, created only if absent
     (`ifGenerationMatch=0`), so of two racing runners exactly one sees its write succeed. On a
     laptop it is a file created with O_EXCL. Either way it carries a heartbeat, refreshed every

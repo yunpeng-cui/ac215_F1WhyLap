@@ -190,7 +190,7 @@ PRERACE_DESCRIPTIONS = {
     ),
     "lightgbm": ("LightGBM", "Gradient-boosted trees on twelve inputs, normalised within the race."),
     # prerace-v0.5 onwards: both of the above are calibrated before every race on their own earlier
-    # forecasts (a temperature), which is what lifted the ensemble; see docs/prerace-expanding.md
+    # forecasts (a temperature), which is what lifted the ensemble; see docs/modeling/prerace-expanding.md
     "ensemble": ("Ensemble", "Average of the conditional logit and LightGBM."),
 }
 LEGACY_PRERACE_FEATURES = {

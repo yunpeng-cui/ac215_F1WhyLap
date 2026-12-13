@@ -1,6 +1,6 @@
 """Refit the three live models in a job, when a race has finished and its data has settled.
 
-This is the cloud half of `docs/AUTO_RETRAIN.md`. It is deliberately thin: the fit it performs is
+This is the cloud half of `docs/design/AUTO_RETRAIN.md`. It is deliberately thin: the fit it performs is
 `live_runner.fit`, imported, not reimplemented. The laptop and the job therefore produce the same
 artifact from the same code, which is the whole of ADR-012 - a second implementation of the fit
 is how a live model starts quietly disagreeing with its own evaluation.
@@ -81,8 +81,11 @@ def race_brier(frame: pd.DataFrame, probabilities: np.ndarray) -> float:
     nothing about a race's length makes its prediction more important.
     """
     scored = pd.DataFrame(
-        {"Season": frame["Season"].to_numpy(), "Round": frame["Round"].to_numpy(),
-         "error": (probabilities - frame["won"].to_numpy()) ** 2}
+        {
+            "Season": frame["Season"].to_numpy(),
+            "Round": frame["Round"].to_numpy(),
+            "error": (probabilities - frame["won"].to_numpy()) ** 2,
+        }
     )
     return float(scored.groupby(["Season", "Round"])["error"].mean().mean())
 

@@ -1,6 +1,6 @@
 """Has a race finished *and settled*, so that training on it is safe?
 
-The chequered flag is not the signal. `docs/AUTO_RETRAIN.md` section 1 has the standing
+The chequered flag is not the signal. `docs/design/AUTO_RETRAIN.md` section 1 has the standing
 counter-example, and it is from our own data: at **2024 round 14** Russell led the final lap and
 Hamilton is the recorded winner, because Russell was disqualified for an underweight car hours
 afterwards. A job triggered at the flag would have learned that the car leading at the end does
@@ -83,7 +83,6 @@ def session_for_round(season: int, rnd: int) -> tuple[int, datetime] | None:
     and keys on the date for the same reason. Getting it wrong here would pair one race's session
     with another race's classification and report a disagreement that is really a mis-join.
     """
-    import httpx
     from collect_openf1 import ergast_rounds
 
     wanted = {date for date, number in ergast_rounds(season).items() if number == rnd}
@@ -103,7 +102,6 @@ def session_for_round(season: int, rnd: int) -> tuple[int, datetime] | None:
 
 def openf1_order(session_key: int) -> dict[int, str]:
     """position -> driver code, from OpenF1's own classification."""
-    import httpx
     result = httpx.get(f"{OPENF1}/session_result", params={"session_key": session_key}, timeout=40).json()
     drivers = httpx.get(f"{OPENF1}/drivers", params={"session_key": session_key}, timeout=40).json()
     code = {d["driver_number"]: str(d.get("name_acronym") or "") for d in drivers}
@@ -159,7 +157,9 @@ def check(season: int, rnd: int, settle_hours: int = SETTLE_HOURS, now: datetime
             False,
             f"the most recent race ended {waited:.1f}h ago; {settle_hours}h is required before "
             "an empty classification can be told from an agreed one",
-            season, rnd, session_key,
+            season,
+            rnd,
+            session_key,
         )
 
     one = openf1_order(session_key)
@@ -173,7 +173,9 @@ def check(season: int, rnd: int, settle_hours: int = SETTLE_HOURS, now: datetime
         return Verdict(
             False,
             "the two sources disagree, so the result is still moving: " + "; ".join(differs[:3]),
-            season, rnd, session_key,
+            season,
+            rnd,
+            session_key,
         )
     return Verdict(True, f"both sources agree on the top {COMPARE_TOP}", season, rnd, session_key)
 

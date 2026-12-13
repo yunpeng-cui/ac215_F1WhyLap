@@ -5,7 +5,7 @@
 #   _ACTION=down   -> make k8s-down   (deletes all of it; deleting what is already gone does nothing)
 #   _IMAGE         -> the image to run (optional; default: the one tagged `release`)
 #
-# Exactly the Makefile targets people run by hand (docs/kubernetes.md), so there is one way to
+# Exactly the Makefile targets people run by hand (docs/guides/kubernetes.md), so there is one way to
 # deploy and this file only supplies the tools a laptop would have: gcloud, kubectl, the GKE login
 # plugin, make, uv and pulumi. It is run by the Cloud Build trigger `whylap-k8s`.
 #

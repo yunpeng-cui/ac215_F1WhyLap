@@ -17,7 +17,7 @@ start time again when it wakes - see `live_runner.auto`), while running this job
 creates nothing new. Cloud Tasks refuses a name it has already seen.
 
 Only Races. Sprints, qualifying and practice are skipped: the in-race model is trained on Grands
-Prix, and practice carries reserve drivers the model cannot identify (docs/LIVE_RUNBOOK.md).
+Prix, and practice carries reserve drivers the model cannot identify (docs/guides/LIVE_RUNBOOK.md).
 
 Usage:
     python scripts/live_planner.py                 # plan the next 8 days

@@ -16,7 +16,7 @@ merge to main
 GKE site:  https://whylap.endpoints.ac215-f1whylap.cloud.goog   (the same after every k8s-up)
 ```
 
-How it works and why: [docs/deployment.md](../docs/deployment.md) and [docs/kubernetes.md](../docs/kubernetes.md).
+How it works and why: [docs/guides/deployment.md](../docs/guides/deployment.md) and [docs/guides/kubernetes.md](../docs/guides/kubernetes.md).
 
 **Who:** an **Owner** of `ac215-f1whylap` (steps 3 to 5 set permissions). **How long:** about 15
 minutes, plus up to an hour of waiting for the first certificate. **Claude has no access to any of
@@ -218,7 +218,7 @@ make k8s-down                  # when done: the cluster costs about $2.50 a day 
 | Setup (steps 1 to 7), the name, the certificate, the sign-in | $0 |
 | A deploy | two Cloud Build runs, about 10 minutes together, inside the free 2,500 build-minutes a month |
 | Cloud Run, on and idle | $0 (it scales to zero). Off: $0 as well, and no request can reach it |
-| GKE, while a cluster exists | about $2.50 a day ([docs/kubernetes.md](../docs/kubernetes.md), cost) |
+| GKE, while a cluster exists | about $2.50 a day ([docs/guides/kubernetes.md](../docs/guides/kubernetes.md), cost) |
 | GKE, down | $0 |
 
 ## When something goes wrong

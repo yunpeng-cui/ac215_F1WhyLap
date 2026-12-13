@@ -13,7 +13,7 @@ const apiDir = path.join(repoRoot, 'src', 'api-service')
 // a shape that is never shipped, and would hide anything the production build does differently
 // from the dev transform, which is where a bundler problem actually lives.
 //
-// Not port 8000: the local API in `docs/demo.md` uses that one, and a stale process already
+// Not port 8000: the local API in `docs/guides/demo.md` uses that one, and a stale process already
 // listening there is exactly the thing these tests must not quietly be run against.
 const PORT = Number(process.env.WHYLAP_E2E_PORT || 8111)
 const BASE_URL = `http://127.0.0.1:${PORT}`

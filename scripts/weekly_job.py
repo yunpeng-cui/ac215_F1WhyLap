@@ -27,7 +27,7 @@ is worth more than one that silently reaches back to the previous race.
 With `--out-prefix` the fitted bundle is copied to `<prefix>/<season>-<round>/`, which is a plain
 GCS path and **not** what the deployed service reads. The service gets its bundle from
 `data/artifacts/inrace-live.dvc`, whose md5 only changes in a commit - so promoting a candidate is
-a person's edit with a diff and a review, exactly as section 5 of `docs/AUTO_RETRAIN.md` asks, and
+a person's edit with a diff and a review, exactly as section 5 of `docs/design/AUTO_RETRAIN.md` asks, and
 no job here can change what the product tells a viewer.
 
 The directory is named for the race this run was *about*, not for the cut `retrain_job` derived.
@@ -269,7 +269,7 @@ def main() -> int:
         # The newest `--catch-up` finished races, oldest first, rather than the newest alone.
         # `collect_job` reports and skips one that is already in the table, so the ones already
         # collected cost a check each and any race an earlier week declined is offered again.
-        due = finished[-args.catch_up:] if args.catch_up > 0 else finished
+        due = finished[-args.catch_up :] if args.catch_up > 0 else finished
         log_event(
             "races_selected",
             f"[weekly] {args.season} rounds {due[0][0]}-{due[-1][0]} are on the calendar and "

@@ -17,7 +17,6 @@ import time
 from pathlib import Path
 
 import pandas as pd
-
 from provenance import code_state, sha256
 
 PRESETS = {
@@ -34,11 +33,17 @@ PRESETS = {
             "early_stopping_rounds": 20,
         },
     },
-    # Validation-best LightGBM in docs/EXPERIMENTS.md: F0+F1+F2, 100 trees, monotone.
+    # Validation-best LightGBM in docs/modeling/EXPERIMENTS.md: F0+F1+F2, 100 trees, monotone.
     "lightgbm-f0f1f2": {
         "model": "lightgbm",
         "features": ("F1", "F2"),
-        "params": {"n_estimators": 100, "num_leaves": 31, "min_child_samples": 1120, "reg_lambda": 1.0, "monotone": True},
+        "params": {
+            "n_estimators": 100,
+            "num_leaves": 31,
+            "min_child_samples": 1120,
+            "reg_lambda": 1.0,
+            "monotone": True,
+        },
     },
     # Deployment F0+F1 LightGBM. Used only to prove this exporter reproduces the frozen artifact.
     "lightgbm-f0f1": {
@@ -95,7 +100,12 @@ def main() -> None:
         test["win_prob"] = normalise(test, raw, 1)
         chunks.append(test[SNAPSHOT + ["DriverId", "win_prob"]])
         fits.append(
-            {"season": args.season, "round": round_, "train_races": train_races, "seconds": time.perf_counter() - before}
+            {
+                "season": args.season,
+                "round": round_,
+                "train_races": train_races,
+                "seconds": time.perf_counter() - before,
+            }
         )
 
     args.out.mkdir(parents=True, exist_ok=True)
@@ -124,7 +134,10 @@ def main() -> None:
         "seconds": time.perf_counter() - started,
     }
     (args.out / "manifest.json").write_text(json.dumps(manifest, indent=2), encoding="utf-8")
-    print(json.dumps({k: manifest[k] for k in ("preset", "rounds", "predictions_sha256", "seconds")}, indent=2), flush=True)
+    print(
+        json.dumps({k: manifest[k] for k in ("preset", "rounds", "predictions_sha256", "seconds")}, indent=2),
+        flush=True,
+    )
 
 
 if __name__ == "__main__":

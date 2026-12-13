@@ -3,7 +3,7 @@
 // two classic React hook rules. eslint-plugin-react-hooks v7's `recommended` preset also turns on
 // the React Compiler rules (refs, set-state-in-effect, immutability, ...). This app does not use
 // the React Compiler, and satisfying those rules means restructuring the replay/live pages, so
-// they are left off for now - see docs/CI_CHANGELOG.md.
+// they are left off for now.
 import js from '@eslint/js'
 import globals from 'globals'
 import reactHooks from 'eslint-plugin-react-hooks'

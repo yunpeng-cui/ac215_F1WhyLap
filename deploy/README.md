@@ -104,7 +104,7 @@ evaluates itself on. The bundle it fits is copied to
 `gs://ac215-f1whylap-data/candidates/<season>-<round>/` next to the `gate.json` that let it
 through and the two DVC pointers naming the data it was fitted on. The service reads the bundle
 named by `data/artifacts/inrace-live.dvc`, whose md5 changes only in a commit - so promoting a
-candidate is a person's edit with a diff, which is what section 5 of `docs/AUTO_RETRAIN.md` asks
+candidate is a person's edit with a diff, which is what section 5 of `docs/design/AUTO_RETRAIN.md` asks
 for and the reason no token for this repository is anywhere in the job.
 
 The number in `gate.json` is scored on a fixed 2024 period that the new bundle was fitted on, so

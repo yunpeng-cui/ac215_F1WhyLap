@@ -8,7 +8,7 @@
 swagger: "2.0"
 info:
   title: WhyLap on GKE (DNS name only)
-  description: Publishes the DNS record of the WhyLap site on GKE. See docs/kubernetes.md.
+  description: Publishes the DNS record of the WhyLap site on GKE. See docs/guides/kubernetes.md.
   version: "1.0.0"
 host: "__HOST__"
 x-google-endpoints:

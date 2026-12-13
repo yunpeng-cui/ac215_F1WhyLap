@@ -9,12 +9,12 @@ credentials never are (the demo password is passed as `$WHYLAP_DEMO_PASSWORD`).
 
 | | |
 |---|---|
-| [screenshots/wandb_run.png](screenshots/wandb_run.png) | training runs tracked in Weights & Biases: the three released configurations (conditional logit, EBM, LightGBM), each refit before every one of the 24 validation races of 2024, side by side with their config and Brier scores |
-| [screenshots/wandb_prerace.png](screenshots/wandb_prerace.png) | a pre-race training run tracked in W&B (`train.py`, project `whylap-prerace`): metrics for every split and method, calibration table, model artifact |
-| [screenshots/wandb_prerace_calibration.png](screenshots/wandb_prerace_calibration.png) | the same run's calibration table in W&B (validation, original model): predicted vs observed win rate per probability bin |
-| [screenshots/cloud_run_prerace_checks.png](screenshots/cloud_run_prerace_checks.png) | the deployed service after the pre-race and monitoring merges: a pre-race forecast with its SHAP factors, `/api/checks` (every served model re-scored against real results, all ok), an in-race explanation |
-| [screenshots/vertex_jobs.png](screenshots/vertex_jobs.png) | training on Vertex AI: the one-off `whylap-train-once` job, its configuration, state `JOB_STATE_SUCCEEDED` and its Cloud Logging output (start → three models fitted → done in 102 s) |
-| [screenshots/cloud_run_curl.png](screenshots/cloud_run_curl.png) | the deployed Cloud Run service answering curl calls (health, catalog, pre-race forecast, a lap's probabilities, Race Agent status; 401 without credentials) |
+| [wandb_run.png](ms3-cloud/screenshots/wandb_run.png) | training runs tracked in Weights & Biases: the three released configurations (conditional logit, EBM, LightGBM), each refit before every one of the 24 validation races of 2024, side by side with their config and Brier scores |
+| [wandb_prerace.png](ms3-prerace/screenshots/wandb_prerace.png) | a pre-race training run tracked in W&B (`train.py`, project `whylap-prerace`): metrics for every split and method, calibration table, model artifact |
+| [wandb_prerace_calibration.png](ms3-prerace/screenshots/wandb_prerace_calibration.png) | the same run's calibration table in W&B (validation, original model): predicted vs observed win rate per probability bin |
+| [cloud_run_prerace_checks.png](ms3-prerace/screenshots/cloud_run_prerace_checks.png) | the deployed service after the pre-race and monitoring merges: a pre-race forecast with its SHAP factors, `/api/checks` (every served model re-scored against real results, all ok), an in-race explanation |
+| [vertex_jobs.png](ms3-cloud/screenshots/vertex_jobs.png) | training on Vertex AI: the one-off `whylap-train-once` job, its configuration, state `JOB_STATE_SUCCEEDED` and its Cloud Logging output (start → three models fitted → done in 102 s) |
+| [cloud_run_curl.png](ms3-cloud/screenshots/cloud_run_curl.png) | the deployed Cloud Run service answering curl calls (health, catalog, pre-race forecast, a lap's probabilities, Race Agent status; 401 without credentials) |
 | [ms3-shap-pipeline/screenshots/](ms3-shap-pipeline/screenshots/) | the app: ML-familiarity setting, the Why panel with SHAP bars, commentary, pre-race SHAP, Monaco explained by LightGBM |
 
 ## Logs
@@ -48,3 +48,12 @@ credentials never are (the demo password is passed as `$WHYLAP_DEMO_PASSWORD`).
 | [ms4-testing/](ms4-testing/README.md) | the automated testing deliverable: every suite with its counts, the three levels run apart by marker, per-package coverage against the 50% floor, the Playwright browser suite, the CI runs, and a green run that tested nothing |
 | [ms4-k8s/](ms4-k8s/) | the Kubernetes deliverable: deploy, scale up and down, self-healing, container restart, one-command up and down |
 | [ms4-integration/](ms4-integration/README.md) | the one-command local start on a fresh clone (`make up`), the app checked through the frontend, compose profiles, every image building, screenshots of the locally started app |
+
+## MS5
+
+| Folder | Shows |
+|---|---|
+| [ms5-k8s/](ms5-k8s/README.md) | the app on GKE on its fixed HTTPS address, scaling by hand from 2 to 3 pods and back with the commands and screenshots, and a merge to `main` deployed to Cloud Run and to the cluster by GitHub Actions |
+| [ms5-testing/](ms5-testing/README.md) | a green run of the `tests` workflow on `main`: every job, the tests passed and the coverage per package against the 70% floor, the API integration suite |
+| [ms5-prerace-nn/](ms5-prerace-nn/README.md) | a pre-race experiment from the MS5 period: a neural conditional logit, tried against the served models and not adopted |
+| [ms5-ml-workflow/](ms5-ml-workflow/README.md) | the weekly retraining loop in the cloud: the schedule, the last five Vertex AI runs, a quality gate that passed and one that refused a model |

@@ -1,0 +1,17 @@
+{
+  "period": 2024,
+  "inSample": true,
+  "note": "a tripwire for a broken pipeline, not a performance estimate",
+  "threshold": 0.05,
+  "new": {
+    "condlogit": 0.018452273530456868,
+    "lightgbm": 0.02203547947298975,
+    "ebm": 0.021069019797470733
+  },
+  "incumbent": {
+    "condlogit": 0.018338045185756987,
+    "lightgbm": 0.022228450358308397,
+    "ebm": 0.021471904476390278
+  },
+  "passed": true
+}

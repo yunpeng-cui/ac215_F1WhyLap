@@ -4,7 +4,7 @@ Produced by running the suites on `sia/ms4-testing`. Each log carries the comman
 commit it was produced at. Commits made after a log was captured touch workflow comments and
 documentation only, not code under test.
 
-The deliverable itself is described in [`docs/TESTING.md`](../../TESTING.md); this folder is the
+The deliverable itself is described in [`docs/guides/TESTING.md`](../../guides/TESTING.md); this folder is the
 proof that it runs.
 
 ## Logs
@@ -32,4 +32,4 @@ green tick. Both jobs now say in the run summary which branch they took.
 
 **Coverage differs between this laptop and the runner, and the runner is right.** `data-collector`
 reads 55.7% here and 53.6% in CI; the 19 statements are credential-loading branches that execute
-only because an untracked `.env` exists locally. `docs/TESTING.md` quotes the CI figures.
+only because an untracked `.env` exists locally. `docs/guides/TESTING.md` quotes the CI figures.

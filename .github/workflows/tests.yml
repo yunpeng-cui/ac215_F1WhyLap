@@ -199,7 +199,7 @@ jobs:
   # collector suites, because that is whose environment the code imports - so they already run in
   # `packages`. This job runs them once more with coverage measured on scripts/ itself and puts the
   # figure in the run summary. Reported, not enforced: most of scripts/ is one-off operator tooling
-  # (backfills, comparisons, publishing by hand), listed module by module in docs/TESTING.md.
+  # (backfills, comparisons, publishing by hand), listed module by module in docs/guides/TESTING.md.
   scripts:
     name: scripts (retrain + live-automation images)
     runs-on: ubuntu-latest
@@ -253,7 +253,7 @@ jobs:
   #
   # Restoring them needs read access to the GCS bucket. With the secret set, the full suite runs;
   # without it this job is skipped outright rather than running a crippled version that reports a
-  # coverage number for a third of the service. `docs/TESTING.md` says what to add.
+  # coverage number for a third of the service. `docs/guides/TESTING.md` says what to add.
   api:
     name: api-service
     runs-on: ubuntu-latest
@@ -265,7 +265,7 @@ jobs:
         id: creds
         # Through the environment, never into the script text. `${{ secrets.X }}` interpolates
         # literally, and a service-account key has a value with spaces in it:
-        #     "private_key": "-----BEGIN PRIVATE KEY----- ... -----END PRIVATE KEY-----"
+        #     "private_key": "<PEM header line> ... <PEM footer line>"   (both lines are several words)
         # Inlined into `if [ -n "..." ]` the shell re-pairs the JSON's quotes, those spaces end
         # up outside them, and `[` is handed a dozen words: `[: too many arguments`. That is a
         # false condition, so the else branch ran and the step exited 0 reporting "no
@@ -279,7 +279,7 @@ jobs:
           else
             echo "available=false" >> "$GITHUB_OUTPUT"
             echo "::warning title=API tests skipped::GCP_SA_KEY is not set, so the DVC artifacts \
-            cannot be restored and the api-service suite cannot run. See docs/TESTING.md."
+            cannot be restored and the api-service suite cannot run. See docs/guides/TESTING.md."
           fi
 
       - uses: astral-sh/setup-uv@v5
@@ -384,7 +384,7 @@ jobs:
         id: creds
         # Through the environment, never into the script text. `${{ secrets.X }}` interpolates
         # literally, and a service-account key has a value with spaces in it:
-        #     "private_key": "-----BEGIN PRIVATE KEY----- ... -----END PRIVATE KEY-----"
+        #     "private_key": "<PEM header line> ... <PEM footer line>"   (both lines are several words)
         # Inlined into `if [ -n "..." ]` the shell re-pairs the JSON's quotes, those spaces end
         # up outside them, and `[` is handed a dozen words: `[: too many arguments`. That is a
         # false condition, so the else branch ran and the step exited 0 reporting "no
@@ -397,7 +397,7 @@ jobs:
             echo "available=true" >> "$GITHUB_OUTPUT"
           else
             echo "available=false" >> "$GITHUB_OUTPUT"
-            echo "::warning title=E2E skipped::GCP_SA_KEY is not set, so the DVC artifacts             cannot be restored and the browser suite has no race to replay. See docs/TESTING.md."
+            echo "::warning title=E2E skipped::GCP_SA_KEY is not set, so the DVC artifacts             cannot be restored and the browser suite has no race to replay. See docs/guides/TESTING.md."
           fi
 
       - uses: actions/setup-node@v4
