@@ -124,17 +124,23 @@ uses the promoted bundle once the image is rebuilt (`cloudbuild.retrain.yaml`, t
 
 ## 5. One-time setup
 
-The weekly schedule is already live (`deploy/README.md`). The code-change trigger needs, once:
+The weekly schedule is already live (`deploy/README.md`). The code-change trigger was switched on
+on 2026-12-13 with the steps below; its first full run is recorded in
+[docs/evidence/ms5-ml-workflow](../evidence/ms5-ml-workflow/README.md). In a new project it needs, once:
 
 ```bash
 PROJECT=ac215-f1whylap; REGION=us-east1
 DEPLOY_SA=whylap-gh-deployer@$PROJECT.iam.gserviceaccount.com
 
 # 1. A Cloud Build trigger for the training image, like the existing whylap-k8s one: GitHub,
-#    a branch pattern no branch has, so it only runs when started by name.
+#    a branch pattern no branch has, so it only runs when started by name. It builds as the
+#    account whylap-main-deploy already builds as (it can push to the `whylap` image repository,
+#    and the GitHub deployer may already act as it).
+BUILD_AS=$(gcloud builds triggers describe whylap-main-deploy --region $REGION --format='value(serviceAccount)')
 gcloud builds triggers create github --name whylap-retrain --region $REGION \
-  --repository projects/$PROJECT/locations/$REGION/connections/<connection>/repositories/<repo> \
-  --branch-pattern '^never$' --build-config cloudbuild.retrain.yaml
+  --repo-owner yunpeng-cui --repo-name ac215_F1WhyLap \
+  --branch-pattern '^only-started-by-github-actions$' --build-config cloudbuild.retrain.yaml \
+  --service-account "$BUILD_AS"
 
 # 2. Let the GitHub deployer start Vertex jobs, read candidates, and move the `loop` tag.
 for role in roles/aiplatform.user roles/artifactregistry.writer; do
@@ -142,14 +148,19 @@ for role in roles/aiplatform.user roles/artifactregistry.writer; do
 done
 gcloud storage buckets add-iam-policy-binding gs://ac215-f1whylap-data \
   --member serviceAccount:$DEPLOY_SA --role roles/storage.objectViewer
+# Moving `loop` deletes the old tag first, which `writer` may not do. On the one repository only:
+gcloud artifacts repositories add-iam-policy-binding whylap --location $REGION \
+  --member serviceAccount:$DEPLOY_SA --role roles/artifactregistry.repoAdmin
 ```
 
-3. Repository variable `WHYLAP_RETRAIN_ON_CODE=true` (Settings -> Secrets and variables ->
-   Actions -> Variables). Optional: `GCP_RETRAIN_SERVICE_ACCOUNT`, the identity the Vertex job runs
+3. Repository variable `WHYLAP_RETRAIN_ON_CODE=true` (`gh variable set WHYLAP_RETRAIN_ON_CODE --body true`,
+   or Settings -> Secrets and variables -> Actions -> Variables). Optional: `GCP_RETRAIN_SERVICE_ACCOUNT`, the identity the Vertex job runs
    as (the weekly job uses the default; set this if the deployer must `actAs` a specific one, and
    grant it `roles/iam.serviceAccountUser` on that account).
 
-Until step 3 is done, `retrain.yml` runs the trainer tests and reports "NOT SET UP".
+Without step 3, `retrain.yml` runs the trainer tests and reports "NOT SET UP"; setting the variable
+to anything but `true` switches the trigger off again.
+To run it without a code change: `gh workflow run retrain --ref main`.
 
 ## 6. Where to look
 
