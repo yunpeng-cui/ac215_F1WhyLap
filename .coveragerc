@@ -16,6 +16,8 @@ omit =
     */tests/*
     */test_*.py
     */conftest.py
+    # The API's HTTP integration suite and its synthetic data builder (src/api-service/integration_tests)
+    */integration_tests/*
     */.venv/*
     */site-packages/*
     # Generated or vendored

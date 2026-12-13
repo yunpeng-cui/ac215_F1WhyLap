@@ -199,6 +199,51 @@ export function lapCrossings(manifest, buffer, driverIndex) {
   return out
 }
 
+/**
+ * Race time the replay clock moves to when lap `lap` is stepped to, or null if that lap's
+ * completion has not been read out of the positions yet.
+ *
+ * Half-way into the following lap rather than on the line: at the instant the car crosses, every
+ * car behind is still on the previous lap and the map would mark the whole field as lapped. The
+ * counter is unaffected - it changes only at the next crossing. Never past what has been fetched.
+ */
+export function lapSeekTime(crossings, lap, loadedS) {
+  const crossed = crossings[lap - 1]
+  if (crossed == null) return null
+  const next = crossings[lap]
+  const into = next != null ? (next - crossed) / 2 : 40
+  return Math.min(crossed + into, loadedS)
+}
+
+/**
+ * Fetch positions forward until lap `lap` and the one after it have been read out of car
+ * `driverIndex`'s trace, or the recording ends.
+ *
+ * Stepping laps while paused can move the target well past the lookahead the playhead keeps
+ * fetched, and the crossing it needs does not exist until the positions through it do. Only ever
+ * fetches up to the lap asked for plus one lap, as playing there would have. `stale()` is checked
+ * after every await so a newer request supersedes this one. Resolves with the crossings found, or
+ * null if superseded.
+ */
+export async function revealThroughLap(manifest, buffer, lap, { driverIndex = 0, chunkS = 300, stale = () => false } = {}) {
+  let crossings = lapCrossings(manifest, buffer, driverIndex)
+  const end = buffer.limit ?? buffer.manifest.samples
+  while (crossings.length <= lap && buffer.loaded < end) {
+    const before = buffer.loaded
+    // How much to ask for in one request, from the median lap already revealed: a long skip is a
+    // few requests rather than one per five minutes of race. Sizing only - the clock is placed
+    // from the crossings themselves, and an underestimate just means one more pass.
+    const durations = crossings.slice(1).map((t, i) => t - crossings[i]).sort((a, b) => a - b)
+    const typical = durations.length ? durations[Math.floor(durations.length / 2)] : 0
+    const wantS = Math.max(chunkS, (lap + 1 - crossings.length) * typical)
+    await buffer.ensure(buffer.loadedS, wantS, wantS)
+    if (stale()) return null
+    if (buffer.loaded === before) break
+    crossings = lapCrossings(manifest, buffer, driverIndex)
+  }
+  return crossings
+}
+
 /** Race time formatted as h:mm:ss. */
 export function clock(seconds) {
   const total = Math.max(0, Math.round(seconds))

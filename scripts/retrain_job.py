@@ -277,7 +277,7 @@ def resolve_auto(args) -> tuple[int, int, str] | None:
     # `--refit` lifts that: when the *code* changed, the same cut fitted again is a different
     # bundle, and refitting it is the point (.github/workflows/retrain.yml).
     cut = already_trained_to(args.incumbent)
-    if cut == (args.auto, newest + 1) and not args.refit:
+    if cut == (args.auto, newest + 1) and not getattr(args, "refit", False):
         log_event(
             "nothing_to_do",
             f"[retrain] the bundle in place was already fitted before {cut[0]} round {cut[1]}; "

@@ -173,8 +173,12 @@ def build(
 
     # Grid 0 means a pit lane start; the processor puts those cars at the back of the field.
     starters = int(entry["GridPosition"].notna().sum())
-    entry["PitLaneStart"] = (entry["GridPosition"] == 0).astype(int)
-    entry.loc[entry["GridPosition"] == 0, "GridPosition"] = starters
+    # `fillna(False)`: a car missing from the grid has GridPosition <NA>, and comparing <NA> with 0
+    # is <NA> rather than False. Without it, one missing car crashed the whole build with
+    # "cannot convert NA to integer" instead of reaching the `noGridPosition` warning below.
+    pit_lane = (entry["GridPosition"] == 0).fillna(False).astype(bool)
+    entry["PitLaneStart"] = pit_lane.astype(int)
+    entry.loc[pit_lane, "GridPosition"] = starters
 
     entry = entry.merge(quali_gaps(season, rnd, drivers_raw), on="Driver", how="left")
     entry = entry.merge(team_form(season, rnd, drivers_raw), on="TeamId", how="left")
