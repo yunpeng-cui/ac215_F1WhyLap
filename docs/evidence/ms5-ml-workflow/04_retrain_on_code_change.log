@@ -1,0 +1,196 @@
+Sun Dec 13 22:55:53 UTC 2026
+$ gh run view 49173395857
+
+✓ main retrain yunpeng-cui/ac215_F1WhyLap#12 · 49173395857
+Triggered via workflow_dispatch about 20 minutes ago
+
+JOBS
+✓ trainer tests in 30s (ID 151269212640)
+✓ build, retrain, gate, promote in 9m31s (ID 151269403439)
+
+ANNOTATIONS
+! Node.js 20 is deprecated. The following actions target Node.js 20 but are being forced to run on Node.js 24: actions/checkout@v4, astral-sh/setup-uv@v5. For more information see: https://github.blog/changelog/2025-09-19-deprecation-of-node-20-on-github-actions-runners/
+trainer tests: .github#2
+
+! Node.js 20 is deprecated. The following actions target Node.js 20 but are being forced to run on Node.js 24: actions/checkout@v4, google-github-actions/auth@v2, google-github-actions/setup-gcloud@v2. For more information see: https://github.blog/changelog/2025-09-19-deprecation-of-node-20-on-github-actions-runners/
+build, retrain, gate, promote: .github#2
+
+
+For more information about a job, try: gh run view --job=<job-id>
+View this run on GitHub: https://github.com/yunpeng-cui/ac215_F1WhyLap/actions/runs/49173395857
+
+$ gh run view 49173395857 --log   (retrain, gate and promote steps)
+2026-12-13T22:39:05.4422305Z ##[group]Run image="$IMAGE_REPO:$TAG"
+2026-12-13T22:39:05.4422697Z ^[[36;1mimage="$IMAGE_REPO:$TAG"^[[0m
+2026-12-13T22:39:05.4422977Z ^[[36;1mcandidate="code-$TAG"^[[0m
+2026-12-13T22:39:05.4423400Z ^[[36;1mcat > job.yaml <<EOF^[[0m
+2026-12-13T22:39:05.4423663Z ^[[36;1mworkerPoolSpecs:^[[0m
+2026-12-13T22:39:05.4423962Z ^[[36;1m  - machineSpec: { machineType: n1-standard-4 }^[[0m
+2026-12-13T22:39:05.4424300Z ^[[36;1m    replicaCount: 1^[[0m
+2026-12-13T22:39:05.4424548Z ^[[36;1m    containerSpec:^[[0m
+2026-12-13T22:39:05.4425166Z ^[[36;1m      imageUri: $image^[[0m
+2026-12-13T22:39:05.4425488Z ^[[36;1m      command: ["python", "scripts/weekly_job.py"]^[[0m
+2026-12-13T22:39:05.4426028Z ^[[36;1m      args: ["--season", "$SEASON", "--out-prefix", "$CANDIDATES", "--refit", "--candidate-name", "$candidate"]^[[0m
+2026-12-13T22:39:05.4426512Z ^[[36;1mEOF^[[0m
+2026-12-13T22:39:05.4426708Z ^[[36;1mextra=()^[[0m
+2026-12-13T22:39:05.4426980Z ^[[36;1m[ -z "$JOB_SA" ] || extra+=(--service-account "$JOB_SA")^[[0m
+2026-12-13T22:39:05.4427498Z ^[[36;1mname=$(gcloud ai custom-jobs create --project "$WHYLAP_PROJECT" --region "$WHYLAP_REGION" \^[[0m
+2026-12-13T22:39:05.4428239Z ^[[36;1m  --display-name "whylap-retrain-code-$TAG" --config job.yaml "${extra[@]}" --format='value(name)')^[[0m
+2026-12-13T22:39:05.4428739Z ^[[36;1mecho "started $name"^[[0m
+2026-12-13T22:39:05.4429081Z ^[[36;1mecho "candidate=$CANDIDATES/$candidate/" >> "$GITHUB_OUTPUT"^[[0m
+2026-12-13T22:39:05.4429434Z ^[[36;1mstate=""^[[0m
+2026-12-13T22:39:05.4429740Z ^[[36;1mfor _ in $(seq 240); do  # 60 minutes; the fit itself is ~2-3 minutes^[[0m
+2026-12-13T22:39:05.4430300Z ^[[36;1m  state=$(gcloud ai custom-jobs describe "$name" --region "$WHYLAP_REGION" --format='value(state)')^[[0m
+2026-12-13T22:39:05.4430788Z ^[[36;1m  case "$state" in^[[0m
+2026-12-13T22:39:05.4431203Z ^[[36;1m    JOB_STATE_SUCCEEDED|JOB_STATE_FAILED|JOB_STATE_CANCELLED|JOB_STATE_EXPIRED) break ;;^[[0m
+2026-12-13T22:39:05.4431645Z ^[[36;1m  esac^[[0m
+2026-12-13T22:39:05.4431844Z ^[[36;1m  sleep 15^[[0m
+2026-12-13T22:39:05.4432052Z ^[[36;1mdone^[[0m
+2026-12-13T22:39:05.4432291Z ^[[36;1mecho "state=$state" >> "$GITHUB_OUTPUT"^[[0m
+2026-12-13T22:39:05.4432605Z ^[[36;1mecho "job $name finished: $state"^[[0m
+2026-12-13T22:39:05.4433224Z ^[[36;1m[ "$state" = JOB_STATE_SUCCEEDED ] || { echo "::error::the retrain job ended $state: gate failed or the run broke; \`loop\` is unchanged"; exit 1; }^[[0m
+2026-12-13T22:39:05.4466150Z shell: /usr/bin/bash -e {0}
+2026-12-13T22:39:05.4466415Z env:
+2026-12-13T22:39:05.4466631Z   WHYLAP_PROJECT: ac215-f1whylap
+2026-12-13T22:39:05.4466896Z   WHYLAP_REGION: us-east1
+2026-12-13T22:39:05.4467240Z   IMAGE_REPO: us-east1-docker.pkg.dev/ac215-f1whylap/whylap/retrain
+2026-12-13T22:39:05.4467675Z   CANDIDATES: gs://ac215-f1whylap-data/candidates
+2026-12-13T22:39:05.4467982Z   SEASON: 2026
+2026-12-13T22:39:05.4468213Z   SHA: a7cf05f8d2736c7303a4e716bc1294c49f4c12c8
+2026-12-13T22:39:05.4468782Z   CLOUDSDK_AUTH_CREDENTIAL_FILE_OVERRIDE: /home/runner/work/ac215_F1WhyLap/ac215_F1WhyLap/gha-creds-dfe731924e70956e.json
+2026-12-13T22:39:05.4469592Z   GOOGLE_APPLICATION_CREDENTIALS: /home/runner/work/ac215_F1WhyLap/ac215_F1WhyLap/gha-creds-dfe731924e70956e.json
+2026-12-13T22:39:05.4470335Z   GOOGLE_GHA_CREDS_PATH: /home/runner/work/ac215_F1WhyLap/ac215_F1WhyLap/gha-creds-dfe731924e70956e.json
+2026-12-13T22:39:05.4470832Z   CLOUDSDK_CORE_PROJECT: ac215-f1whylap
+2026-12-13T22:39:05.4471115Z   CLOUDSDK_PROJECT: ac215-f1whylap
+2026-12-13T22:39:05.4471375Z   GCLOUD_PROJECT: ac215-f1whylap
+2026-12-13T22:39:05.4471623Z   GCP_PROJECT: ac215-f1whylap
+2026-12-13T22:39:05.4471894Z   GOOGLE_CLOUD_PROJECT: ac215-f1whylap
+2026-12-13T22:39:05.4472233Z   CLOUDSDK_METRICS_ENVIRONMENT: github-actions-setup-gcloud
+2026-12-13T22:39:05.4472610Z   CLOUDSDK_METRICS_ENVIRONMENT_VERSION: 2.2.1
+2026-12-13T22:39:05.4472903Z   TAG: a7cf05f
+2026-12-13T22:39:05.4473092Z   JOB_SA:
+2026-12-13T22:39:05.4473276Z ##[endgroup]
+2026-12-13T22:39:06.1730023Z Using endpoint [https://us-east1-aiplatform.googleapis.com/]
+2026-12-13T22:39:06.5746171Z CustomJob [projects/533259670870/locations/us-east1/customJobs/1771540487656701952] is submitted successfully.
+2026-12-13T22:39:06.5747835Z
+2026-12-13T22:39:06.5748658Z Your job is still active. You may view the status of your job with the command
+2026-12-13T22:39:06.5749818Z
+2026-12-13T22:39:06.5750650Z   $ gcloud ai custom-jobs describe projects/533259670870/locations/us-east1/customJobs/1771540487656701952
+2026-12-13T22:39:06.5751596Z
+2026-12-13T22:39:06.5752025Z or continue streaming the logs with the command
+2026-12-13T22:39:06.5752614Z
+2026-12-13T22:39:06.5753396Z   $ gcloud ai custom-jobs stream-logs projects/533259670870/locations/us-east1/customJobs/1771540487656701952
+2026-12-13T22:39:06.7570211Z started projects/533259670870/locations/us-east1/customJobs/1771540487656701952
+2026-12-13T22:39:07.6483212Z Using endpoint [https://us-east1-aiplatform.googleapis.com/]
+2026-12-13T22:39:23.5835839Z Using endpoint [https://us-east1-aiplatform.googleapis.com/]
+2026-12-13T22:39:39.5428770Z Using endpoint [https://us-east1-aiplatform.googleapis.com/]
+2026-12-13T22:39:55.4747642Z Using endpoint [https://us-east1-aiplatform.googleapis.com/]
+2026-12-13T22:40:11.4219677Z Using endpoint [https://us-east1-aiplatform.googleapis.com/]
+2026-12-13T22:40:27.3494395Z Using endpoint [https://us-east1-aiplatform.googleapis.com/]
+2026-12-13T22:40:43.3041369Z Using endpoint [https://us-east1-aiplatform.googleapis.com/]
+2026-12-13T22:40:59.2763995Z Using endpoint [https://us-east1-aiplatform.googleapis.com/]
+2026-12-13T22:41:15.1825234Z Using endpoint [https://us-east1-aiplatform.googleapis.com/]
+2026-12-13T22:41:31.1414528Z Using endpoint [https://us-east1-aiplatform.googleapis.com/]
+2026-12-13T22:41:47.0134212Z Using endpoint [https://us-east1-aiplatform.googleapis.com/]
+2026-12-13T22:42:02.9015170Z Using endpoint [https://us-east1-aiplatform.googleapis.com/]
+2026-12-13T22:42:18.8769696Z Using endpoint [https://us-east1-aiplatform.googleapis.com/]
+2026-12-13T22:42:34.7514136Z Using endpoint [https://us-east1-aiplatform.googleapis.com/]
+2026-12-13T22:42:50.5964607Z Using endpoint [https://us-east1-aiplatform.googleapis.com/]
+2026-12-13T22:43:06.4605450Z Using endpoint [https://us-east1-aiplatform.googleapis.com/]
+2026-12-13T22:43:22.2846434Z Using endpoint [https://us-east1-aiplatform.googleapis.com/]
+2026-12-13T22:43:38.1304540Z Using endpoint [https://us-east1-aiplatform.googleapis.com/]
+2026-12-13T22:43:54.0587734Z Using endpoint [https://us-east1-aiplatform.googleapis.com/]
+2026-12-13T22:44:09.9127394Z Using endpoint [https://us-east1-aiplatform.googleapis.com/]
+2026-12-13T22:44:25.7961023Z Using endpoint [https://us-east1-aiplatform.googleapis.com/]
+2026-12-13T22:44:41.5669810Z Using endpoint [https://us-east1-aiplatform.googleapis.com/]
+2026-12-13T22:44:57.3652261Z Using endpoint [https://us-east1-aiplatform.googleapis.com/]
+2026-12-13T22:45:13.1673532Z Using endpoint [https://us-east1-aiplatform.googleapis.com/]
+2026-12-13T22:45:28.9522652Z Using endpoint [https://us-east1-aiplatform.googleapis.com/]
+2026-12-13T22:45:44.7905025Z Using endpoint [https://us-east1-aiplatform.googleapis.com/]
+2026-12-13T22:45:45.0990856Z job projects/533259670870/locations/us-east1/customJobs/1771540487656701952 finished: JOB_STATE_SUCCEEDED
+2026-12-13T22:45:45.1036760Z ##[group]Run if ! gcloud storage cat "${CANDIDATE}gate.json" > gate.json 2>/dev/null; then
+2026-12-13T22:45:45.1037398Z ^[[36;1mif ! gcloud storage cat "${CANDIDATE}gate.json" > gate.json 2>/dev/null; then^[[0m
+2026-12-13T22:45:45.1038043Z ^[[36;1m  echo "::error::no gate.json at $CANDIDATE: nothing was fitted (see the job log), so nothing is promoted"^[[0m
+2026-12-13T22:45:45.1038534Z ^[[36;1m  exit 1^[[0m
+2026-12-13T22:45:45.1038732Z ^[[36;1mfi^[[0m
+2026-12-13T22:45:45.1038923Z ^[[36;1mcat gate.json^[[0m
+2026-12-13T22:45:45.1039195Z ^[[36;1mpassed=$(jq -r '.passed' gate.json)^[[0m
+2026-12-13T22:45:45.1039535Z ^[[36;1mecho "passed=$passed" >> "$GITHUB_OUTPUT"^[[0m
+2026-12-13T22:45:45.1039976Z ^[[36;1m[ "$passed" = true ] || { echo "::error::gate.json says the gate failed"; exit 1; }^[[0m
+2026-12-13T22:45:45.1072345Z shell: /usr/bin/bash -e {0}
+2026-12-13T22:45:45.1072607Z env:
+2026-12-13T22:45:45.1072814Z   WHYLAP_PROJECT: ac215-f1whylap
+2026-12-13T22:45:45.1073087Z   WHYLAP_REGION: us-east1
+2026-12-13T22:45:45.1073600Z   IMAGE_REPO: us-east1-docker.pkg.dev/ac215-f1whylap/whylap/retrain
+2026-12-13T22:45:45.1074065Z   CANDIDATES: gs://ac215-f1whylap-data/candidates
+2026-12-13T22:45:45.1074377Z   SEASON: 2026
+2026-12-13T22:45:45.1074611Z   SHA: a7cf05f8d2736c7303a4e716bc1294c49f4c12c8
+2026-12-13T22:45:45.1075435Z   CLOUDSDK_AUTH_CREDENTIAL_FILE_OVERRIDE: /home/runner/work/ac215_F1WhyLap/ac215_F1WhyLap/gha-creds-dfe731924e70956e.json
+2026-12-13T22:45:45.1076252Z   GOOGLE_APPLICATION_CREDENTIALS: /home/runner/work/ac215_F1WhyLap/ac215_F1WhyLap/gha-creds-dfe731924e70956e.json
+2026-12-13T22:45:45.1076965Z   GOOGLE_GHA_CREDS_PATH: /home/runner/work/ac215_F1WhyLap/ac215_F1WhyLap/gha-creds-dfe731924e70956e.json
+2026-12-13T22:45:45.1077456Z   CLOUDSDK_CORE_PROJECT: ac215-f1whylap
+2026-12-13T22:45:45.1077737Z   CLOUDSDK_PROJECT: ac215-f1whylap
+2026-12-13T22:45:45.1077997Z   GCLOUD_PROJECT: ac215-f1whylap
+2026-12-13T22:45:45.1078248Z   GCP_PROJECT: ac215-f1whylap
+2026-12-13T22:45:45.1078497Z   GOOGLE_CLOUD_PROJECT: ac215-f1whylap
+2026-12-13T22:45:45.1078854Z   CLOUDSDK_METRICS_ENVIRONMENT: github-actions-setup-gcloud
+2026-12-13T22:45:45.1079222Z   CLOUDSDK_METRICS_ENVIRONMENT_VERSION: 2.2.1
+2026-12-13T22:45:45.1079589Z   CANDIDATE: gs://ac215-f1whylap-data/candidates/code-a7cf05f/
+2026-12-13T22:45:45.1079924Z ##[endgroup]
+2026-12-13T22:45:46.5542337Z {
+2026-12-13T22:45:46.5542791Z   "period": 2024,
+2026-12-13T22:45:46.5543181Z   "inSample": true,
+2026-12-13T22:45:46.5543757Z   "note": "a tripwire for a broken pipeline, not a performance estimate",
+2026-12-13T22:45:46.5544423Z   "threshold": 0.05,
+2026-12-13T22:45:46.5545223Z   "new": {
+2026-12-13T22:45:46.5545566Z     "condlogit": 0.01843244750540401,
+2026-12-13T22:45:46.5546014Z     "lightgbm": 0.021865077324299886,
+2026-12-13T22:45:46.5546427Z     "ebm": 0.021503662761271608
+2026-12-13T22:45:46.5546658Z   },
+2026-12-13T22:45:46.5546845Z   "incumbent": {
+2026-12-13T22:45:46.5547058Z     "condlogit": 0.018338045185756987,
+2026-12-13T22:45:46.5547353Z     "lightgbm": 0.022228450358308397,
+2026-12-13T22:45:46.5547638Z     "ebm": 0.021471904476390278
+2026-12-13T22:45:46.5547868Z   },
+2026-12-13T22:45:46.5548056Z   "regression": {
+2026-12-13T22:45:46.5548279Z     "threshold": 0.05,
+2026-12-13T22:45:46.5548506Z     "passed": true
+2026-12-13T22:45:46.5548711Z   },
+2026-12-13T22:45:46.5548889Z   "floor": {
+2026-12-13T22:45:46.5549406Z     "rule": "every model: all-laps win Brier < leader rule; condlogit: closing-quarter (RaceProgress > 0.75) win Brier < leader rule",
+2026-12-13T22:45:46.5550005Z     "leader": 0.027582788731903275,
+2026-12-13T22:45:46.5550259Z     "late": {
+2026-12-13T22:45:46.5550467Z       "condlogit": 0.009563984298678854,
+2026-12-13T22:45:46.5550728Z       "lightgbm": 0.014330241323027473,
+2026-12-13T22:45:46.5550983Z       "ebm": 0.014515726555155845
+2026-12-13T22:45:46.5551210Z     },
+2026-12-13T22:45:46.5551409Z     "leaderLate": 0.010543938819538648,
+2026-12-13T22:45:46.5551663Z     "passed": true
+2026-12-13T22:45:46.5551863Z   },
+2026-12-13T22:45:46.5552048Z   "passed": true
+2026-12-13T22:45:46.5585988Z }
+2026-12-13T22:45:46.5639684Z ##[group]Run gcloud artifacts docker tags add "$IMAGE_REPO:$TAG" "$IMAGE_REPO:loop" --quiet
+2026-12-13T22:45:46.5640901Z ^[[36;1mgcloud artifacts docker tags add "$IMAGE_REPO:$TAG" "$IMAGE_REPO:loop" --quiet^[[0m
+2026-12-13T22:45:46.5641771Z ^[[36;1mecho "whylap/retrain:loop now points at $TAG"^[[0m
+2026-12-13T22:45:46.5689861Z shell: /usr/bin/bash -e {0}
+2026-12-13T22:45:46.5690307Z env:
+2026-12-13T22:45:46.5690664Z   WHYLAP_PROJECT: ac215-f1whylap
+2026-12-13T22:45:46.5691127Z   WHYLAP_REGION: us-east1
+2026-12-13T22:45:46.5691705Z   IMAGE_REPO: us-east1-docker.pkg.dev/ac215-f1whylap/whylap/retrain
+2026-12-13T22:45:46.5692439Z   CANDIDATES: gs://ac215-f1whylap-data/candidates
+2026-12-13T22:45:46.5692968Z   SEASON: 2026
+2026-12-13T22:45:46.5693370Z   SHA: a7cf05f8d2736c7303a4e716bc1294c49f4c12c8
+2026-12-13T22:45:46.5694429Z   CLOUDSDK_AUTH_CREDENTIAL_FILE_OVERRIDE: /home/runner/work/ac215_F1WhyLap/ac215_F1WhyLap/gha-creds-dfe731924e70956e.json
+2026-12-13T22:45:46.5696467Z   GOOGLE_APPLICATION_CREDENTIALS: /home/runner/work/ac215_F1WhyLap/ac215_F1WhyLap/gha-creds-dfe731924e70956e.json
+2026-12-13T22:45:46.5697882Z   GOOGLE_GHA_CREDS_PATH: /home/runner/work/ac215_F1WhyLap/ac215_F1WhyLap/gha-creds-dfe731924e70956e.json
+2026-12-13T22:45:46.5698794Z   CLOUDSDK_CORE_PROJECT: ac215-f1whylap
+2026-12-13T22:45:46.5699304Z   CLOUDSDK_PROJECT: ac215-f1whylap
+2026-12-13T22:45:46.5699784Z   GCLOUD_PROJECT: ac215-f1whylap
+2026-12-13T22:45:46.5700235Z   GCP_PROJECT: ac215-f1whylap
+2026-12-13T22:45:46.5700684Z   GOOGLE_CLOUD_PROJECT: ac215-f1whylap
+2026-12-13T22:45:46.5701301Z   CLOUDSDK_METRICS_ENVIRONMENT: github-actions-setup-gcloud
+2026-12-13T22:45:46.5702010Z   CLOUDSDK_METRICS_ENVIRONMENT_VERSION: 2.2.1
+2026-12-13T22:45:46.5702537Z   TAG: a7cf05f
+2026-12-13T22:45:46.5702878Z ##[endgroup]
+2026-12-13T22:45:47.6666018Z Added tag [us-east1-docker.pkg.dev/ac215-f1whylap/whylap/retrain:loop] to image [us-east1-docker.pkg.dev/ac215-f1whylap/whylap/retrain:a7cf05f].
+2026-12-13T22:45:47.7798401Z whylap/retrain:loop now points at a7cf05f

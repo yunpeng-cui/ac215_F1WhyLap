@@ -1,0 +1,32 @@
+{
+  "period": 2024,
+  "inSample": true,
+  "note": "a tripwire for a broken pipeline, not a performance estimate",
+  "threshold": 0.05,
+  "new": {
+    "condlogit": 0.01843244750540401,
+    "lightgbm": 0.021865077324299886,
+    "ebm": 0.021503662761271608
+  },
+  "incumbent": {
+    "condlogit": 0.018338045185756987,
+    "lightgbm": 0.022228450358308397,
+    "ebm": 0.021471904476390278
+  },
+  "regression": {
+    "threshold": 0.05,
+    "passed": true
+  },
+  "floor": {
+    "rule": "every model: all-laps win Brier < leader rule; condlogit: closing-quarter (RaceProgress > 0.75) win Brier < leader rule",
+    "leader": 0.027582788731903275,
+    "late": {
+      "condlogit": 0.009563984298678854,
+      "lightgbm": 0.014330241323027473,
+      "ebm": 0.014515726555155845
+    },
+    "leaderLate": 0.010543938819538648,
+    "passed": true
+  },
+  "passed": true
+}
