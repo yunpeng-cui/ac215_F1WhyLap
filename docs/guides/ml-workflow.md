@@ -118,6 +118,10 @@ candidate's `gate.json` and `release.json` is the review. The commit then goes t
 other. So every deployed model has passed a data gate, the retrain gate, a person, and the serving
 checks, and no scheduled job holds write access to the repository.
 
+One more manual step follows for race days: the live runner's image carries that pointer, so it
+uses the promoted bundle once the image is rebuilt (`cloudbuild.retrain.yaml`, tag `live-auto`;
+[deploy/LIVE_AUTOMATION_SETUP.md](../../deploy/LIVE_AUTOMATION_SETUP.md), step 4).
+
 ## 5. One-time setup
 
 The weekly schedule is already live (`deploy/README.md`). The code-change trigger needs, once:

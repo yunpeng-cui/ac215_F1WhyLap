@@ -21,7 +21,9 @@ The MS4 column is read off CI run 45915200803 (commit `3a3d0b3`, in
 read off CI run 49156744392 on `main` (2026-12-13, commit `d3ee110`): its result lines and a
 screenshot of the run are in [`evidence/ms5-testing`](../evidence/ms5-testing/README.md). The figures
 per module further down this page were measured with the same commands when the MS5 tests were
-written (2026-12-11) and can differ from that run by a few tenths of a point.
+written (2026-12-11) and can differ from that run by a few tenths of a point. Eight tests of the
+retrain gate's floor rule were merged after that run (`test_retrain_gate.py`, 15 to 23 tests), so the
+trainer suite now has 427 tests and the `scripts` job 84.
 
 ## What MS5 added
 
@@ -297,6 +299,12 @@ platform that is on (Cloud Run, and the GKE cluster while one is up), then check
 the runner. A failing test job therefore stops the deploy; before MS5 Cloud Build deployed every
 push to `main` without waiting for these jobs. Details: [deployment.md](deployment.md).
 
+**On `main`, when the training code changed: retrain.** A third workflow,
+[`.github/workflows/retrain.yml`](../../.github/workflows/retrain.yml), starts on a push that touches the
+trainer, the processor, the retrain scripts or `Dockerfile.retrain`. It runs the trainer suite
+again (the gate's own tests among them) and only then builds the training image and starts the
+retrain job. Details: [ml-workflow.md](ml-workflow.md).
+
 ### The credential CI needs, and what it can do
 
 24 of the 65 api-service tests, and all 14 browser tests, read the DVC-tracked artifacts - real
@@ -432,10 +440,10 @@ race-day and retraining paths are the tested part:
 | `live_auto.py` | 85.3% | Race-day runner: start, stop rules, bucket lock, heartbeat. |
 | `gcp_rest.py` | 82.2% | Cloud Tasks / Cloud Build / Cloud Storage calls, against a mock transport. Untested: `metadata_token` (needs the GCP metadata server). |
 | `live_planner.py` | 69.9% | Weekly planner. Untested: `main`. |
-| `race_ready.py` | 53.9% | Settled-result check; the network fetches are not tested. |
-| `retrain_job.py` | 49.8% | The publish gate (`compare`, `race_brier`, `score_bundle`), the cut (`resolve_auto`, `already_trained_to`) are tested (`test_retrain_gate.py`); `main`, `upload` and `pull_processed` (DVC and GCS) are not. |
+| `race_ready.py` | 54.7% | Settled-result check; the network fetches are not tested. |
+| `retrain_job.py` | 52.6% | The publish gate, both rules (`compare` for the 5% tripwire, `floor_check` for the floor against the leader rule, `race_brier`, `score_bundle`), and the cut (`resolve_auto`, `already_trained_to`) are tested (`test_retrain_gate.py`); `main`, `upload` and `pull_processed` (DVC and GCS) are not. |
 | `live_runner.py` | 35.1% | `auto` mode and the stop rules are tested; the live polling loop and the model refit are not. |
-| `weekly_job.py` | 24.4% | Catch-up logic tested; `main` (runs collectors and the retrain) not. |
+| `weekly_job.py` | 23.1% | Catch-up logic tested; `main` (runs collectors and the retrain) not. |
 | `backfill_replay_assets.py`, `backtest_job.py`, `collect_job.py`, `compare_configs.py`, `compare_sources.py`, `explain_race.py`, `merge_processed.py`, `monitoring_config.py`, `publish_artifacts.py`, `publish_backtest.py`, `publish_inrace_release.py`, `release_manifest.py`, `summarise_sweeps.py` | 0% | Operator tools run by hand or by a one-off Cloud Build/Vertex job ([scripts/README.md](../../scripts/README.md) says which is which). |
 
 ### Not measured at all

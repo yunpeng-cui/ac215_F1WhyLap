@@ -49,6 +49,11 @@ gcloud scheduler jobs update http whylap-retrain-weekly \
   --oauth-service-account-email=533259670870-compute@developer.gserviceaccount.com
 ```
 
+Since MS5 step 1 also happens on its own: a push to `main` that changes the training code starts
+`.github/workflows/retrain.yml`, which builds `retrain:<commit>`, runs the job once with `--refit`,
+and moves the `loop` tag to the new image only if the gate passed
+([docs/guides/ml-workflow.md](../docs/guides/ml-workflow.md)).
+
 To run it once without waiting for Monday:
 
 ```bash

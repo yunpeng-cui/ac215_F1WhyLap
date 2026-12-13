@@ -6,7 +6,7 @@ WhyLap shows win and podium probabilities for every Formula 1 driver before a ra
 
 ```
                     LOCAL / DOCKER COMPOSE                               GOOGLE CLOUD (us-east1)
-collector  ->  processor-prerace  ->  trainer-prerace  \                 Cloud Scheduler (Mon 09:00 UTC)
+collector  ->  processor-prerace  ->  trainer-prerace  \                 Cloud Scheduler (Mon 09:00 UTC), or retrain.yml on a training code change
 FastF1         1 row/driver/race      position + win/podium   publish         -> Vertex AI custom job (retrain image)
            ->  processor-inrace   ->  trainer-inrace   /   (DVC + GCS)        -> candidate bundle in GCS
                1 row/driver/lap       win/podium per lap        |        GitHub main -> Actions: tests, then deploy
@@ -283,6 +283,7 @@ Training runs in the cloud as a Vertex AI **custom job** on the image built from
 | `cloudbuild.retrain.yaml` | builds and pushes it to `us-east1-docker.pkg.dev/ac215-f1whylap/whylap/retrain:<tag>` |
 | `deploy/train-once.json` | one training run: fit the three in-race models on every race before 2024 R20 and score them (`n1-standard-4`, nothing published) |
 | `deploy/weekly-retrain.json` | the scheduled job: `scripts/weekly_job.py --season 2026 --out-prefix gs://ac215-f1whylap-data/candidates` |
+| `.github/workflows/retrain.yml` | the same job started by a push to `main` that changes the training code: trainer tests, image `retrain:<commit>`, refit with `--refit`, and the `loop` tag moves to the new image only if the gate passed |
 
 ```bash
 # 1. build the training image
@@ -418,7 +419,7 @@ Screenshots and logs are in [docs/evidence/](docs/evidence/README.md).
 
 * **MS3: models in the cloud.** Weekly Vertex AI job (collect → settle check → refit → candidate with a quality gate) on Cloud Scheduler; three in-race candidates (conditional logit, EBM, LightGBM) compared by expanding-window backtest and tracked in W&B; exact SHAP in plain words for every probability, which the Race Agent answers "why" from; Cloud Run deploy with basic auth and scale to zero; live session following; spoiler-free replays with track animation; JSON logs, `/api/metrics` and a first alert.
 * **MS4: the application.** The React app over the read-only API; GitHub Actions for lint, image builds, every test suite and the browser suite; `make up` on a fresh clone; the first GKE cluster; race days that run without a person.
-* **MS5: production.** The cluster on a fixed HTTPS address; deploy on merge to Cloud Run and GKE after the tests pass; the 70% coverage floor and the API integration suite; pre-race `prerace-v0.5` (five models refitted and calibrated before every race, 2018 to 2026, [docs/modeling/prerace-expanding.md](docs/modeling/prerace-expanding.md)); one race workspace with the Race Agent up front, a dark / light theme and a phone layout.
+* **MS5: production.** The cluster on a fixed HTTPS address; deploy on merge to Cloud Run and GKE after the tests pass; the 70% coverage floor and the API integration suite; retraining on a change to the training code and a second gate rule, a floor against the leader rule ([docs/guides/ml-workflow.md](docs/guides/ml-workflow.md)); pre-race `prerace-v0.5` (five models refitted and calibrated before every race, 2018 to 2026, [docs/modeling/prerace-expanding.md](docs/modeling/prerace-expanding.md)); one race workspace with the Race Agent up front, a dark / light theme and a phone layout.
 
 ## Versions
 
@@ -468,6 +469,7 @@ Older `v0.1` / `baseline-v0.1` runs (6 races of 2024) stay in the bucket. Their 
 * Each container is a uv project: `cd src/model-trainer && uv add lightgbm`, commit `pyproject.toml` and `uv.lock` together. Never `pip install`.
 * Pre-commit runs ruff (lint + format, line length 120) and file hygiene on every commit. By hand: `uv run pre-commit run --all-files`.
 * CI ([.github/workflows/tests.yml](.github/workflows/tests.yml)) runs on every push and pull request: **lint** (ruff check + format check on `src/`, ESLint on `frontend/`), **docker build** (`docker compose --profile pipeline build`, every image), **tests** (pytest per package with a 70% coverage floor, the API over HTTP with no secrets, the `scripts/` suites, Vitest + production build, Playwright end to end), and an **all tests** summary table on the run page. Details: [docs/guides/TESTING.md](docs/guides/TESTING.md#what-ci-does).
+* Two more workflows start from `main`: [deploy.yml](.github/workflows/deploy.yml) once the tests have passed, and [retrain.yml](.github/workflows/retrain.yml) when a push changes the training code (trainer, processor, the retrain scripts or `Dockerfile.retrain`).
 * Before pushing, the same lint locally: `make lint` (auto-fix Python with `uvx ruff@0.17.0 check --fix src && uvx ruff@0.17.0 format src`).
 * Tests: `make test`. The api tests need the artifacts (`make up` or `make data-pull` restores them).
 * Never commit `.env`, `secrets/`, `.venv/`, `logs/`, Parquet or joblib files (the last two go through DVC).

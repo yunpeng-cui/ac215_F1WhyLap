@@ -443,7 +443,7 @@ ac215_F1WhyLap/
 ├── cloudbuild*.yaml           DEPLOY  Cloud Build: app image and deploy, retrain image, k8s up
 ├── k8s/, deploy/pulumi/       DEPLOY  Kubernetes manifests and the Pulumi program that applies them
 ├── deploy/                    DEPLOY  Vertex AI job specs, live automation setup, local artifacts image
-├── .github/workflows/         CI/CD  tests.yml (lint, image builds, tests with coverage, end-to-end), deploy.yml (deploy on merge)
+├── .github/workflows/         CI/CD  tests.yml (lint, image builds, tests with coverage, end-to-end), deploy.yml (deploy on merge), retrain.yml (retrain on a training code change)
 └── docs/                      guides/ (run, deploy, test, operate), design/, modeling/ (experiments), evidence/ (README.md is the index)
 ```
 
