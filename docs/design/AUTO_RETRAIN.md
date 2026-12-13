@@ -4,6 +4,12 @@ Design, 2026-10-31. It is written down first because the obvious version of this
 ended, so retrain" — is wrong in a way that would be very hard to notice afterwards, and the
 reason is already in our own data.
 
+**Amended 2026-12-13.** §3's closing-quarter rule is now implemented as part of the *floor*
+in `retrain_job.py` beside the 5% tripwire - on the primary model only, because the LightGBM and
+EBM bundles in service lose to the leader rule late in a race (numbers in `docs/guides/ml-workflow.md`) - and §7's first open question is answered: a change to the
+training code starts `.github/workflows/retrain.yml`. The current reference, with every
+threshold, is [ml-workflow.md](../guides/ml-workflow.md).
+
 **Amended 2026-11-01: most of it is now built.** The design below is left as written, because it
 is the record of the decisions; this section says what of it exists and where the shape changed.
 

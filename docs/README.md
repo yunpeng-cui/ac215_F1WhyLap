@@ -20,6 +20,7 @@ Start with the [README](../README.md). This folder holds the detail behind it, i
 | [monitoring.md](guides/monitoring.md) | what is logged, metrics, alerts, the dashboard |
 | [data-versioning.md](guides/data-versioning.md) | DVC, version rules, lineage between containers |
 | [training.md](guides/training.md) | training and release guide |
+| [ml-workflow.md](guides/ml-workflow.md) | the production ML workflow on one page: what runs, what starts it, every metric and threshold before a model is deployed |
 | [REPLAY_BACKFILL.md](guides/REPLAY_BACKFILL.md) | adding races to Race Replay |
 | [LIVE_AUTOMATION.md](guides/LIVE_AUTOMATION.md) | race days without a person: the planner, timers, the live runner |
 | [LIVE_RUNBOOK.md](guides/LIVE_RUNBOOK.md) | following a session by hand from a laptop |
@@ -38,7 +39,7 @@ What each script does: [scripts/README.md](../scripts/README.md).
 | [frontend-data-contract.md](design/frontend-data-contract.md) | every endpoint and response shape the frontend relies on |
 | [INTERPRETABILITY_DESIGN.md](design/INTERPRETABILITY_DESIGN.md) | how each probability is explained (SHAP, plain sentences) |
 | [LIVE_AND_REPLAY_DESIGN.md](design/LIVE_AND_REPLAY_DESIGN.md) | live ingest and the replay time axis |
-| [AUTO_RETRAIN.md](design/AUTO_RETRAIN.md) | the weekly retrain: trigger, settle check, quality gate, why promotion is a reviewed commit |
+| [AUTO_RETRAIN.md](design/AUTO_RETRAIN.md) | the design record of the retrain loop: why the trigger, the settle check and the gate are what they are |
 | [DECISIONS.md](design/DECISIONS.md) | architecture decision records (ADR-001 onwards) |
 
 ## modeling: experiments and results

@@ -33,6 +33,16 @@ number very little; a large move means something upstream is wrong and a person 
 The honest alternative - holding out the newest race and scoring on it - is one race, which is far
 too noisy to gate on, and it would also spend the newest race on measurement instead of training.
 
+## The floor, beside the tripwire
+
+The tripwire is relative, so it says nothing when there is no incumbent and cannot notice a bundle
+that was already bad. The **floor** is absolute, against the leader rule ("the car in P1 now
+wins") on the same 2024 period: every model's all-laps win Brier must beat it, and the primary
+model's must also beat it over the closing quarter of each race (`RaceProgress > LATE_STAGE`) -
+the late-race gate the sweep used to pick the configuration (`sweep.py`). See `floor_check`. It is also
+in-sample, so passing it is a minimum, not a claim; failing it means the bundle is not worth
+publishing whatever else is true. Both must pass; `gate.json` records each separately.
+
 **The evaluation period is fixed on purpose and this job will not widen it.** Extending the
 backtest to cover a newly finished race means *evaluating* on 2025-2026, and the moment such a
 score is looked at and acted on, those seasons stop being an unbiased estimate. That is a decision
@@ -66,6 +76,12 @@ GATE_SEASON = 2024
 # Relative worsening of the all-laps win Brier that refuses a publish. A tripwire for a broken
 # pipeline, not a model-selection rule - one race in ~190 should move this by far less.
 REGRESSION = 0.05
+# Laps past this share of race distance are the "closing quarter", where the floor is applied.
+# The same cut as the sweep's late-race gate and the backtest's 75-100% stage.
+LATE_STAGE = 0.75
+# The model whose probability the product shows as the headline; `live_runner.PRIMARY_MODEL`,
+# repeated rather than imported because live_runner pulls in sklearn at import time.
+PRIMARY_MODEL = "condlogit"
 SNAPSHOT = ["Season", "Round", "LapNumber"]
 
 
@@ -90,18 +106,79 @@ def race_brier(frame: pd.DataFrame, probabilities: np.ndarray) -> float:
     return float(scored.groupby(["Season", "Round"])["error"].mean().mean())
 
 
-def score_bundle(bundles: dict, frame: pd.DataFrame, numeric: list[str], categorical: list[str]) -> dict[str, float]:
-    """All three models on the gate period. In-sample - read the module docstring before quoting."""
+def predict_period(bundles: dict, frame: pd.DataFrame) -> tuple[pd.DataFrame, dict[str, np.ndarray]]:
+    """Every model's win probabilities on the gate period, and the rows they belong to."""
     period = frame[frame["Season"] == GATE_SEASON]
     if period.empty:
         raise ValueError(f"the gate period {GATE_SEASON} is not in this table; refusing to publish blind")
     ordered = period.sort_values(SNAPSHOT, kind="stable").reset_index(drop=True)
     groups = ordered.groupby(SNAPSHOT, sort=False).ngroup().to_numpy()
     live_explain.check_contiguous(groups)
-    out = {}
-    for model_id, probabilities in live_explain.predict_all(ordered, bundles, groups, target="won").items():
-        out[str(model_id)] = race_brier(ordered, np.asarray(probabilities, dtype=float))
-    return out
+    predicted = live_explain.predict_all(ordered, bundles, groups, target="won")
+    return ordered, {str(m): np.asarray(p, dtype=float) for m, p in predicted.items()}
+
+
+def score_bundle(bundles: dict, frame: pd.DataFrame, numeric: list[str], categorical: list[str]) -> dict[str, float]:
+    """All three models on the gate period. In-sample - read the module docstring before quoting."""
+    ordered, predicted = predict_period(bundles, frame)
+    return {model_id: race_brier(ordered, p) for model_id, p in predicted.items()}
+
+
+def leader_brier(rows: pd.DataFrame) -> float:
+    """The leader rule - "the car in P1 now wins" - scored like a model.
+
+    The naive baseline the whole in-race study is measured against (`backtest.py`, `checks.py`).
+    """
+    return race_brier(rows, (rows["Position"] == 1).astype(float).to_numpy())
+
+
+def late_scores(ordered: pd.DataFrame, predicted: dict[str, np.ndarray]) -> tuple[dict[str, float], float]:
+    """Closing-quarter win Brier of every model, and of the leader rule on the same laps.
+
+    The closing quarter is where the leader rule is strongest, so it is the hard half of the floor.
+    """
+    late = (ordered["RaceProgress"] > LATE_STAGE).to_numpy()
+    if not late.any():
+        raise ValueError("the gate period has no closing-quarter laps; refusing to publish blind")
+    rows = ordered[late].reset_index(drop=True)
+    return {m: race_brier(rows, p[late]) for m, p in predicted.items()}, leader_brier(rows)
+
+
+def floor_check(
+    scores: dict[str, float],
+    leader: float,
+    late: dict[str, float],
+    leader_late: float,
+    primary: str = PRIMARY_MODEL,
+) -> tuple[bool, list[str]]:
+    """The absolute floor. Returns (ok, one line per rule and model).
+
+    * every model, over all laps, must beat the leader rule;
+    * the primary model - the one whose number the product shows - must also beat it over the
+      closing quarter, the late-race gate the sweep selected its configuration with.
+
+    Unlike the relative tripwire it needs no incumbent, so it also guards the very first bundle.
+    The closing-quarter rule is on the primary model only because that is the claim the product
+    makes: the LightGBM and EBM bundles are shown beside it for comparison and, measured on
+    2026-12-13 on the served bundle, lose to the leader rule late in a race even in-sample
+    (0.0146 and 0.0173 against 0.0105), while still beating it over all laps.
+    """
+    ok, lines = True, []
+    for model_id in sorted(scores):
+        passed = scores[model_id] < leader
+        ok = ok and passed
+        lines.append(
+            f"{model_id}: all laps {scores[model_id]:.5f} vs leader rule {leader:.5f} "
+            f"{'ok' if passed else 'BELOW FLOOR'}"
+        )
+    if primary not in late:
+        return False, [*lines, f"{primary}: the primary model is missing from the bundle BELOW FLOOR"]
+    passed = late[primary] < leader_late
+    lines.append(
+        f"{primary}: closing quarter {late[primary]:.5f} vs leader rule {leader_late:.5f} "
+        f"{'ok' if passed else 'BELOW FLOOR'}"
+    )
+    return ok and passed, lines
 
 
 def compare(new: dict[str, float], old: dict[str, float] | None) -> tuple[bool, list[str]]:
@@ -200,8 +277,10 @@ def resolve_auto(args) -> tuple[int, int, str] | None:
     # weekly schedule refits an unchanged table every Monday, publishes a bundle identical to the
     # one it replaces, and burns a VM to do it - and because the tripwire compares the new fit
     # against the old one, it would report a tidy +0.0% every time and look like it was working.
+    # `--refit` lifts that: when the *code* changed, the same cut fitted again is a different
+    # bundle, and refitting it is the point (.github/workflows/retrain.yml).
     cut = already_trained_to(args.incumbent)
-    if cut == (args.auto, newest + 1):
+    if cut == (args.auto, newest + 1) and not getattr(args, "refit", False):
         log_event(
             "nothing_to_do",
             f"[retrain] the bundle in place was already fitted before {cut[0]} round {cut[1]}; "
@@ -258,6 +337,12 @@ def main() -> int:
         help="refuse to run unless this race is already in the training table. For an automatic "
         "retrain after a race, name that race: it is the one the new bundle is supposed to have "
         "learned from, and its absence is silent otherwise.",
+    )
+    parser.add_argument(
+        "--refit",
+        action="store_true",
+        help="with --auto, fit even if the bundle in place was already fitted on this cut. For a "
+        "change to the training code, where the same data gives a different bundle.",
     )
     parser.add_argument(
         "--pull",
@@ -338,12 +423,18 @@ def main() -> int:
             manifest = json.loads((Path(work) / "manifest.json").read_text(encoding="utf-8"))
             numeric, categorical = manifest["numeric"], manifest["categorical"]
 
-            new_scores = score_bundle(bundles, history, numeric, categorical)
+            ordered, predicted = predict_period(bundles, history)
+            new_scores = {m: race_brier(ordered, p) for m, p in predicted.items()}
+            new_late, leader_late = late_scores(ordered, predicted)
             old_scores = None
             if args.incumbent and Path(args.incumbent).exists():
                 old_scores = score_bundle(live_explain.load_bundles(args.incumbent), history, numeric, categorical)
 
-            ok, lines = compare(new_scores, old_scores)
+            regression_ok, regression_lines = compare(new_scores, old_scores)
+            leader_all = leader_brier(ordered)
+            floor_ok, floor_lines = floor_check(new_scores, leader_all, new_late, leader_late)
+            ok = regression_ok and floor_ok
+            lines = regression_lines + floor_lines
             for line in lines:
                 log_event("gate", f"[retrain] {line}", severity="INFO" if ok else "ERROR", inSample=True)
             # Said on every run, not only when someone asks: this number is in-sample and is a
@@ -359,6 +450,11 @@ def main() -> int:
                 newScores=new_scores,
                 incumbentScores=old_scores,
                 threshold=REGRESSION,
+                regressionPassed=regression_ok,
+                floorPassed=floor_ok,
+                lateScores=new_late,
+                leaderAll=leader_all,
+                leaderLate=leader_late,
             )
             (Path(work) / "gate.json").write_text(
                 json.dumps(
@@ -369,6 +465,15 @@ def main() -> int:
                         "threshold": REGRESSION,
                         "new": new_scores,
                         "incumbent": old_scores,
+                        "regression": {"threshold": REGRESSION, "passed": regression_ok},
+                        "floor": {
+                            "rule": "every model: all-laps win Brier < leader rule; "
+                            f"{PRIMARY_MODEL}: closing-quarter (RaceProgress > {LATE_STAGE}) win Brier < leader rule",
+                            "leader": leader_all,
+                            "late": new_late,
+                            "leaderLate": leader_late,
+                            "passed": floor_ok,
+                        },
                         "passed": ok,
                     },
                     indent=2,
@@ -382,7 +487,10 @@ def main() -> int:
                 # RuntimeError rather than SystemExit: this is inside `monitored_step`, which
                 # catches Exception, and a BaseException would slip past it and leave the step
                 # unterminated in the log - a failed run that looks merely unfinished.
-                raise RuntimeError("tripwire failed; the incumbent bundle is kept and nothing was published")
+                failed = [name for name, passed in (("regression", regression_ok), ("floor", floor_ok)) if not passed]
+                raise RuntimeError(
+                    f"gate failed ({', '.join(failed)}); the incumbent bundle is kept and nothing was published"
+                )
 
             if args.out:
                 upload(Path(work), args.out.rstrip("/") + "/")

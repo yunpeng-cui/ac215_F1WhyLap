@@ -26,6 +26,10 @@ one. A model may be at most 5% worse.
 
 ## What the job history also shows
 
+* Both runs above are from before 2026-12-13, when a second rule was added to the gate (a floor
+  against the leader rule) together with retraining on a code change. Their `gate.json` therefore
+  records the 5% tripwire only. The current rules: [docs/guides/ml-workflow.md](../../guides/ml-workflow.md).
+
 * Candidates in the bucket: 2026 rounds 19, 20, 22 and 23 (`gs://ac215-f1whylap-data/candidates/`).
 * The run of 2026-11-23 failed for a different reason: a read timeout on the Ergast calendar API
   (`api.jolpi.ca`, 5 s). Nothing was published that week. The job does not retry that call; the

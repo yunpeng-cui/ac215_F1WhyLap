@@ -882,6 +882,28 @@ input[type='checkbox'] { accent-color: var(--signal); }
   .agent-msg-user { max-width: 92%; }
   .astep-time { margin-left: 0; }
   h1 { font-size: 26px; }
+  /* iOS Safari zooms the whole page when a field under 16px takes focus (the agent box, the race
+     and model pickers), and the visitor then has to pinch back out. 16px stops that. */
+  input:not([type='checkbox']):not([type='radio']), textarea, select { font-size: 16px; }
+  .card-head .pill { white-space: normal; }
+  /* Race Replay on a phone: the track map comes straight after the controls, so Play / Next lap
+     and the moving cars are on one screen. The centre and rail columns are dissolved so their
+     parts can be ordered one by one; the desktop layout is untouched. */
+  .replay-page .ws-status { gap: 10px 16px; }
+  .replay-shell > .replay-main, .replay-shell > .replay-rail { display: contents; }
+  .replay-shell .rail-track { order: 1; }
+  .replay-shell .ws-head { order: 2; }
+  .replay-shell .ws-chart { order: 3; }
+  .replay-shell .ws-why { order: 4; }
+  .replay-shell > .ws-tower { order: 5; }
+  .replay-shell .replay-rail > .rail-section:not(.rail-track):not(.rail-chat) { order: 6; }
+  .replay-shell .rail-chat { order: 7; }
+}
+
+/* A short phone (iPhone SE and the like): the bottom bar wraps to two lines and, pinned, would
+   cover the lower half of the track map. It stays at the end of the page instead. */
+@media (max-width: 760px) and (max-height: 740px) {
+  .replay-page .ws-drawers { position: static; }
 }
 
 @media (prefers-reduced-motion: reduce) {

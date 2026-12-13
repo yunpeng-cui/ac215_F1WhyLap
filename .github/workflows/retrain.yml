@@ -1,0 +1,205 @@
+name: retrain
+
+# Retraining triggered by a change to the training code. The other trigger, new data, is the
+# weekly Cloud Scheduler job (deploy/weekly-retrain.json); this one closes the gap that a change
+# to the trainer reached nothing until someone rebuilt the image by hand. Design and thresholds:
+# docs/guides/ml-workflow.md.
+#
+#   push to main touching the trainer
+#     -> tests     the trainer's unit tests, the gate's own tests among them
+#     -> image     Cloud Build trigger `whylap-retrain` (cloudbuild.retrain.yaml) builds
+#                  whylap/retrain:<commit>
+#     -> retrain   a Vertex AI custom job on that image runs scripts/weekly_job.py --refit:
+#                  collect -> settle check -> fit -> gate (tripwire + floor) -> candidate at
+#                  gs://ac215-f1whylap-data/candidates/code-<commit>/ with its gate.json
+#     -> promote   only if that job succeeded, i.e. the gate passed: the image is also tagged
+#                  `loop`, so the Monday schedule trains with the new code from then on
+#
+# A failed gate fails this run, leaves `loop` on the previous code and publishes no candidate.
+# What the service *serves* is still changed only by a reviewed commit to
+# data/artifacts/inrace-live.dvc; this workflow never touches it.
+#
+# It holds no key (Workload Identity Federation, as deploy.yml). Until the repository variables
+# are set it runs the tests, says the rest is not set up, and stops. One-time setup:
+# docs/guides/ml-workflow.md#5-one-time-setup.
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - src/model-trainer/**
+      - src/data-processor/**
+      - scripts/retrain_job.py
+      - scripts/weekly_job.py
+      - scripts/collect_job.py
+      - scripts/race_ready.py
+      - scripts/live_runner.py
+      - Dockerfile.retrain
+      - cloudbuild.retrain.yaml
+      - .github/workflows/retrain.yml
+  workflow_dispatch:
+
+concurrency:
+  group: retrain-main
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+  id-token: write
+
+env:
+  WHYLAP_PROJECT: ac215-f1whylap
+  WHYLAP_REGION: us-east1
+  IMAGE_REPO: us-east1-docker.pkg.dev/ac215-f1whylap/whylap/retrain
+  CANDIDATES: gs://ac215-f1whylap-data/candidates
+  SEASON: "2026"
+  SHA: ${{ github.sha }}
+
+jobs:
+  tests:
+    name: trainer tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: src/model-trainer
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v5
+        with:
+          enable-cache: true
+      - name: Install the trainer exactly as locked
+        run: uv sync --frozen
+      - name: Run the trainer tests (the gate's included)
+        run: uv run pytest tests -q
+
+  retrain:
+    name: build, retrain, gate, promote
+    needs: tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    if: github.ref == 'refs/heads/main'
+    steps:
+      - name: Is retraining set up?
+        id: setup
+        env:
+          PROVIDER: ${{ vars.GCP_WORKLOAD_IDENTITY_PROVIDER }}
+          SERVICE_ACCOUNT: ${{ vars.GCP_DEPLOY_SERVICE_ACCOUNT }}
+          ENABLED: ${{ vars.WHYLAP_RETRAIN_ON_CODE }}
+        run: |
+          if [ -n "$PROVIDER" ] && [ -n "$SERVICE_ACCOUNT" ] && [ "$ENABLED" = "true" ]; then
+            echo "ready=true" >> "$GITHUB_OUTPUT"
+            echo "tag=${SHA:0:7}" >> "$GITHUB_OUTPUT"
+          else
+            echo "ready=false" >> "$GITHUB_OUTPUT"
+            echo "::warning title=Not retrained::Set WHYLAP_RETRAIN_ON_CODE=true (and the deploy variables) to retrain on code changes; see docs/guides/ml-workflow.md#5-one-time-setup."
+            echo "**retrain: NOT SET UP** - tests ran, nothing was trained. See docs/guides/ml-workflow.md." >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+      - uses: actions/checkout@v4
+        if: steps.setup.outputs.ready == 'true'
+
+      - name: Sign in to Google Cloud (no stored key)
+        if: steps.setup.outputs.ready == 'true'
+        uses: google-github-actions/auth@v2
+        with:
+          workload_identity_provider: ${{ vars.GCP_WORKLOAD_IDENTITY_PROVIDER }}
+          service_account: ${{ vars.GCP_DEPLOY_SERVICE_ACCOUNT }}
+
+      - uses: google-github-actions/setup-gcloud@v2
+        if: steps.setup.outputs.ready == 'true'
+
+      - name: Build the training image at this commit
+        if: steps.setup.outputs.ready == 'true'
+        env:
+          TAG: ${{ steps.setup.outputs.tag }}
+        run: bash deploy/run_build.sh whylap-retrain "$SHA" "_TAG=$TAG,_COMMIT=$SHA"
+
+      - name: Retrain on Vertex AI and apply the gate
+        if: steps.setup.outputs.ready == 'true'
+        id: job
+        env:
+          TAG: ${{ steps.setup.outputs.tag }}
+          JOB_SA: ${{ vars.GCP_RETRAIN_SERVICE_ACCOUNT }}
+        run: |
+          image="$IMAGE_REPO:$TAG"
+          candidate="code-$TAG"
+          cat > job.yaml <<EOF
+          workerPoolSpecs:
+            - machineSpec: { machineType: n1-standard-4 }
+              replicaCount: 1
+              containerSpec:
+                imageUri: $image
+                command: ["python", "scripts/weekly_job.py"]
+                args: ["--season", "$SEASON", "--out-prefix", "$CANDIDATES", "--refit", "--candidate-name", "$candidate"]
+          EOF
+          extra=()
+          [ -z "$JOB_SA" ] || extra+=(--service-account "$JOB_SA")
+          name=$(gcloud ai custom-jobs create --project "$WHYLAP_PROJECT" --region "$WHYLAP_REGION" \
+            --display-name "whylap-retrain-code-$TAG" --config job.yaml "${extra[@]}" --format='value(name)')
+          echo "started $name"
+          echo "candidate=$CANDIDATES/$candidate/" >> "$GITHUB_OUTPUT"
+          state=""
+          for _ in $(seq 240); do  # 60 minutes; the fit itself is ~2-3 minutes
+            state=$(gcloud ai custom-jobs describe "$name" --region "$WHYLAP_REGION" --format='value(state)')
+            case "$state" in
+              JOB_STATE_SUCCEEDED|JOB_STATE_FAILED|JOB_STATE_CANCELLED|JOB_STATE_EXPIRED) break ;;
+            esac
+            sleep 15
+          done
+          echo "state=$state" >> "$GITHUB_OUTPUT"
+          echo "job $name finished: $state"
+          [ "$state" = JOB_STATE_SUCCEEDED ] || { echo "::error::the retrain job ended $state: gate failed or the run broke; \`loop\` is unchanged"; exit 1; }
+
+      # A succeeded job is not enough: a run that found the newest race not yet settled exits 0
+      # and fits nothing. Promotion needs the gate's own record, written only after a fit, saying
+      # both rules passed.
+      - name: Read the gate's verdict
+        if: steps.setup.outputs.ready == 'true'
+        id: gate
+        env:
+          CANDIDATE: ${{ steps.job.outputs.candidate }}
+        run: |
+          if ! gcloud storage cat "${CANDIDATE}gate.json" > gate.json 2>/dev/null; then
+            echo "::error::no gate.json at $CANDIDATE: nothing was fitted (see the job log), so nothing is promoted"
+            exit 1
+          fi
+          cat gate.json
+          passed=$(jq -r '.passed' gate.json)
+          echo "passed=$passed" >> "$GITHUB_OUTPUT"
+          [ "$passed" = true ] || { echo "::error::gate.json says the gate failed"; exit 1; }
+
+      - name: Promote the training code to the weekly schedule
+        if: steps.setup.outputs.ready == 'true'
+        id: promote
+        env:
+          TAG: ${{ steps.setup.outputs.tag }}
+        run: |
+          gcloud artifacts docker tags add "$IMAGE_REPO:$TAG" "$IMAGE_REPO:loop" --quiet
+          echo "whylap/retrain:loop now points at $TAG"
+
+      - name: Say plainly what this run did
+        if: always() && steps.setup.outputs.ready == 'true'
+        env:
+          TAG: ${{ steps.setup.outputs.tag }}
+          STATE: ${{ steps.job.outputs.state }}
+          CANDIDATE: ${{ steps.job.outputs.candidate }}
+          PASSED: ${{ steps.gate.outputs.passed }}
+          PROMOTED: ${{ steps.promote.outcome }}
+        run: |
+          {
+            echo "### retrain for code \`$TAG\`"
+            echo ""
+            echo "| step | result |"
+            echo "|---|---|"
+            echo "| Vertex AI job | ${STATE:-not started} |"
+            echo "| candidate + gate.json | ${CANDIDATE:-none} |"
+            echo "| gate passed | ${PASSED:-not read} |"
+            if [ "$PROMOTED" = success ]; then
+              echo "| weekly schedule image (\`loop\`) | moved to \`$TAG\` |"
+            else
+              echo "| weekly schedule image (\`loop\`) | unchanged |"
+            fi
+            echo ""
+            echo "Serving changes only through a reviewed commit to \`data/artifacts/inrace-live.dvc\`."
+          } >> "$GITHUB_STEP_SUMMARY"

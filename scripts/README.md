@@ -19,10 +19,10 @@ imports); coverage per file is in [docs/guides/TESTING.md](../docs/guides/TESTIN
 
 | File | Called by | Does |
 |---|---|---|
-| `weekly_job.py` | Cloud Scheduler, Mondays (`deploy/weekly-retrain.json`) | the weekly ML loop: collect the newest race, check it has settled, retrain, write a candidate |
+| `weekly_job.py` | Cloud Scheduler, Mondays (`deploy/weekly-retrain.json`); `.github/workflows/retrain.yml` on a change to the training code | the weekly ML loop: collect the newest race, check it has settled, retrain, write a candidate |
 | `collect_job.py` | `weekly_job.py` | one finished race into the training table: collect, process, merge, publish |
 | `race_ready.py` | `weekly_job.py` | has the result settled (OpenF1 and Ergast agree)? |
-| `retrain_job.py` | `weekly_job.py`, `deploy/train-once.json` | refits the three in-race models and applies the quality gate (`REGRESSION = 0.05`) |
+| `retrain_job.py` | `weekly_job.py`, `deploy/train-once.json` | refits the three in-race models and applies the retrain gate (5% tripwire and a floor against the leader rule) |
 | `live_planner.py` | Cloud Scheduler, Mondays (`make live-plan-now` by hand) | sets the race-day timers for the coming week |
 | `live_job.sh`, `live_runner.py`, `live_auto.py` | the Cloud Run Job `whylap-live-runner` | follows a live session lap by lap and stops itself after the flag |
 | `gcp_rest.py` | the two live scripts above | the few Google Cloud calls the race-day automation makes |

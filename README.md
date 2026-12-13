@@ -112,24 +112,27 @@ Two more pages sit outside the navigation: `/evaluation` (held-out metrics per m
 | At least 70% line coverage on API and backend | a 70% floor per package, enforced in CI with `--cov-fail-under` (in CI: collector 83.2%, processor 93.1%, trainer 73.5%, API 79.3%) | [docs/guides/TESTING.md](docs/guides/TESTING.md) | [01_ci_run.log](docs/evidence/ms5-testing/01_ci_run.log) |
 | Document what lacks tests | module by module, function by function, with the reason | [docs/guides/TESTING.md](docs/guides/TESTING.md#modules-and-functions-without-tests) | |
 | ML workflow: preprocessing, training and evaluation in one pipeline | `make pipeline` locally; one Vertex AI job in the cloud (`scripts/weekly_job.py`) | [ML workflow](#ml-workflow-retraining-validation-and-thresholds) | [ms5-ml-workflow](docs/evidence/ms5-ml-workflow/README.md) |
-| Automated retraining and deployment on new data | Cloud Scheduler starts that job every Monday, after each race weekend; a retrained model goes live once a person approves it ([why that step is manual](#what-is-automatic-and-the-one-step-that-is-not)) | same | [01_weekly_job.log](docs/evidence/ms5-ml-workflow/01_weekly_job.log): the schedule and the last five runs |
-| Validation checks with thresholds before a model is deployed | three gates, each with a number (table below) | same | [02_gate.json](docs/evidence/ms5-ml-workflow/02_gate.json) (passed), [03_gate_refused_2026-11-30.log](docs/evidence/ms5-ml-workflow/03_gate_refused_2026-11-30.log) (a model refused) |
+| Automated retraining and deployment, on new data or a code change | new data: Cloud Scheduler starts that job every Monday, after each race weekend. Code: a push to `main` that changes the training code starts the same job through [retrain.yml](.github/workflows/retrain.yml). A retrained model goes live once a person approves it ([why that step is manual](#what-is-automatic-and-the-one-step-that-is-not)) | same | [01_weekly_job.log](docs/evidence/ms5-ml-workflow/01_weekly_job.log): the schedule and the last five runs |
+| Validation checks with thresholds before a model is deployed | data gates, the retrain gate (a 5% tripwire and a floor against the leader rule) and the serving checks, each with a number (table below, full list in [docs/guides/ml-workflow.md](docs/guides/ml-workflow.md)) | same | [02_gate.json](docs/evidence/ms5-ml-workflow/02_gate.json) (passed), [03_gate_refused_2026-11-30.log](docs/evidence/ms5-ml-workflow/03_gate_refused_2026-11-30.log) (a model refused) |
 
 Also part of MS5: either platform can be switched off (`make cloudrun-off` / `cloudrun-on`, `make k8s-up` / `k8s-down`) and a merge goes to whichever is on ([docs/guides/deployment.md](docs/guides/deployment.md#continuous-deployment-from-github)); the one-time cloud setup is in [deploy/K8S_CD_SETUP.md](deploy/K8S_CD_SETUP.md).
 
 ### ML workflow: retraining, validation and thresholds
 
 ```
-new race data                                            code or model change
-Cloud Scheduler, Mon 09:00 UTC                           merge to main
-  -> Vertex AI job (scripts/weekly_job.py)                 -> GitHub Actions tests (70% floor, model check)
-     collect + process the newest race                     -> Cloud Build: restore data, API tests again
-     settle check (race_ready.py)                          -> image -> Cloud Run and GKE
-     retrain the three in-race models                      -> rollout check
-     gate: compare with the served models
-  -> candidate + gate.json in the bucket
-  -> a person approves it: one reviewed commit of the
-     model pointer, then one build of the runner image
+new race data                          change to the training code            any merge to main
+Cloud Scheduler, Mon 09:00 UTC         push to main -> retrain.yml             -> tests.yml (70% floor, model check)
+        |                              trainer tests, build retrain:<sha>      -> Cloud Build: restore data,
+        +------> Vertex AI job <-------+                                          API tests again
+                 scripts/weekly_job.py                                         -> image -> Cloud Run and GKE
+                 collect + process the newest race                             -> rollout check
+                 settle check (race_ready.py)
+                 retrain the three in-race models
+                 gate: 5% tripwire + floor against the leader rule
+        -> candidate + gate.json in the bucket
+           (code change: the weekly schedule moves to the new code only if the gate passed)
+        -> a person approves it: one reviewed commit of the
+           model pointer, then one build of the runner image
 ```
 
 | Step | Code | What happens |
@@ -137,14 +140,15 @@ Cloud Scheduler, Mon 09:00 UTC                           merge to main
 | Preprocess | `scripts/collect_job.py` (`src/data-collector`, `src/data-processor`) | the newest race is collected, processed, added to the training table and pushed with DVC |
 | Settle check | `scripts/race_ready.py` | the race is refused until 6 hours after it ended and until OpenF1 and Ergast agree on the classification (a late disqualification changes the label) |
 | Train | `scripts/retrain_job.py` | the three in-race models are refitted on every race up to the newest one |
-| Evaluate | `scripts/retrain_job.py` | the new models and the served ones are scored the same way; the result is written to `gate.json` |
+| Evaluate | `scripts/retrain_job.py` | the new models, the served ones and the leader rule are scored the same way on the 2024 season; the result is written to `gate.json` |
 | Deploy | `.github/workflows/deploy.yml`, `cloudbuild.retrain.yaml` | every model is named by a DVC pointer in git. The models the app serves itself (pre-race, replays) reach the site through a merge to `main`, which runs every test before it deploys. The live bundle reaches the race-day runner when its image is rebuilt from the approved pointer |
 
-The checks a model has to pass, and their thresholds:
+The checks a model has to pass, and their thresholds (the full reference, with the data gates before training and the reason for each value, is [docs/guides/ml-workflow.md](docs/guides/ml-workflow.md)):
 
 | Check | Metric | Threshold | Runs | If it fails |
 |---|---|---|---|---|
-| Retrain gate (`REGRESSION` in `scripts/retrain_job.py`) | race-weighted win Brier over the 2024 season, new model against the served one, per model | no model may be more than **5% worse** | every weekly retrain | the job fails, the served models stay, no candidate is written |
+| Retrain gate: tripwire (`REGRESSION` in `scripts/retrain_job.py`) | race-weighted win Brier over the 2024 season, new model against the served one, per model | no model may be more than **5% worse** | every retrain (weekly, and on a change to the training code) | the job fails, the served models stay, no candidate is written |
+| Retrain gate: floor (`floor_check` in `scripts/retrain_job.py`) | the same score against the leader rule ("whoever leads now wins") | every model must score **strictly better than the leader rule** over all laps; the primary model (conditional logit) also over the closing quarter of the race | same | same |
 | Model check (`src/api-service/checks.py`) | win Brier on the held-out races, recomputed from the files to be served | must **beat the naive baseline** (pole wins before the race, the leader wins during it) and match the published `metrics.json` **within 0.002** | in the API tests (GitHub Actions, then Cloud Build before the image is built) and at every API start | the tests fail and the deploy stops; at run time an ERROR log line and an email alert |
 | Data check (`src/api-service/checks.py`) | rows, races and SHA-256 against `manifest.json`; missing values; probability sanity | no key column over **5% missing**; probabilities in [0, 1]; win chances of a lap add up to 1 **within 0.15** | same as the model check | same |
 
@@ -152,12 +156,12 @@ The checks a model has to pass, and their thresholds:
 
 | | Automatic | By a person |
 |---|---|---|
-| Live (in-race) models | retraining on new race data every week, behind the 5% gate; on race days the runner starts, scores every lap, publishes and stops on its own | approving a retrained model: one reviewed commit that changes the DVC pointer `data/artifacts/inrace-live.dvc`, then one command that rebuilds the runner image (`cloudbuild.retrain.yaml`) |
+| Live (in-race) models | retraining on new race data every week and on a change to the training code, behind the gate; on race days the runner starts, scores every lap, publishes and stops on its own | approving a retrained model: one reviewed commit that changes the DVC pointer `data/artifacts/inrace-live.dvc`, then one command that rebuilds the runner image (`cloudbuild.retrain.yaml`) |
 | The app and the models it serves (pre-race, replays) | from a merge onward: every test, the model check against held-out races, the image, the rollout to Cloud Run and GKE | retraining and publishing a new version (`make pipeline`, `make publish`, a reviewed commit) |
 
 The approval is a deliberate choice, not a missing piece:
 
-* **The automatic gate cannot judge quality on its own.** It compares scores on races both models were fitted on, so it catches a broken pipeline (a changed column, a bad join) and not a slightly weaker model. A pass means "not broken", not "better"; that second judgment is left to a person.
+* **The automatic gate cannot judge quality on its own.** Both of its rules score races the models were fitted on, so it catches a broken pipeline (a changed column, a bad join) or a model that cannot beat the leader rule, and not a slightly weaker model. A pass means "not broken", not "better"; that second judgment is left to a person.
 * **A live probability is public.** A wrong win chance shown during a race cannot be taken back, so a person looks before a new model goes on screen. A scheduled job has no write access to the repository for the same reason.
 * **It has already mattered.** On 2026-11-30 the refitted EBM scored 19.1% worse than the served one. The gate stopped it, the job failed and nothing was published; a week later all three models passed ([evidence](docs/evidence/ms5-ml-workflow/README.md)).
 * **Pre-race is refreshed by hand** because it is needed once per race weekend, and every version so far (`prerace-v0.2`, `v0.4`, `v0.5`) changed the method as well as the data. That is a modelling decision, not a routine refit.
@@ -207,7 +211,7 @@ make run          # pipeline and app together (log in logs/)
 
 ### In the cloud: the weekly loop on Vertex AI
 
-After every race weekend Cloud Scheduler starts a Vertex AI custom job that collects the newest race, checks it has settled (`scripts/race_ready.py`), refits the three in-race models on every race up to it (`scripts/retrain_job.py`), and writes a candidate bundle with its quality gate to `gs://ac215-f1whylap-data/candidates/<season>-<round>/`. Promotion to the served bundle is a reviewed commit, never automatic. Configuration and commands: [deploy/README.md](deploy/README.md), design: [docs/design/AUTO_RETRAIN.md](docs/design/AUTO_RETRAIN.md).
+After every race weekend Cloud Scheduler starts a Vertex AI custom job that collects the newest race, checks it has settled (`scripts/race_ready.py`), refits the three in-race models on every race up to it (`scripts/retrain_job.py`), and writes a candidate bundle with its quality gate to `gs://ac215-f1whylap-data/candidates/<season>-<round>/`. Promotion to the served bundle is a reviewed commit, never automatic. A push to `main` that changes the training code starts the same job through [.github/workflows/retrain.yml](.github/workflows/retrain.yml), and the weekly schedule switches to the new code only if that run passes the gate. **The whole workflow, with every metric and threshold a model must meet before it can be deployed: [docs/guides/ml-workflow.md](docs/guides/ml-workflow.md).** Configuration and commands: [deploy/README.md](deploy/README.md), design: [docs/design/AUTO_RETRAIN.md](docs/design/AUTO_RETRAIN.md).
 
 ```
 Cloud Scheduler  whylap-retrain-weekly   0 9 * * MON (UTC) -> POST to the Vertex AI REST API
