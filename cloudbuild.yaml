@@ -104,7 +104,7 @@ steps:
             ;;
           *)
             echo "Cloud Run: there is no service ${_SERVICE} to deploy to; nothing was deployed there."
-            echo "Cloud Run: creating it is a one-time step with its secrets (docs/deployment.md)."
+            echo "Cloud Run: creating it is a one-time step with its secrets (docs/guides/deployment.md)."
             exit 0
             ;;
         esac

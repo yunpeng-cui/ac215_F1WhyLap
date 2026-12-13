@@ -1,0 +1,21 @@
+model-trainer	Run tests with coverage	2026-12-13T20:01:03.0653642Z TOTAL                             3500    852    836     98  73.5%
+model-trainer	Run tests with coverage	2026-12-13T20:01:03.0655230Z Required test coverage of 70% reached. Total coverage: 73.52%
+model-trainer	Run tests with coverage	2026-12-13T20:01:03.0655743Z 419 passed, 1 warning in 32.81s
+scripts (retrain + live-automation images)	Retrain and race-day tests (trainer environment)	2026-12-13T20:00:33.4333512Z 55 passed in 6.66s
+scripts (retrain + live-automation images)	Live automation tests (collector environment)	2026-12-13T20:00:37.2891529Z TOTAL                                                                                2324   1689    662     27  25.9%
+scripts (retrain + live-automation images)	Live automation tests (collector environment)	2026-12-13T20:00:37.2893598Z 21 passed in 1.08s
+data-collector	Run tests with coverage	2026-12-13T20:00:38.2400890Z TOTAL                        1137    169    336     30  83.2%
+data-collector	Run tests with coverage	2026-12-13T20:00:38.2401718Z Required test coverage of 70% reached. Total coverage: 83.23%
+data-collector	Run tests with coverage	2026-12-13T20:00:38.2402461Z 172 passed, 143 warnings in 8.22s
+api-service (HTTP integration, no secrets)	Start the API and test every route over HTTP	2026-12-13T20:00:32.8365431Z TOTAL            1456    250    430    103  79.3%
+api-service (HTTP integration, no secrets)	Start the API and test every route over HTTP	2026-12-13T20:00:32.8366439Z Required test coverage of 70% reached. Total coverage: 79.27%
+api-service (HTTP integration, no secrets)	Start the API and test every route over HTTP	2026-12-13T20:00:32.8366946Z 44 passed, 2 warnings in 2.13s
+api-service	Run tests with coverage	2026-12-13T20:02:10.0269935Z TOTAL            1456    251    430     90  79.3%
+api-service	Run tests with coverage	2026-12-13T20:02:10.0271019Z Required test coverage of 70% reached. Total coverage: 79.27%
+api-service	Run tests with coverage	2026-12-13T20:02:10.0271580Z 85 passed, 3 warnings in 8.14s
+e2e (browser)	Run the browser suite	2026-12-13T20:04:02.8287887Z   17 passed (27.0s)
+frontend	Unit tests	2026-12-13T20:00:37.1856854Z ^[[2m Test Files ^[[22m ^[[1m^[[32m5 passed^[[39m^[[22m^[[90m (5)^[[39m
+frontend	Unit tests	2026-12-13T20:00:37.1875228Z ^[[2m      Tests ^[[22m ^[[1m^[[32m34 passed^[[39m^[[22m^[[90m (34)^[[39m
+data-processor	Run tests with coverage	2026-12-13T20:00:35.6289282Z TOTAL                         983     50    222     23  93.1%
+data-processor	Run tests with coverage	2026-12-13T20:00:35.6291712Z Required test coverage of 70% reached. Total coverage: 93.11%
+data-processor	Run tests with coverage	2026-12-13T20:00:35.6292416Z 90 passed in 10.58s

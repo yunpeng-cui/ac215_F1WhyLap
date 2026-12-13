@@ -2,12 +2,12 @@
 # Cloud Monitoring setup for F1 WhyLap, safe to rerun: log based metrics, alert policies and a dashboard.
 # Run: make monitoring-setup   (gcloud logged in as an Editor of the project; installs the alpha/beta components once)
 #
-# What it creates (what each one watches: docs/monitoring.md; the definitions: scripts/monitoring_config.py):
+# What it creates (what each one watches: docs/guides/monitoring.md; the definitions: scripts/monitoring_config.py):
 #   metrics    whylap_errors, whylap_data_check_failed, whylap_model_check_failed (counters),
 #              whylap_model_win_brier (distribution of the recomputed win Brier per model)
 #   policies   WhyLap errors (api + training), WhyLap data check failed, WhyLap model check failed,
 #              WhyLap API latency p95 > 10s (Cloud Run), WhyLap GKE latency p95 > 10s  -> each emails EMAIL
-# The API is watched on both platforms it can run on, Cloud Run and GKE (docs/deployment.md).
+# The API is watched on both platforms it can run on, Cloud Run and GKE (docs/guides/deployment.md).
 #   dashboard  WhyLap monitoring
 set -euo pipefail
 

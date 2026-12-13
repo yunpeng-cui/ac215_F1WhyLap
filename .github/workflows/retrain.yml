@@ -3,7 +3,7 @@ name: retrain
 # Retraining triggered by a change to the training code. The other trigger, new data, is the
 # weekly Cloud Scheduler job (deploy/weekly-retrain.json); this one closes the gap that a change
 # to the trainer reached nothing until someone rebuilt the image by hand. Design and thresholds:
-# docs/ml-workflow.md.
+# docs/guides/ml-workflow.md.
 #
 #   push to main touching the trainer
 #     -> tests     the trainer's unit tests, the gate's own tests among them
@@ -21,7 +21,7 @@ name: retrain
 #
 # It holds no key (Workload Identity Federation, as deploy.yml). Until the repository variables
 # are set it runs the tests, says the rest is not set up, and stops. One-time setup:
-# docs/ml-workflow.md#one-time-setup.
+# docs/guides/ml-workflow.md#5-one-time-setup.
 
 on:
   push:
@@ -92,8 +92,8 @@ jobs:
             echo "tag=${SHA:0:7}" >> "$GITHUB_OUTPUT"
           else
             echo "ready=false" >> "$GITHUB_OUTPUT"
-            echo "::warning title=Not retrained::Set WHYLAP_RETRAIN_ON_CODE=true (and the deploy variables) to retrain on code changes; see docs/ml-workflow.md#one-time-setup."
-            echo "**retrain: NOT SET UP** - tests ran, nothing was trained. See docs/ml-workflow.md." >> "$GITHUB_STEP_SUMMARY"
+            echo "::warning title=Not retrained::Set WHYLAP_RETRAIN_ON_CODE=true (and the deploy variables) to retrain on code changes; see docs/guides/ml-workflow.md#5-one-time-setup."
+            echo "**retrain: NOT SET UP** - tests ran, nothing was trained. See docs/guides/ml-workflow.md." >> "$GITHUB_STEP_SUMMARY"
           fi
 
       - uses: actions/checkout@v4

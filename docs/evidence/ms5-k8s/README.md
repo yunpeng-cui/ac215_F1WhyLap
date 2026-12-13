@@ -21,12 +21,12 @@ Screenshots ([screenshots/](screenshots/)), taken on 2026-12-11 between the scal
 | `replica2_p2.png` | the two pods left, and the image they run (`demo:1c9576c`) |
 | `deploy_successful.png` | GitHub Actions, `deploy` run #3 for the merge `1c9576c`: Cloud Run and GKE both "on" and "success" |
 
-How each part works: [docs/kubernetes.md](../../kubernetes.md) (cluster, address, scaling) and
-[docs/deployment.md](../../deployment.md) (deploy on merge, switching platforms). The recordings of
+How each part works: [docs/guides/kubernetes.md](../../guides/kubernetes.md) (cluster, address, scaling) and
+[docs/guides/deployment.md](../../guides/deployment.md) (deploy on merge, switching platforms). The recordings of
 the first cluster, from MS4, are in [../ms4-k8s](../ms4-k8s/): self-healing after a deleted pod and
 a stopped container is shown there and was not recorded again.
 
 Why 3 and not more: a first recording asked for 4 copies, and the fourth stayed `Pending` with
 "Insufficient cpu". Next to GKE's own pods, two `e2-medium` nodes have room for three
-([docs/kubernetes.md](../../kubernetes.md), scaling by hand, has the measured numbers). The log
+([docs/guides/kubernetes.md](../../guides/kubernetes.md), scaling by hand, has the measured numbers). The log
 starts with what each node had already promised, so the limit can be read off it.

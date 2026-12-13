@@ -9,7 +9,7 @@ Why two sources:
     track status, weather and per lap positions.
 They are joined on the car number, which both sources carry.
 
-Known differences from the FastF1 path, recorded in docs/DECISIONS.md:
+Known differences from the FastF1 path, recorded in docs/design/DECISIONS.md:
   * Position comes from a change log and is held forward onto lap boundaries, not read per lap.
   * Time is derived from wall clock timestamps relative to the session start, not session clock.
   * event.TotalLaps is left empty: neither source publishes the scheduled distance, so the

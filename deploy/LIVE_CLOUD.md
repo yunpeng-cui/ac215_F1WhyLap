@@ -66,7 +66,7 @@ weekly retraining scheduler is separate and remains Monday 09:00 UTC.
 
 ## Race day, automated
 
-Since the race-day automation ([docs/LIVE_AUTOMATION.md](../docs/LIVE_AUTOMATION.md)) the job's
+Since the race-day automation ([docs/guides/LIVE_AUTOMATION.md](../docs/guides/LIVE_AUTOMATION.md)) the job's
 command is `scripts/live_job.sh`, which runs `live_runner.py auto` for the session in
 `WHYLAP_SESSION_KEY`. A timer set by the Monday planner starts it 45 minutes before a Grand Prix.
 It builds `config/<session-key>_entry.json` itself unless one is already there (a hand-built

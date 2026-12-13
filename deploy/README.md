@@ -49,6 +49,11 @@ gcloud scheduler jobs update http whylap-retrain-weekly \
   --oauth-service-account-email=533259670870-compute@developer.gserviceaccount.com
 ```
 
+Since MS5 step 1 also happens on its own: a push to `main` that changes the training code starts
+`.github/workflows/retrain.yml`, which builds `retrain:<commit>`, runs the job once with `--refit`,
+and moves the `loop` tag to the new image only if the gate passed
+([docs/guides/ml-workflow.md](../docs/guides/ml-workflow.md)).
+
 To run it once without waiting for Monday:
 
 ```bash
@@ -104,7 +109,7 @@ evaluates itself on. The bundle it fits is copied to
 `gs://ac215-f1whylap-data/candidates/<season>-<round>/` next to the `gate.json` that let it
 through and the two DVC pointers naming the data it was fitted on. The service reads the bundle
 named by `data/artifacts/inrace-live.dvc`, whose md5 changes only in a commit - so promoting a
-candidate is a person's edit with a diff, which is what section 5 of `docs/AUTO_RETRAIN.md` asks
+candidate is a person's edit with a diff, which is what section 5 of `docs/design/AUTO_RETRAIN.md` asks
 for and the reason no token for this repository is anywhere in the job.
 
 The number in `gate.json` is scored on a fixed 2024 period that the new bundle was fitted on, so

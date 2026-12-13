@@ -14,7 +14,7 @@ def main(out: Path, service: str, channel: str) -> None:
     # Our log lines come from the API and the weekly retrain job on Vertex AI. The API runs on Cloud
     # Run and, while a cluster is up, on GKE as well (container "app" of the pods in namespace whylap,
     # k8s/deployment.yaml): the same image writes the same JSON lines in both places. Either platform
-    # can be switched off (docs/deployment.md), so both are watched; one that is off simply logs nothing.
+    # can be switched off (docs/guides/deployment.md), so both are watched; one that is off simply logs nothing.
     api = f'resource.type="cloud_run_revision" AND resource.labels.service_name="{service}"'
     # `jsonPayload.event:*` keeps to the JSON lines the app writes itself (monitoring.py: every one has
     # an `event`). GKE marks anything a container writes to stderr as ERROR, and uvicorn writes its
@@ -89,7 +89,7 @@ def main(out: Path, service: str, channel: str) -> None:
                 }
             ],
             "notificationChannels": [channel],
-            "documentation": {"mimeType": "text/markdown", "content": doc + " See docs/monitoring.md."},
+            "documentation": {"mimeType": "text/markdown", "content": doc + " See docs/guides/monitoring.md."},
         }
 
     def latency_policy(display: str, title: str, metric_filter: str, doc: str) -> dict:
@@ -150,7 +150,7 @@ def main(out: Path, service: str, channel: str) -> None:
             "The API on Cloud Run answered slowly for 10 minutes (p95 above 10 s; a cold start alone takes "
             "3 to 5 s and does not count). Check Cloud Run > Metrics for instance count and memory, "
             "and Logs Explorer "
-            'jsonPayload.event="http_request" AND jsonPayload.duration_ms>10000. See docs/monitoring.md.',
+            'jsonPayload.event="http_request" AND jsonPayload.duration_ms>10000. See docs/guides/monitoring.md.',
         ),
         latency_policy(
             "WhyLap GKE latency p95 > 10s",
@@ -159,7 +159,7 @@ def main(out: Path, service: str, channel: str) -> None:
             "The site on GKE answered slowly for 10 minutes (p95 above 10 s, measured at the Gateway's load "
             "balancer). Check the pods (make k8s-status, kubectl top pods -n whylap) and Logs Explorer "
             'resource.type="k8s_container" AND jsonPayload.event="http_request" AND jsonPayload.duration_ms>10000. '
-            "No data while the cluster is down. See docs/monitoring.md.",
+            "No data while the cluster is down. See docs/guides/monitoring.md.",
         ),
     ]
     for i, policy in enumerate(policies, 1):

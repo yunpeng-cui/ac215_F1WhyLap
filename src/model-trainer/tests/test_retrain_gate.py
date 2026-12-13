@@ -3,7 +3,7 @@ decides whether a freshly fitted model is allowed to replace the one being serve
 
 The gate compares the new bundle's win Brier on a fixed period with the incumbent's and refuses
 to publish when it is more than `REGRESSION` (5%) worse, and holds every model to an absolute
-floor against the leader rule (docs/ml-workflow.md, G1 and G2). These tests pin that rule, the
+floor against the leader rule (docs/guides/ml-workflow.md, G1 and G2). These tests pin that rule, the
 race-weighted score it reads, the cut it trains up to, and the "nothing to do this week" path.
 The fit itself (`live_runner.fit`) is covered elsewhere and is not re-run here.
 """
@@ -143,7 +143,7 @@ def test_auto_with_no_race_of_that_season_or_no_table(table, monkeypatch):
         retrain_job.resolve_auto(SimpleNamespace(processed=str(table / "none"), auto=2026, incumbent=None))
 
 
-# ---------- the floor: an absolute bar against the leader rule (G2 in docs/ml-workflow.md) ----------
+# ---------- the floor: an absolute bar against the leader rule (G2 in docs/guides/ml-workflow.md) ----------
 
 
 PRIMARY = retrain_job.PRIMARY_MODEL

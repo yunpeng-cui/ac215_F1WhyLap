@@ -82,7 +82,7 @@ TRACK_STAGE_ROOT = os.getenv("WHYLAP_TRACK_STAGE_ROOT")
 # Per-race inputs (`<session-key>_entry.json`, an optional `<session-key>_grid.txt`). On Cloud Run
 # this is `gs://ac215-f1whylap-data/config/`, beside LIVE_ROOT on the same bucket volume, which is
 # where deploy/LIVE_CLOUD.md has always told people to put a hand-built entry list. On a laptop it
-# is `data/live/`, where docs/LIVE_RUNBOOK.md writes one.
+# is `data/live/`, where docs/guides/LIVE_RUNBOOK.md writes one.
 _DEFAULT_CONFIG_ROOT = (
     os.path.join(os.path.dirname(LIVE_ROOT), "config")
     if os.getenv("WHYLAP_LIVE_ROOT")
@@ -464,8 +464,7 @@ def snapshot_payload(frame: pd.DataFrame, payload: dict, report: dict, coverage:
         # is working, and nobody goes looking for a problem they cannot see.
         "degraded": not win_by,
         "degradedReason": (
-            "" if win_by
-            else bundle.get("degradedReason") or "the three-model bundle scored nothing this tick"
+            "" if win_by else bundle.get("degradedReason") or "the three-model bundle scored nothing this tick"
         ),
         "explainedDriver": favourite,
         "explainedLap": settled[-1] if settled else 0,
@@ -479,7 +478,7 @@ def tick_log(payload: dict, out: dict | None, started: float, reason: str = "") 
     """One `live_tick` JSON line per tick, beside the human line.
 
     Every other step of this pipeline logs through `pipeline_log` - that is what Cloud Logging
-    parses into fields and what `docs/monitoring.md` covers - and the live runner was the one
+    parses into fields and what `docs/guides/monitoring.md` covers - and the live runner was the one
     that did not. It printed `[tick] lap 71/71 SAI 81.1%` and nothing else, so the session this
     whole project exists to serve was the only one that could not be grepped, counted or charted
     afterwards. A race lasts two hours and happens once; there is no re-running it to get the
@@ -626,8 +625,7 @@ def publish_qualifying(client: OpenF1Client, race_session_key: int, out_dir: str
     publish(os.path.join(out_dir, "qualifying.json"), body)
     classified = [r for r in rows if r["position"] is not None]
     print(
-        f"[quali] {len(rows)} cars from session {session['session_key']}, "
-        f"{len(classified)} classified -> {out_dir}",
+        f"[quali] {len(rows)} cars from session {session['session_key']}, {len(classified)} classified -> {out_dir}",
         flush=True,
     )
     pipeline_log.log_event(
@@ -671,7 +669,9 @@ def publish_file(source: str, path: str) -> None:
             return
         except OSError as exc:
             if attempt == PUBLISH_ATTEMPTS - 1 or exc.errno not in {
-                errno.EACCES, errno.EBUSY, errno.ESTALE,
+                errno.EACCES,
+                errno.EBUSY,
+                errno.ESTALE,
             }:
                 raise
             time.sleep(0.2)
@@ -745,8 +745,7 @@ def history_payload(frame: pd.DataFrame, payload: dict, bundle: dict) -> dict:
                     # The same laps, scored by each candidate. The page draws all of them and
                     # highlights one, so a viewer can see where the three disagree.
                     "winBy": {
-                        name: [round(float(v), 5) for v in values.loc[group.index]]
-                        for name, values in win_by.items()
+                        name: [round(float(v), 5) for v in values.loc[group.index]] for name, values in win_by.items()
                     },
                     "podiumBy": {
                         name: [round(float(v), 5) for v in values.loc[group.index]]
@@ -1080,7 +1079,7 @@ def official_round(season: int, date_start: str) -> int:
 def ensure_entry(client: OpenF1Client, session: dict, config_root: str = CONFIG_ROOT, sleep=time.sleep) -> str:
     """The race's entry list: a hand-built one if someone put it there, otherwise built here.
 
-    Built the way docs/LIVE_RUNBOOK.md builds it by hand, from the same `entry_list.build`:
+    Built the way docs/guides/LIVE_RUNBOOK.md builds it by hand, from the same `entry_list.build`:
     round from the official calendar, lap count from deploy/race_laps.json, grid from the
     qualifying classification - or from `<session-key>_grid.txt` (`VER=1,NOR=2,...`) when a person
     has written one, because qualifying order is not the grid once penalties are applied.

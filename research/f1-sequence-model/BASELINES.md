@@ -13,7 +13,7 @@ One feature path (F0+F1), the configurations used by `src/model-trainer/live_exp
 | `lightgbm` | LightGBM | F0+F1, 100 trees, 31 leaves, min child 1120, lambda 1 | `data/artifacts/inrace-lightgbm-f0f1-v0.4/predictions.parquet` (repository export) |
 | `ebm` | EBM | F0+F1, interactions 10, outer bags 1, lr .1, rounds 200, bins 64, early stop 20 | `results/baselines/ebm-f0f1-2024/` (this study, `export_fixed_baseline.py --preset ebm-f0f1`) |
 
-## Validation-best configurations (docs/EXPERIMENTS.md)
+## Validation-best configurations (docs/modeling/EXPERIMENTS.md)
 
 | Name in runs | Model | Recorded 2024 row / late Brier | Row-level source |
 |---|---|---|---|

@@ -50,9 +50,17 @@ FILES = {
 VERSION_VAR = {"prerace": "PRERACE_MODEL_VERSION", "inrace": "INRACE_MODEL_VERSION"}
 DVC_TRACKED = {".parquet", ".joblib"}
 EXPERIMENT_REQUIRED = {
-    "Season", "Round", "DriverId", "Split", "FinishPosition",
-    "original_Position", "original_WinProbability", "original_PodiumProbability",
-    "expanded_Position", "expanded_WinProbability", "expanded_PodiumProbability",
+    "Season",
+    "Round",
+    "DriverId",
+    "Split",
+    "FinishPosition",
+    "original_Position",
+    "original_WinProbability",
+    "original_PodiumProbability",
+    "expanded_Position",
+    "expanded_WinProbability",
+    "expanded_PodiumProbability",
 }
 DISPLAY_COLUMNS = ["Driver", "Team"]
 
@@ -82,7 +90,7 @@ def sha256(path: Path) -> str:
 
 
 def log_event(event: str, message: str, severity: str = "INFO", **fields) -> None:
-    """One JSON line, same shape as the containers' logs (see docs/monitoring.md)."""
+    """One JSON line, same shape as the containers' logs (see docs/guides/monitoring.md)."""
     print(json.dumps({"severity": severity, "message": message, "event": event, **fields}, default=str), flush=True)
 
 
@@ -176,8 +184,14 @@ def publish_experiment(
     if use_dvc:
         tracked = [str(target / path.name) for path in target.iterdir() if path.suffix in DVC_TRACKED]
         subprocess.run(["dvc", "add", *tracked], cwd=REPO, check=True)
-    log_event("step_done", f"[publish-experiment] {source} -> {_display_path(target)}",
-              step="publish-experiment", model_version=version, files=manifest["files"], dvc=use_dvc)
+    log_event(
+        "step_done",
+        f"[publish-experiment] {source} -> {_display_path(target)}",
+        step="publish-experiment",
+        model_version=version,
+        files=manifest["files"],
+        dvc=use_dvc,
+    )
 
 
 def publish(task: str, env: dict[str, str], use_dvc: bool) -> None:
@@ -223,7 +237,9 @@ def main() -> None:
     if bool(args.experiment_source) != bool(args.artifact_version):
         parser.error("--experiment-source and --artifact-version must be supplied together")
     if args.experiment_source:
-        publish_experiment(args.experiment_source, args.artifact_version, args.experiment_input, args.metadata_source, not args.no_dvc)
+        publish_experiment(
+            args.experiment_source, args.artifact_version, args.experiment_input, args.metadata_source, not args.no_dvc
+        )
         return
     env = load_env()
     for task in ["prerace", "inrace"] if args.task == "all" else [args.task]:

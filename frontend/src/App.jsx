@@ -129,9 +129,7 @@ export default function App() {
           <Route path="/live" element={<Live />} />
           {/* One replay, not two. "Race Replay" and "watch as if live" had grown into the same
               page with different controls, so the live-paced one is now what /replay serves and
-              the old route redirects onto it rather than quietly showing a second version.
-              `Replay.jsx` is still in the tree and no longer routed - see the note in its
-              header before deleting it. */}
+              the old route redirects onto it rather than quietly showing a second version. */}
           <Route path="/live/simulated" element={<Navigate to="/replay" replace />} />
           <Route path="/replay" element={<SimulatedLive />} />
           <Route path="/agent" element={<Agent />} />

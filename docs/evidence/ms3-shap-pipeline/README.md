@@ -43,7 +43,7 @@ Pre-race (2024 Mexico City, Simple model):
 Verstappen: 30.9% chance to win. Helped by qualifying position (+15.0 pts) and grid slot (+8.1 pts).
 ```
 
-How it is computed and what is exact: `docs/INTERPRETABILITY_DESIGN.md`, section 8.
+How it is computed and what is exact: `docs/design/INTERPRETABILITY_DESIGN.md`, section 8.
 
 ## Replay explanation packs rebuilt
 
@@ -53,4 +53,4 @@ How it is computed and what is exact: `docs/INTERPRETABILITY_DESIGN.md`, section
 | lightgbm | 18 | 0 | 19,732 |
 | ebm | 1 | 17 (R01, R02, R03, R04, R05, R06, R07, R09, R10, R11, R12, R13, R14, R16, R17, R20, R24) | 1,058 |
 
-Why some were refused: `docs/INTERPRETABILITY_DESIGN.md` section 8.
+Why some were refused: `docs/design/INTERPRETABILITY_DESIGN.md` section 8.

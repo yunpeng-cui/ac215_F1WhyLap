@@ -14,7 +14,7 @@ start - 40 min     k8s-up-<key>-<start>    Cloud Build trigger whylap-k8s  -> ma
 start + 5 h        k8s-down-<key>-<start>  backstop: make k8s-down again (does nothing if already down)
 ```
 
-Grands Prix only - no Sprints, qualifying or practice. Design and reasons: `docs/LIVE_AUTOMATION.md`.
+Grands Prix only - no Sprints, qualifying or practice. Design and reasons: `docs/guides/LIVE_AUTOMATION.md`.
 
 > **Since MS5 (2026-12-11): the two cluster timers are off.** `apply` now sets up the first timer
 > only (the live runner). The planner does not set `k8s-up` / `k8s-down`, and the runner does not
@@ -336,7 +336,7 @@ gcloud tasks list --queue whylap-live --location $REGION
 
 Nothing new. The runner makes the same OpenF1 and Ergast (Jolpica) requests as the manual race day
 does today, with the same OpenF1 login, and the planner makes one public calendar request a week.
-Since MS5 the GKE site is HTTPS on a fixed name (docs/kubernetes.md); until then it was plain HTTP.
+Since MS5 the GKE site is HTTPS on a fixed name (docs/guides/kubernetes.md); until then it was plain HTTP.
 
 ## When something goes wrong on race day
 
@@ -345,5 +345,5 @@ Since MS5 the GKE site is HTTPS on a fixed name (docs/kubernetes.md); until then
 | No timers for the race | `gcloud tasks list --queue whylap-live --location us-east1`; planner logs in Cloud Run | `make live-plan-now`, or start by hand as before |
 | Runner exited saying "no scheduled lap count" | runner logs | add the circuit to `deploy/race_laps.json`, or put a hand-built entry list in `gs://ac215-f1whylap-data/config/`, then `gcloud run jobs execute whylap-live-runner --region us-east1 --update-env-vars WHYLAP_SESSION_KEY=<key>` |
 | Wrong grid (a penalty) | the `[auto] entry list` log line says where the grid came from | before the timer: write `gs://.../config/<key>_grid.txt` as `VER=1,NOR=2,...`; after: delete `config/<key>_entry.json` and start the runner again |
-| `k8s-up` build failed with a Pulumi lock error | Cloud Build history | another up/down is running; wait, or `pulumi cancel` from a laptop (`docs/kubernetes.md`) |
+| `k8s-up` build failed with a Pulumi lock error | Cloud Build history | another up/down is running; wait, or `pulumi cancel` from a laptop (`docs/guides/kubernetes.md`) |
 | Cluster still up after the race | `gcloud container clusters list` | `make k8s-down`; the backstop timer also fires at start + 5 h |

@@ -43,13 +43,6 @@ data/live/
 data/artifacts/live/
 # data/artifacts/inrace-live/ is now DVC-tracked; DVC writes the ignore rule itself.
 
-# A Windows shell that does not expand %USERPROFILE% creates this instead of a home directory,
-# and npm then fills it with its cache. The rule was dropped on main in 7161790 together with
-# the path it describes - but the directory is still sitting in this working tree with 63 files
-# of npm cache in it, so without the rule one `git add -A` before a deploy commits them.
-# Delete the directory and this can go.
-frontend/%USERPROFILE%/
-%USERPROFILE%/
 # Local coding-agent and interrupted tool environments.
 .claude/
 .task-temp-dvc/

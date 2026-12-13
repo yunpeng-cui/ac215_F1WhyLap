@@ -7,7 +7,7 @@
 
 SHELL := /bin/bash
 
-# Every run, app and pipeline command saves its output to logs/<target>_<time>.log (see docs/monitoring.md)
+# Every run, app and pipeline command saves its output to logs/<target>_<time>.log (see docs/guides/monitoring.md)
 #   $$ is a literal $ for the shell. make sees tee's exit code, so a failed run is not a make error
 LOG = 2>&1 | tee logs/$@_$$(date +%Y%m%d_%H%M%S).log; test $${PIPESTATUS[0]} -eq 0
 
@@ -60,7 +60,7 @@ logs-errors:
 logs-checks:
 	gcloud logging read 'jsonPayload.event=("data_check" OR "model_check" OR "checks_done")' --project ac215-f1whylap --limit 30 --format='value(timestamp,severity,jsonPayload.message)'
 
-# --- Kubernetes on GKE (docs/kubernetes.md). The cluster costs money while it exists: `make k8s-down` ---
+# --- Kubernetes on GKE (docs/guides/kubernetes.md). The cluster costs money while it exists: `make k8s-down` ---
 # Everything in the cluster is one Pulumi program, deploy/pulumi/__main__.py: the cluster, the secret, the app
 # (k8s/*.yaml) and its public entry (k8s/gateway.yaml). The fixed name and its certificate live outside the
 # cluster so they survive k8s-down; deploy/platforms.sh looks after them.
@@ -133,7 +133,7 @@ k8s-scale:
 	kubectl rollout status deployment/whylap-app -n whylap --timeout=300s
 	kubectl get pods -n whylap -o wide
 
-# --- Which platform serves the app (docs/deployment.md) ---
+# --- Which platform serves the app (docs/guides/deployment.md) ---
 # A merge to main is deployed to every platform that is on: Cloud Run while its site is open, GKE while a
 # cluster exists. Each is switched separately; with both off a merge still builds and tags the release.
 # Close the Cloud Run site: the address answers 404, nothing runs, nothing is billed. Settings are kept.
@@ -171,7 +171,7 @@ lint:
 	uvx ruff@0.17.0 format --check src
 	cd frontend && npm run lint
 
-# Every suite in the repository. This is what CI runs; see docs/TESTING.md.
+# Every suite in the repository. This is what CI runs; see docs/guides/TESTING.md.
 #
 # `data-collector` was missing from this list, so the package with the lowest coverage was also
 # the one nobody ran by habit.
@@ -205,7 +205,7 @@ test-api-integration:
 	cd src/api-service && uv run pytest integration_tests -q --cov=. --cov-config=$(PWD)/.coveragerc --cov-fail-under=$(COVERAGE_FLOOR)
 
 # Coverage of scripts/ (the retrain and live-automation images' code), from the tests that exercise
-# it in the trainer and collector suites. Reported, not enforced: see docs/TESTING.md.
+# it in the trainer and collector suites. Reported, not enforced: see docs/guides/TESTING.md.
 test-scripts-cov:
 	cd src/model-trainer  && COVERAGE_FILE=$(PWD)/.coverage.scripts uv run pytest -q tests/test_live_runner_auto.py tests/test_weekly_job.py tests/test_race_ready.py tests/test_retrain_gate.py --cov=$(PWD)/scripts --cov-config=$(PWD)/.coveragerc --cov-report=
 	cd src/data-collector && COVERAGE_FILE=$(PWD)/.coverage.scripts uv run pytest -q tests/test_live_automation.py --cov=$(PWD)/scripts --cov-config=$(PWD)/.coveragerc --cov-append --cov-report=term
