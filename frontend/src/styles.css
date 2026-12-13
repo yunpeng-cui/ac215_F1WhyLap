@@ -884,7 +884,8 @@ input[type='checkbox'] { accent-color: var(--signal); }
   h1 { font-size: 26px; }
   /* iOS Safari zooms the whole page when a field under 16px takes focus (the agent box, the race
      and model pickers), and the visitor then has to pinch back out. 16px stops that. */
-  input:not([type='checkbox']):not([type='radio']), textarea, select { font-size: 16px; }
+  input:not([type='checkbox']):not([type='radio']), textarea, select,
+  .ws-title select, .agent-composer textarea { font-size: 16px; }
   .card-head .pill { white-space: normal; }
   /* Race Replay on a phone: the track map comes straight after the controls, so Play / Next lap
      and the moving cars are on one screen. The centre and rail columns are dissolved so their
