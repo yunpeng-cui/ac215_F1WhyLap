@@ -250,6 +250,17 @@ def main() -> int:
         "check each. 0 offers the whole season, which is how a gap further back is filled.",
     )
     parser.add_argument(
+        "--refit",
+        action="store_true",
+        help="refit even when no race was added since the bundle in place, because the training "
+        "code changed. Passed through to `retrain_job --refit`; .github/workflows/retrain.yml uses it.",
+    )
+    parser.add_argument(
+        "--candidate-name",
+        help="directory under --out-prefix for the candidate, instead of <season>-<round>. A run "
+        "started by a code change names it after the commit, so it never overwrites a race's.",
+    )
+    parser.add_argument(
         "--dry-run",
         action="store_true",
         help="say which races this would run for, and stop. Nothing is collected, fitted or pushed.",
@@ -320,7 +331,8 @@ def main() -> int:
                 destination=args.pointer_prefix, files=list(POINTERS),
             )  # fmt: skip
 
-        candidate = f"{args.out_prefix.rstrip('/')}/{args.season}-{rnd:02d}" if args.out_prefix else None
+        name = args.candidate_name or f"{args.season}-{rnd:02d}"
+        candidate = f"{args.out_prefix.rstrip('/')}/{name}" if args.out_prefix else None
         if candidate:
             # A second, immutable copy beside the bundle, so the candidate says for itself which
             # table it was fitted on rather than pointing at a location that keeps moving.
@@ -336,6 +348,8 @@ def main() -> int:
         ]  # fmt: skip
         if candidate:
             retrain += ["--out", candidate]
+        if args.refit:
+            retrain.append("--refit")
         if run("retrain", retrain) != 0:
             raise RuntimeError("retrain failed; the bundle in place is unchanged")
 

@@ -144,7 +144,7 @@ make run          # pipeline and app together (log in logs/)
 
 ### In the cloud: the weekly loop on Vertex AI
 
-After every race weekend Cloud Scheduler starts a Vertex AI custom job that collects the newest race, checks it has settled (`scripts/race_ready.py`), refits the three in-race models on every race up to it (`scripts/retrain_job.py`), and writes a candidate bundle with its quality gate to `gs://ac215-f1whylap-data/candidates/<season>-<round>/`. Promotion to the served bundle is a reviewed commit, never automatic. Configuration and commands: [deploy/README.md](deploy/README.md), design: [docs/AUTO_RETRAIN.md](docs/AUTO_RETRAIN.md).
+After every race weekend Cloud Scheduler starts a Vertex AI custom job that collects the newest race, checks it has settled (`scripts/race_ready.py`), refits the three in-race models on every race up to it (`scripts/retrain_job.py`), and writes a candidate bundle with its quality gate to `gs://ac215-f1whylap-data/candidates/<season>-<round>/`. Promotion to the served bundle is a reviewed commit, never automatic. A push to `main` that changes the training code starts the same job through [.github/workflows/retrain.yml](.github/workflows/retrain.yml), and the weekly schedule switches to the new code only if that run passes the gate. **The whole workflow, with every metric and threshold a model must meet before it can be deployed: [docs/ml-workflow.md](docs/ml-workflow.md).** Configuration and commands: [deploy/README.md](deploy/README.md), design: [docs/AUTO_RETRAIN.md](docs/AUTO_RETRAIN.md).
 
 ```
 Cloud Scheduler  whylap-retrain-weekly   0 9 * * MON (UTC) -> POST to the Vertex AI REST API
