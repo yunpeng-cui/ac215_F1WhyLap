@@ -123,3 +123,42 @@ test('an earlier lap can be read back without moving the race', async ({ page })
   await page.getByRole('button', { name: `Back to lap ${laps[1]}` }).click()
   await expect(page.locator('.why-kicker')).toContainText(`lap ${laps[1]}`)
 })
+
+test('stepping many laps while paused moves the race clock and the cars, and Play continues from there', async ({ page }) => {
+  // Regression: the lap counter moved but the clock only reached laps whose positions were already
+  // fetched, so the cars stayed behind and Play resumed from the old time.
+  const controls = await replay(page)
+  const withTrack = await page.locator('.sim-controls select option').evaluateAll(
+    (options) => options.find((o) => !o.textContent.includes('no track map'))?.value)
+  test.skip(!withTrack, 'no race with a track map installed')
+  await page.locator('.sim-controls select').selectOption(withTrack)
+  await expect(page.locator('g.car').first()).toBeAttached()
+  const raceClock = async () => {
+    const text = await page.locator('.ws-leader .ws-sub').textContent()
+    const match = /(\d+:\d{2}(?::\d{2})?)\s*$/.exec(text || '')
+    if (!match) return 0
+    const parts = match[1].split(':').map(Number)
+    return parts.length === 3 ? parts[0] * 3600 + parts[1] * 60 + parts[2] : parts[0] * 60 + parts[1]
+  }
+  const laps = await scoredLaps(page)
+  const target = laps[Math.min(19, laps.length - 2)]
+  const next = page.getByRole('button', { name: 'Next lap' })
+  for (let i = 0; i < 20 && (await controls.locator('.ws-lapnum').count() === 0
+    || Number(await controls.locator('.ws-lapnum').textContent()) < target); i += 1) await next.click()
+  await expect(controls).toContainText(new RegExp(`Lap\\s*${target}\\b`))
+  // No Formula 1 lap is under a minute, so a clock short of (target - 1) minutes is a clock that
+  // stayed behind the counter. Read from the page, not assumed from an average lap.
+  await expect.poll(raceClock, { timeout: 20_000 }).toBeGreaterThanOrEqual((target - 1) * 60)
+  const cars = await page.locator('g.car').evaluateAll((nodes) => nodes.map((n) => n.getAttribute('transform')).join('|'))
+  const stepped = await raceClock()
+  // Paused stays paused.
+  await page.waitForTimeout(1000)
+  expect(await raceClock()).toBe(stepped)
+  await page.getByRole('button', { name: 'Play', exact: true }).click()
+  await page.waitForTimeout(1500)
+  const resumed = await raceClock()
+  await page.getByRole('button', { name: 'Pause', exact: true }).click()
+  expect(resumed).toBeGreaterThanOrEqual(stepped)
+  expect(resumed - stepped).toBeLessThan(60)
+  expect(await page.locator('g.car').evaluateAll((nodes) => nodes.map((n) => n.getAttribute('transform')).join('|'))).not.toBe(cars)
+})

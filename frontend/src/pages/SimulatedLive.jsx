@@ -14,7 +14,7 @@ import RaceChat from '../components/RaceChat.jsx'
 import FieldTower from '../components/FieldTower.jsx'
 import LapRail, { keyMoments } from '../components/LapRail.jsx'
 import RaceGrid from '../components/RaceGrid.jsx'
-import { ProgressBuffer, lapCrossings, clock } from '../data/replay.js'
+import { ProgressBuffer, lapCrossings, lapSeekTime, revealThroughLap, clock } from '../data/replay.js'
 import StartLights from '../components/StartLights.jsx'
 import { explainable, useAdvanced } from '../data/mlFamiliarity.js'
 
@@ -132,6 +132,7 @@ export default function SimulatedLive() {
         setMaxLap(value.lastAvailableLap || 0)
         setFirstAvailableLap(value.firstAvailableLap || 1)
         setLap(0)
+        requestedLap.current = 0
       })
       .catch((e) => e.name !== 'AbortError' && setError(e.message))
     return () => controller.abort()
@@ -152,6 +153,7 @@ export default function SimulatedLive() {
     setInspect(null)
     setDrawer(null)
     history.current = []
+    requestedLap.current = 0
   }, [raceId])
 
   // ---------- the track, and the clock that drives everything ----------
@@ -165,12 +167,21 @@ export default function SimulatedLive() {
   const [hovered, setHovered] = useState(null)
   const buffer = useRef(null)
   const nowRef = useRef(0)
+  // A lap step whose clock move is still waiting on positions to be fetched. Its token lets the
+  // newest step win: an older one that resolves late never moves the clock.
+  const seekToken = useRef(0)
+  const seekPending = useRef(false)
+  // The highest lap asked for, ahead of the render that will show it, so two quick clicks are two
+  // laps without computing anything inside a state updater.
+  const requestedLap = useRef(0)
 
   useEffect(() => {
     setTrack(null)
     buffer.current = null
     setBuffered(0)
     nowRef.current = 0
+    seekToken.current += 1
+    seekPending.current = false
     if (!raceId) return undefined
     let cancelled = false
     api.track(raceId)
@@ -207,7 +218,9 @@ export default function SimulatedLive() {
       const elapsed = Math.min(0.25, (stamp - previous) / 1000)
       previous = stamp
       const current = buffer.current
-      if (current && current.loaded > 0) {
+      // Held while a stepped lap's positions are still arriving, so Play never runs on from the
+      // old time and then jumps; it continues from the stepped lap once the clock lands there.
+      if (current && current.loaded > 0 && !seekPending.current) {
         nowRef.current = Math.min(current.loadedS, nowRef.current + elapsed * speed)
       }
       raf = requestAnimationFrame(step)
@@ -427,25 +440,38 @@ export default function SimulatedLive() {
   const [order, setOrder] = useState([])
   // Stepping a lap moves the race clock with it when there is a track, to the moment that lap was
   // completed - otherwise the counter would say lap 4 while the cars still sat on the grid. Only
-  // ever forward, and only to a crossing already read out of the positions fetched so far.
+  // ever forward.
   //
-  // The target is computed inside the updater from the latest lap, not from the lap this render
-  // saw: two quick clicks must be two laps. Moving the clock there is safe because it is
-  // idempotent - running the updater twice sets the same time twice.
-  const step = useCallback((by) => setLap((current) => {
-    if (!maxLap) return current
-    const target = Math.min(Math.max(firstAvailableLap, current + by), maxLap)
-    // Half-way into the following lap rather than on the line: at the instant the leader crosses,
-    // every car behind is still on the previous lap and the map would mark the whole field as
-    // lapped. The counter is unaffected - it changes only at the next crossing.
-    const crossed = crossings[target - 1]
-    const nextCrossing = crossings[target]
-    const into = nextCrossing != null ? (nextCrossing - crossed) / 2 : 40
-    if (track && crossed != null && crossed + into > nowRef.current) {
-      nowRef.current = Math.min(crossed + into, buffer.current?.loadedS ?? crossed + into)
-    }
-    return Math.max(current, target)
-  }), [maxLap, firstAvailableLap, crossings, track])
+  // The lap's completion is read out of the positions, and a step can go past what the playhead
+  // has fetched (several quick clicks while paused), so the positions through that lap are fetched
+  // first and the clock is moved when they arrive. The lap counter - and with it the snapshot,
+  // chart and reasons - moves at once. Each step supersedes the last, so the newest lap wins and
+  // the intermediate ones are never waited on. Playback holds while a move is pending.
+  const step = useCallback((by) => {
+    if (!maxLap) return
+    const target = Math.min(Math.max(firstAvailableLap, Math.max(lap, requestedLap.current) + by), maxLap)
+    requestedLap.current = Math.max(requestedLap.current, target)
+    setLap((current) => Math.max(current, target))
+    const current = buffer.current
+    if (!track || !current) return
+    const token = ++seekToken.current
+    seekPending.current = true
+    revealThroughLap(track, current, target, { stale: () => token !== seekToken.current || buffer.current !== current })
+      .then((found) => {
+        if (!found || token !== seekToken.current || buffer.current !== current) return
+        const time = lapSeekTime(found, target, current.loadedS)
+        if (time != null && time > nowRef.current) nowRef.current = time
+        // Keep the usual road ahead of the new playhead, and redraw the clock even when paused.
+        current.ensure(nowRef.current + LOOKAHEAD_S).catch(() => {})
+      })
+      .catch(() => {})
+      .finally(() => {
+        if (token !== seekToken.current) return
+        seekPending.current = false
+        if (buffer.current === current) setBuffered(current.loaded)
+        setUiTick((n) => n + 1)
+      })
+  }, [maxLap, firstAvailableLap, lap, track])
   const selectByCar = useCallback((car) => {
     const row = snapshot?.drivers.find((driver) => driver.code === car.code)
       || preRace?.drivers?.find((driver) => driver.code === car.code)
